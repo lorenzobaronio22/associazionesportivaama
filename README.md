@@ -76,7 +76,7 @@ https://<your-worker>/mcp
 It speaks OAuth 2.1 with PKCE and publishes RFC 9728 protected resource
 metadata, so ChatGPT and Claude discover the authorization server on their own:
 
-- `GET /.well-known/oauth-protected-resource/api/auth`
+- `GET /.well-known/oauth-protected-resource/mcp`
 - `GET /.well-known/oauth-authorization-server/api/auth`
 
 Client registration: **CIMD** (Client ID Metadata Documents, MCP 2026-07-28)
@@ -91,15 +91,19 @@ To revoke an assistant, remove its row from `oauth_client` (or clear
 ## Deploy to your own Cloudflare account
 
 All infrastructure is declared in `wrangler.jsonc`; there is no other hosting
-involved. Run these once:
+involved and a single environment describes production. `.dev.vars` (gitignored)
+overrides `APP_URL`, `ALLOWED_EMAILS` and the auth secret for `npm run dev`, so
+the same config file is never edited back and forth between local and prod.
+
+Run these once:
 
 ```bash
 npx wrangler login
 npx wrangler d1 create iam-app          # copy database_id into wrangler.jsonc
-npx wrangler secret put BETTER_AUTH_SECRET --env production
+npx wrangler secret put BETTER_AUTH_SECRET   # paste `openssl rand -base64 32`
 ```
 
-Then set the production values in `wrangler.jsonc` → `env.production.vars`:
+Then set two values in `wrangler.jsonc` → `vars`:
 
 - `APP_URL` — the exact public origin, e.g. `https://iam-app.<subdomain>.workers.dev`
   or your custom domain. This is the OAuth **issuer** and the token audience
@@ -113,6 +117,9 @@ First deployment:
 npm run db:migrate:remote   # applies drizzle/migrations to the remote D1
 npm run deploy              # builds the SPA + Worker and uploads them
 ```
+
+The only required Worker secret is `BETTER_AUTH_SECRET`; everything else is
+non-secret configuration in `wrangler.jsonc`.
 
 After any schema change: `npm run db:generate`, then `db:migrate:local` and
 `db:migrate:remote`. Re-run `npm run types` whenever `wrangler.jsonc` bindings

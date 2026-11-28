@@ -2,48 +2,50 @@
  * Infrastructure as code for this app, deployed to the account of whoever runs
  * `wrangler login` (no third-party hosting involved).
  *
+ * There is a single environment: this file describes production. Local
+ * development overrides `APP_URL`, `ALLOWED_EMAILS` and the auth secret from
+ * `.dev.vars`, which takes precedence over `vars` during `wrangler dev`.
+ *
  * First-time setup:
  *   1. npx wrangler login
  *   2. npx wrangler d1 create iam-app          -> copy `database_id` below
- *   3. npx wrangler secret put BETTER_AUTH_SECRET --env production
+ *   3. npx wrangler secret put BETTER_AUTH_SECRET
  *   4. npm run db:migrate:remote
  *   5. npm run deploy
  */
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "iam-app",
-  "main": "./worker/index.ts",
-  "compatibility_date": "2026-11-28",
-  "compatibility_flags": ["nodejs_compat"],
-  "observability": {
-    "enabled": true
-  },
-  "assets": {
-    "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/mcp", "/.well-known/*"]
-  },
-  // Non-secret runtime configuration. `APP_URL` must be the exact public origin:
-  // it is the OAuth issuer and redirect base, and MCP clients validate it.
-  "vars": {
-    "APP_URL": "http://127.0.0.1:5173",
-    "ALLOWED_EMAILS": ""
-  },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "iam-app",
-      "database_id": "00000000-0000-0000-0000-000000000000",
-      "migrations_dir": "drizzle/migrations"
-    }
-  ],
-  "env": {
-    "production": {
-      "name": "iam-app",
-      "vars": {
-        // Replace with the deployed origin, e.g. https://iam-app.<subdomain>.workers.dev
-        "APP_URL": "https://iam-app.example.workers.dev",
-        "ALLOWED_EMAILS": "nataliaorl93@gmail.com,lorenzo.baronio@gmail.com"
-      }
-    }
-  }
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "iam-app",
+	"main": "./worker/index.ts",
+	"compatibility_date": "2026-11-28",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"observability": {
+		"enabled": true
+	},
+	"assets": {
+		"not_found_handling": "single-page-application",
+		"run_worker_first": [
+			"/api/*",
+			"/mcp",
+			"/.well-known/*"
+		]
+	},
+	// Non-secret runtime configuration for the deployed Worker. `APP_URL` must be
+	// the exact public origin: it is the OAuth issuer and redirect base, and MCP
+	// clients validate it. Replace the placeholder with your workers.dev
+	// subdomain (or custom domain) before deploying.
+	"vars": {
+		"APP_URL": "https://iam-app.lorenzo-baronio.workers.dev",
+		"ALLOWED_EMAILS": "nataliaorl93@gmail.com,lorenzo.baronio@gmail.com"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "iam-app",
+			"database_id": "a3ee1931-5d86-43ca-a129-2689e6e94303",
+			"migrations_dir": "drizzle/migrations"
+		}
+	],
 }
