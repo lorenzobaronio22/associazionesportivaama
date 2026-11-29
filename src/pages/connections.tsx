@@ -92,7 +92,8 @@ export default function ConnectionsPage() {
 
           <div className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
             <Bot className="mr-2 inline size-4" />
-            Esempi: «quanti associati abbiamo?», «registra Mario Rossi», «rinomina l'associato 3 in Maria Rossi».
+            Esempi: «quanti associati abbiamo?», «registra Marco Bianchi, nato il 12/04/1990, email
+            marco.bianchi@mail.it», «aggiungi il telefono a Marco Bianchi», «chi ha dati mancanti?».
           </div>
         </CardContent>
       </Card>

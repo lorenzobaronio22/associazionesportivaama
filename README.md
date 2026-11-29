@@ -1,9 +1,10 @@
 # IAM · Gestione associazione
 
 Minimal management system for a sports association. Today it does one thing
-well: the **member register** (name only). Everything is designed so that the
-same operations are available to a human through the web UI and to an AI
-assistant (ChatGPT, Claude) through MCP.
+well: the **member register** (identity, birthplace, contacts, role and tessere).
+Everything is designed
+so that the same operations are available to a human through the web UI and to
+an AI assistant (ChatGPT, Claude) through MCP.
 
 Italian UI copy, English code.
 
@@ -21,6 +22,57 @@ Italian UI copy, English code.
 One Worker serves three things from one origin: the SPA assets, the REST API
 (`/api/*`) and the MCP endpoint (`/mcp`).
 
+## Member fields
+
+The register is permanent (no seasons) and covers everyone involved in the
+association, not only athletes:
+
+| Field | Notes |
+| --- | --- |
+| `name` | required, free text: two people can share a name |
+| `birthDate` | ISO date; `gg/mm/aaaa` is accepted from the UI and the assistant |
+| `birthPlace` | comune or locality, also abroad |
+| `birthProvince` | two-letter province, Italy only |
+| `birthCountry` | ISO code or name: members can be born abroad |
+| `email` | lowercased, **not** unique (families share one address) |
+| `phone` | free text |
+| `codiceFiscale` | 16 chars, **unique**: the reliable way to tell same-named people apart |
+| `ruolo` | socio, tesserato, volontario, professionista, sponsor — one per member |
+| `status` | active, suspended, former |
+| `whatsappGroup` | true once the person is in the association's WhatsApp group |
+| `welcomeEmailSentAt` | ISO date the welcome email was sent; empty when not sent yet |
+| `joinedAt` | ISO date, **empty when unknown** |
+| `notes` | free text, max 500 chars |
+
+### Tessere
+
+Cards live in `member_cards` and belong to the member aggregate. Every row is one
+issued card, so a renewal adds a row instead of overwriting the previous one and
+the whole history stays readable.
+
+| Field | Notes |
+| --- | --- |
+| `type` | `csen_member`, `csen_technician`, `ama` (needs `tier` gold/silver) |
+| `cardNumber` | opaque text: numbering changes every year and per issuer |
+| `issuedOn` / `expiresOn` | ISO dates; the expiry is always present |
+| `amountCents` | amount printed on the card, in euro cents; `0` means omaggio |
+| `feeCents` | mora charged with that renewal, at most one fee per card renewal |
+
+Two rules keep the history honest: a card always has an expiry (when it is not
+given, it is derived as issue date + 365 years), and a card of the same type may
+not overlap another card's validity period. The renewal state shown in the UI
+(*da tesserare*, *in corso*, *in scadenza*, *da rinnovare*) is derived from the
+latest `expiresOn` and is never stored.
+
+The API also returns `missingFields` (which of birth date, birthplace, email,
+phone and fiscal code are still empty), so both the UI and the assistant can
+nudge toward a complete record.
+
+Deliberately **not** stored: medical data, certificates, diagnoses, allergies
+and any other art. 9 GDPR category, plus payments and attendance. The domain
+file `worker/domain/member-fields.ts` holds the shared vocabulary, so the API,
+the MCP tools and the UI cannot drift apart.
+
 ## Architecture: one write path, two front doors
 
 ```
@@ -32,17 +84,23 @@ assistant ─► /mcp tools ──┘        (+ audit_log row)
 `worker/domain/members.ts` is the only code that writes members. Validation,
 timestamps and the audit trail live there, so the web UI and an assistant
 cannot drift apart. Every mutation appends a row to `audit_log` recording who
-did it (`web` vs `mcp`), which tool, and what changed.
+did it (`web` vs `mcp`) and a field-by-field diff of what changed
+(`Email: — → marco@mail.it; Ruolo: Socio → Professionista`).
 
 ### MCP surface
 
 | Tool | Scope | Notes |
 | --- | --- | --- |
-| `members_list` | `members:read` | optional `query` filter |
-| `members_get` | `members:read` | by id |
-| `members_create` | `members:write` | name only |
-| `members_update` | `members:write` | rename by id |
-| `members_delete` | `members:write` | destructive hint set |
+| `members_list` | `members:read` | optional `query`; `includeFormer` includes cessati and archiviati |
+| `members_get` | `members:read` | by id, cards included |
+| `members_create` | `members:write` | name required, everything else optional |
+| `members_update` | `members:write` | partial update by id; `null` clears a value |
+| `members_delete` | `members:write` | archives the member: reversible |
+| `members_restore` | `members:write` | brings an archived member back |
+| `member_cards_list` | `members:read` | card history of a member |
+| `member_card_add` | `members:write` | a renewal is a new card, never an edit |
+| `member_card_update` | `members:write` | fixes a card entered wrongly |
+| `member_card_delete` | `members:write` | removes a card entered by mistake |
 
 The endpoint requires `members:read` to be reachable at all; every write tool
 re-checks `members:write` and returns an error result when the token lacks it.
@@ -138,4 +196,15 @@ change.
 - **No email verification / password reset** yet: accounts are created by the
   two people who run the association, and sign-up is allowlisted.
 - `member.name` is free text with no uniqueness constraint: two people can
-  legitimately share a name.
+  legitimately share a name, which is why `codiceFiscale` is unique when set.
+- **Soft delete**: `members_delete` sets `deletedAt` and `status = former`; the
+member and their cards are never removed. Lists hide former members unless
+`includeFormer` (the «Cessati» toggle in the UI) is used, which is also the
+recovery path.
+- `notes` is free text and the assistant is instructed not to put sensitive
+  data there, but nothing prevents a human from typing it: treat the field as
+  personal data when exporting or deleting records.
+- **Migrations that rename a column** (`0002`, `qualifica` → `ruolo`) are
+  hand-written: `drizzle-kit generate` cannot know the value mapping. The
+  snapshot in `drizzle/migrations/meta` is kept in sync, so later `db:generate`
+  runs still diff correctly.

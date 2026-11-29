@@ -76,8 +76,8 @@ function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-svh bg-background">
       <header className="border-b bg-card/60 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between gap-4 px-6">
-          <div className="flex items-center gap-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2.5 sm:h-16 sm:px-6 sm:py-0">
+          <div className="flex items-center gap-3 sm:gap-6">
             <div className="flex items-center gap-2">
               <div className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
                 <Users className="size-4" />
@@ -105,7 +105,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-4xl px-6 py-10">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">{children}</main>
     </div>
   );
 }

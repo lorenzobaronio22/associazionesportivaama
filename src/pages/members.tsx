@@ -1,7 +1,18 @@
-import { Loader2, Pencil, Plus, Search, Trash2, UserRound } from "lucide-react";
+import {
+  AlertCircle,
+  History,
+  Loader2,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+  UserRound,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -14,24 +25,285 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, formatDate, type Member } from "@/lib/api";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  api,
+  formatDay,
+  formatEuro,
+  type CardInput,
+  type Member,
+  type MemberCard,
+  type MemberInput,
+} from "@/lib/api";
+import {
+  CARD_TIERS,
+  CARD_TIER_LABELS,
+  CARD_TYPES,
+  CARD_TYPE_LABELS,
+  COMPLETION_FIELD_LABELS,
+  MEMBER_STATUSES,
+  RENEWAL_STATE_LABELS,
+  RUOLI,
+  RUOLO_LABELS,
+  STATUS_LABELS,
+  type CardTier,
+  type CardType,
+  type MemberStatus,
+  type Ruolo,
+} from "@/lib/member-fields";
+
+interface MemberForm {
+  name: string;
+  birthDate: string;
+  birthPlace: string;
+  birthProvince: string;
+  birthCountry: string;
+  codiceFiscale: string;
+  email: string;
+  phone: string;
+  ruolo: Ruolo;
+  status: MemberStatus;
+  joinedAt: string;
+  whatsappGroup: boolean;
+  welcomeEmailSentAt: string;
+  notes: string;
+}
+
+function emptyForm(): MemberForm {
+  return {
+    name: "",
+    birthDate: "",
+    birthPlace: "",
+    birthProvince: "",
+    birthCountry: "IT",
+    codiceFiscale: "",
+    email: "",
+    phone: "",
+    ruolo: "socio",
+    status: "active",
+    // Often unknown at registration: the domain accepts an empty date.
+    joinedAt: "",
+    whatsappGroup: false,
+    welcomeEmailSentAt: "",
+    notes: "",
+  };
+}
+
+function formFrom(member: Member): MemberForm {
+  return {
+    name: member.name,
+    birthDate: member.birthDate ?? "",
+    birthPlace: member.birthPlace ?? "",
+    birthProvince: member.birthProvince ?? "",
+    birthCountry: member.birthCountry ?? "",
+    codiceFiscale: member.codiceFiscale ?? "",
+    email: member.email ?? "",
+    phone: member.phone ?? "",
+    ruolo: member.ruolo,
+    status: member.status,
+    joinedAt: member.joinedAt ?? "",
+    whatsappGroup: member.whatsappGroup,
+    welcomeEmailSentAt: member.welcomeEmailSentAt ?? "",
+    notes: member.notes ?? "",
+  };
+}
+
+/** Empty inputs mean "no value", which the API stores as null. */
+function toPayload(form: MemberForm): MemberInput {
+  return {
+    name: form.name.trim(),
+    birthDate: form.birthDate || null,
+    birthPlace: form.birthPlace.trim() || null,
+    birthProvince: form.birthProvince.trim() || null,
+    birthCountry: form.birthCountry.trim() || null,
+    codiceFiscale: form.codiceFiscale.trim() || null,
+    email: form.email.trim() || null,
+    phone: form.phone.trim() || null,
+    ruolo: form.ruolo,
+    status: form.status,
+    joinedAt: form.joinedAt || null,
+    whatsappGroup: form.whatsappGroup,
+    welcomeEmailSentAt: form.welcomeEmailSentAt || null,
+    notes: form.notes.trim() || null,
+  };
+}
+
+interface CardForm {
+  type: CardType;
+  tier: CardTier | "";
+  cardNumber: string;
+  issuedOn: string;
+  expiresOn: string;
+  amount: string;
+  fee: string;
+}
+
+function emptyCardForm(): CardForm {
+  return {
+    type: "csen_member",
+    tier: "",
+    cardNumber: "",
+    issuedOn: "",
+    expiresOn: "",
+    amount: "",
+    fee: "",
+  };
+}
+
+function cardFormFrom(card: MemberCard): CardForm {
+  return {
+    type: card.type,
+    tier: card.tier ?? "",
+    cardNumber: card.cardNumber ?? "",
+    issuedOn: card.issuedOn ?? "",
+    expiresOn: card.expiresOn,
+    amount: centsToInput(card.amountCents),
+    fee: centsToInput(card.feeCents),
+  };
+}
+
+function centsToInput(cents: number | null): string {
+  return cents === null ? "" : (cents / 100).toFixed(2).replace(".", ",");
+}
+
+/** Parses "25,00" / "25.00" into cents. NaN means the text is not a number. */
+function parseCents(value: string): number | null {
+  const text = value.replace(/[€\s]/g, "").replace(",", ".");
+  if (!text) return null;
+  const amount = Number(text);
+  if (!Number.isFinite(amount) || amount < 0) return Number.NaN;
+  return Math.round(amount * 100);
+}
+
+function contactLine(member: Member): string {
+  return [member.email, member.phone].filter(Boolean).join(" · ");
+}
+
+function StatusBadge({ status }: { status: MemberStatus }) {
+  if (status === "active") return null;
+  return <Badge variant={status === "suspended" ? "destructive" : "outline"}>{STATUS_LABELS[status]}</Badge>;
+}
+
+function RenewalBadge({ member }: { member: Member }) {
+  const variant =
+    member.renewalState === "valid" ? "secondary" : member.renewalState === "expiring" ? "default" : "outline";
+  return (
+    <Badge
+      variant={variant}
+      className="font-normal"
+      title={member.validUntil ? `Ultima scadenza: ${formatDay(member.validUntil)}` : "Nessuna tessera registrata"}
+    >
+      {RENEWAL_STATE_LABELS[member.renewalState]}
+    </Badge>
+  );
+}
+
+function MissingHint({ fields }: { fields: Member["missingFields"] }) {
+  if (fields.length === 0) return null;
+  const labels = fields.map((field) => COMPLETION_FIELD_LABELS[field]).join(", ");
+  return (
+    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title={`Manca: ${labels}`}>
+      <AlertCircle className="size-3" />
+      {fields.length === 1 ? "1 dato mancante" : `${fields.length} dati mancanti`}
+    </span>
+  );
+}
+
+function Field({
+  label,
+  htmlFor,
+  hint,
+  className,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  hint?: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={`grid gap-1.5 ${className ?? ""}`}>
+      <Label htmlFor={htmlFor}>{label}</Label>
+      {children}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+function MemberActions({
+  member,
+  restoring,
+  onEdit,
+  onDelete,
+  onRestore,
+}: {
+  member: Member;
+  restoring: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+  onRestore: () => void;
+}) {
+  if (member.deletedAt) {
+    return (
+      <div className="flex shrink-0 items-center justify-end">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="px-2.5 sm:px-3"
+          aria-label={`Ripristina ${member.name}`}
+          disabled={restoring}
+          onClick={onRestore}
+        >
+          {restoring ? <Loader2 className="size-4 animate-spin" /> : <RotateCcw className="size-4" />}
+          <span className="hidden sm:inline">Ripristina</span>
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex shrink-0 items-center justify-end">
+      <Button variant="ghost" size="icon" aria-label={`Modifica ${member.name}`} onClick={onEdit}>
+        <Pencil className="size-4" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`Archivia ${member.name}`}
+        className="text-muted-foreground hover:text-destructive"
+        onClick={onDelete}
+      >
+        <Trash2 className="size-4" />
+      </Button>
+    </div>
+  );
+}
 
 export default function MembersPage() {
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
+  const [showFormer, setShowFormer] = useState(false);
 
   const [editing, setEditing] = useState<Member | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [name, setName] = useState("");
+  const [form, setForm] = useState<MemberForm>(emptyForm);
   const [saving, setSaving] = useState(false);
 
-  const [deleting, setDeleting] = useState<Member | null>(null);
+  const [cardDraft, setCardDraft] = useState<{ id: string | null; form: CardForm } | null>(null);
+  const [removingCardId, setRemovingCardId] = useState<string | null>(null);
+  const [savingCard, setSavingCard] = useState(false);
 
-  const load = useCallback(async (search: string) => {
+  const [deleting, setDeleting] = useState<Member | null>(null);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+
+  const load = useCallback(async (search: string, includeFormer: boolean) => {
     try {
-      const { members: list } = await api.listMembers(search);
+      const { members: list } = await api.listMembers(search, includeFormer);
       setMembers(list);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Impossibile caricare gli associati.");
@@ -41,37 +313,50 @@ export default function MembersPage() {
   }, []);
 
   useEffect(() => {
-    const timeout = setTimeout(() => void load(query), 200);
+    const timeout = setTimeout(() => void load(query, showFormer), 200);
     return () => clearTimeout(timeout);
-  }, [query, load]);
+  }, [query, showFormer, load]);
+
+  function replaceMember(member: Member) {
+    setMembers((current) => current.map((item) => (item.id === member.id ? member : item)));
+  }
 
   function openCreate() {
     setEditing(null);
-    setName("");
+    setForm(emptyForm());
+    setCardDraft(null);
+    setRemovingCardId(null);
     setShowForm(true);
   }
 
-  function openRename(member: Member) {
+  function openEdit(member: Member) {
     setEditing(member);
-    setName(member.name);
+    setForm(formFrom(member));
+    setCardDraft(null);
+    setRemovingCardId(null);
     setShowForm(true);
+  }
+
+  function update<K extends keyof MemberForm>(key: K, value: MemberForm[K]) {
+    setForm((current) => ({ ...current, [key]: value }));
   }
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    if (!name.trim()) {
+    if (!form.name.trim()) {
       toast.error("Inserisci il nome dell'associato.");
       return;
     }
 
     setSaving(true);
     try {
+      const payload = toPayload(form);
       if (editing) {
-        const { member } = await api.renameMember(editing.id, name);
-        setMembers((current) => current.map((item) => (item.id === member.id ? member : item)));
-        toast.success("Nome aggiornato.");
+        const { member } = await api.updateMember(editing.id, payload);
+        replaceMember(member);
+        toast.success("Associato aggiornato.");
       } else {
-        const { member } = await api.createMember(name);
+        const { member } = await api.createMember(payload);
         setMembers((current) => [...current, member].sort((a, b) => a.name.localeCompare(b.name, "it")));
         toast.success("Associato registrato.");
       }
@@ -83,98 +368,275 @@ export default function MembersPage() {
     }
   }
 
-  async function confirmDelete() {
+  async function confirmArchive() {
     if (!deleting) return;
     try {
-      await api.deleteMember(deleting.id);
-      setMembers((current) => current.filter((item) => item.id !== deleting.id));
-      toast.success("Associato eliminato.");
+      const { member } = await api.deleteMember(deleting.id);
+      if (showFormer) {
+        replaceMember(member);
+      } else {
+        setMembers((current) => current.filter((item) => item.id !== member.id));
+      }
+      toast.success("Associato archiviato: lo trovi in «Cessati».");
       setDeleting(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Eliminazione non riuscita.");
+      toast.error(error instanceof Error ? error.message : "Archiviazione non riuscita.");
+    }
+  }
+
+  async function restoreMember(member: Member) {
+    setRestoringId(member.id);
+    try {
+      const { member: restored } = await api.restoreMember(member.id);
+      if (showFormer) {
+        replaceMember(restored);
+      } else {
+        setMembers((current) => current.filter((item) => item.id !== restored.id));
+      }
+      toast.success("Associato ripristinato.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Ripristino non riuscito.");
+    } finally {
+      setRestoringId(null);
+    }
+  }
+
+  function startAddCard() {
+    setRemovingCardId(null);
+    setCardDraft({ id: null, form: emptyCardForm() });
+  }
+
+  function startEditCard(card: MemberCard) {
+    setRemovingCardId(null);
+    setCardDraft({ id: card.id, form: cardFormFrom(card) });
+  }
+
+  function updateCardDraft(patch: Partial<CardForm>) {
+    setCardDraft((current) => (current ? { ...current, form: { ...current.form, ...patch } } : current));
+  }
+
+  async function saveCard() {
+    if (!editing || !cardDraft) return;
+
+    const amountCents = parseCents(cardDraft.form.amount);
+    const feeCents = parseCents(cardDraft.form.fee);
+    if (Number.isNaN(amountCents ?? 0) || Number.isNaN(feeCents ?? 0)) {
+      toast.error("Importi non validi: usa cifre, per esempio 25,00.");
+      return;
+    }
+
+    const payload: CardInput = {
+      type: cardDraft.form.type,
+      tier: cardDraft.form.type === "ama" ? cardDraft.form.tier || null : null,
+      cardNumber: cardDraft.form.cardNumber.trim() || null,
+      issuedOn: cardDraft.form.issuedOn || null,
+      expiresOn: cardDraft.form.expiresOn || null,
+      amountCents,
+      feeCents,
+    };
+
+    setSavingCard(true);
+    try {
+      const { member } = cardDraft.id
+        ? await api.updateCard(editing.id, cardDraft.id, payload)
+        : await api.addCard(editing.id, payload);
+      setEditing(member);
+      replaceMember(member);
+      setCardDraft(null);
+      toast.success(cardDraft.id ? "Tessera aggiornata." : "Tessera aggiunta.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Salvataggio tessera non riuscito.");
+    } finally {
+      setSavingCard(false);
+    }
+  }
+
+  async function removeCard(card: MemberCard) {
+    if (!editing) return;
+    setSavingCard(true);
+    try {
+      const { member } = await api.deleteCard(editing.id, card.id);
+      setEditing(member);
+      replaceMember(member);
+      setRemovingCardId(null);
+      toast.success("Tessera rimossa.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Rimozione non riuscita.");
+    } finally {
+      setSavingCard(false);
     }
   }
 
   return (
     <div className="grid gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Associati</h1>
           <p className="text-sm text-muted-foreground">
-            {loading ? "Caricamento…" : `${members.length} ${members.length === 1 ? "associato" : "associati"} registrati.`}
+            {loading
+              ? "Caricamento…"
+              : `${members.length} ${members.length === 1 ? "associato" : "associati"}${showFormer ? " (inclusi cessati)" : ""}.`}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="relative">
+          <div className="relative min-w-0 flex-1 sm:flex-none">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              className="w-56 pl-8"
-              placeholder="Cerca per nome"
+              className="w-full pl-8 sm:w-64"
+              placeholder="Nome, email o codice fiscale"
+              aria-label="Cerca associati"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
           </div>
-          <Button onClick={openCreate}>
-            <Plus className="size-4" /> Aggiungi
+          <Button
+            type="button"
+            variant={showFormer ? "secondary" : "outline"}
+            aria-pressed={showFormer}
+            aria-label={showFormer ? "Nascondi i cessati" : "Mostra i cessati"}
+            title={showFormer ? "Nascondi cessati e archiviati" : "Mostra cessati e archiviati"}
+            className="shrink-0 px-2.5 sm:px-3"
+            onClick={() => setShowFormer((value) => !value)}
+          >
+            <History className="size-4" />
+            <span className="hidden sm:inline">Cessati</span>
+          </Button>
+          <Button onClick={openCreate} className="shrink-0" aria-label="Aggiungi associato">
+            <Plus className="size-4" />
+            <span className="hidden sm:inline">Aggiungi</span>
           </Button>
         </div>
       </div>
 
-      <Card className="gap-0 py-0">
+      <Card className="gap-0 overflow-hidden py-0">
         <CardContent className="px-0">
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" /> Caricamento…
             </div>
           ) : members.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 py-16 text-center">
+            <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
               <div className="grid size-10 place-items-center rounded-full bg-accent text-accent-foreground">
                 <UserRound className="size-5" />
               </div>
               <div>
-                <p className="font-medium">{query ? "Nessun associato trovato" : "Nessun associato registrato"}</p>
+                <p className="font-medium">
+                  {query ? "Nessun associato trovato" : showFormer ? "Nessun cessato" : "Nessun associato registrato"}
+                </p>
                 <p className="text-sm text-muted-foreground">
-                  {query ? "Prova con un altro nome." : "Registra il primo associato per iniziare."}
+                  {query
+                    ? "Prova con un altro nome, email o codice fiscale."
+                    : showFormer
+                      ? "Gli associati archiviati compaiono qui e si possono ripristinare."
+                      : "Registra il primo associato per iniziare."}
                 </p>
               </div>
-              {!query && (
+              {!query && !showFormer && (
                 <Button size="sm" onClick={openCreate}>
                   <Plus className="size-4" /> Aggiungi associato
                 </Button>
               )}
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="pl-6">Nome</TableHead>
-                  <TableHead>Registrato il</TableHead>
-                  <TableHead className="w-24 pr-6 text-right">Azioni</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+            <>
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="pl-6">Associato</TableHead>
+                      <TableHead>Ruolo</TableHead>
+                      <TableHead>Tesseramento</TableHead>
+                      <TableHead className="hidden lg:table-cell">Nascita</TableHead>
+                      <TableHead className="w-24 pr-6 text-right">Azioni</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {members.map((member) => (
+                      <TableRow key={member.id}>
+                        <TableCell className="pl-6 whitespace-normal">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium">{member.name}</span>
+                            {member.deletedAt ? (
+                              <Badge variant="outline">Cessato</Badge>
+                            ) : (
+                              <StatusBadge status={member.status} />
+                            )}
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                            <span className="max-w-56 truncate">{contactLine(member) || "Nessun contatto"}</span>
+                            <MissingHint fields={member.missingFields} />
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="secondary" className="font-normal">
+                            {RUOLO_LABELS[member.ruolo]}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <RenewalBadge member={member} />
+                            {member.validUntil && (
+                              <span className="text-xs text-muted-foreground">
+                                fino al {formatDay(member.validUntil)}
+                              </span>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="hidden text-muted-foreground lg:table-cell">
+                          {formatDay(member.birthDate)}
+                        </TableCell>
+                        <TableCell className="pr-6">
+                          <MemberActions
+                            member={member}
+                            restoring={restoringId === member.id}
+                            onEdit={() => openEdit(member)}
+                            onDelete={() => setDeleting(member)}
+                            onRestore={() => void restoreMember(member)}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <ul className="grid grid-cols-1 gap-3 p-4 md:hidden">
                 {members.map((member) => (
-                  <TableRow key={member.id}>
-                    <TableCell className="pl-6 font-medium">{member.name}</TableCell>
-                    <TableCell className="text-muted-foreground">{formatDate(member.createdAt)}</TableCell>
-                    <TableCell className="pr-6 text-right">
-                      <Button variant="ghost" size="icon" aria-label={`Rinomina ${member.name}`} onClick={() => openRename(member)}>
-                        <Pencil className="size-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Elimina ${member.name}`}
-                        className="text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting(member)}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
+                  <li key={member.id} className="min-w-0 rounded-xl border p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-medium break-words">{member.name}</p>
+                          {member.deletedAt ? (
+                            <Badge variant="outline">Cessato</Badge>
+                          ) : (
+                            <StatusBadge status={member.status} />
+                          )}
+                        </div>
+                        <p className="mt-0.5 truncate text-sm text-muted-foreground">
+                          {contactLine(member) || "Nessun contatto"}
+                        </p>
+                      </div>
+                      <MemberActions
+                        member={member}
+                        restoring={restoringId === member.id}
+                        onEdit={() => openEdit(member)}
+                        onDelete={() => setDeleting(member)}
+                        onRestore={() => void restoreMember(member)}
+                      />
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
+                      <Badge variant="secondary" className="font-normal">
+                        {RUOLO_LABELS[member.ruolo]}
+                      </Badge>
+                      <RenewalBadge member={member} />
+                      <span>{member.birthDate ? formatDay(member.birthDate) : "Nascita non indicata"}</span>
+                      <MissingHint fields={member.missingFields} />
+                    </div>
+                  </li>
                 ))}
-              </TableBody>
-            </Table>
+              </ul>
+            </>
           )}
         </CardContent>
       </Card>
@@ -184,26 +646,403 @@ export default function MembersPage() {
         <span className="font-medium text-foreground">Connessioni AI</span>.
       </p>
 
-      <Dialog open={showForm} onOpenChange={setShowForm}>
-        <DialogContent>
-          <form onSubmit={save} className="grid gap-4">
+      <Dialog
+        open={showForm}
+        onOpenChange={(open) => {
+          setShowForm(open);
+          if (!open) {
+            setEditing(null);
+            setCardDraft(null);
+            setRemovingCardId(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-2xl">
+          <form onSubmit={save} className="grid gap-5">
             <DialogHeader>
-              <DialogTitle>{editing ? "Rinomina associato" : "Nuovo associato"}</DialogTitle>
+              <DialogTitle>{editing ? "Modifica associato" : "Nuovo associato"}</DialogTitle>
               <DialogDescription>
-                {editing ? "Aggiorna il nome dell'associato." : "Per ora registriamo solo il nome."}
+                {editing
+                  ? "Aggiorna i dati dell'associato. Le tessere si salvano subito, il resto con Salva."
+                  : "Inserisci almeno il nome: gli altri dati si possono aggiungere in seguito."}
               </DialogDescription>
             </DialogHeader>
 
-            <div className="grid gap-2">
-              <Label htmlFor="member-name">Nome</Label>
-              <Input
-                id="member-name"
-                autoFocus
-                maxLength={80}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="Nome e cognome"
-              />
+            <div className="-mx-6 grid max-h-[60svh] gap-4 overflow-y-auto px-6 pb-1 sm:grid-cols-2">
+              <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase sm:col-span-2">
+                Anagrafica
+              </h3>
+
+              <Field label="Nome e cognome" htmlFor="member-name" className="sm:col-span-2">
+                <Input
+                  id="member-name"
+                  autoFocus
+                  maxLength={80}
+                  autoComplete="name"
+                  value={form.name}
+                  onChange={(event) => update("name", event.target.value)}
+                  placeholder="Marco Bianchi"
+                />
+              </Field>
+
+              <Field label="Data di nascita" htmlFor="member-birth">
+                <Input
+                  id="member-birth"
+                  type="date"
+                  autoComplete="bday"
+                  value={form.birthDate}
+                  onChange={(event) => update("birthDate", event.target.value)}
+                />
+              </Field>
+
+              <Field label="Luogo di nascita" htmlFor="member-birth-place">
+                <Input
+                  id="member-birth-place"
+                  maxLength={80}
+                  value={form.birthPlace}
+                  onChange={(event) => update("birthPlace", event.target.value)}
+                  placeholder="Busto Arsizio"
+                />
+              </Field>
+
+              <Field label="Provincia" htmlFor="member-birth-province" hint="Solo per l'Italia">
+                <Input
+                  id="member-birth-province"
+                  maxLength={2}
+                  className="uppercase"
+                  value={form.birthProvince}
+                  onChange={(event) => update("birthProvince", event.target.value)}
+                  placeholder="VA"
+                />
+              </Field>
+
+              <Field label="Paese" htmlFor="member-birth-country" hint="Sigla o nome, anche estero">
+                <Input
+                  id="member-birth-country"
+                  maxLength={40}
+                  value={form.birthCountry}
+                  onChange={(event) => update("birthCountry", event.target.value)}
+                  placeholder="IT"
+                />
+              </Field>
+
+              <Field label="Codice fiscale" htmlFor="member-fiscal" hint="16 caratteri" className="sm:col-span-2">
+                <Input
+                  id="member-fiscal"
+                  maxLength={16}
+                  className="uppercase placeholder:normal-case"
+                  value={form.codiceFiscale}
+                  onChange={(event) => update("codiceFiscale", event.target.value)}
+                  placeholder="RSSMRA90D12F205X"
+                />
+              </Field>
+
+              <Field label="Email" htmlFor="member-email">
+                <Input
+                  id="member-email"
+                  type="email"
+                  autoComplete="email"
+                  value={form.email}
+                  onChange={(event) => update("email", event.target.value)}
+                  placeholder="marco.bianchi@mail.it"
+                />
+              </Field>
+
+              <Field label="Telefono" htmlFor="member-phone">
+                <Input
+                  id="member-phone"
+                  type="tel"
+                  autoComplete="tel"
+                  value={form.phone}
+                  onChange={(event) => update("phone", event.target.value)}
+                  placeholder="+39 333 1234567"
+                />
+              </Field>
+
+              <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase sm:col-span-2">
+                Associazione
+              </h3>
+
+              <Field label="Ruolo" htmlFor="member-ruolo">
+                <Select
+                  id="member-ruolo"
+                  value={form.ruolo}
+                  onChange={(event) => update("ruolo", event.target.value as Ruolo)}
+                >
+                  {RUOLI.map((value) => (
+                    <option key={value} value={value}>
+                      {RUOLO_LABELS[value]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+
+              <Field label="Stato" htmlFor="member-status" hint="I cessati non compaiono nell'elenco">
+                <Select
+                  id="member-status"
+                  value={form.status}
+                  onChange={(event) => update("status", event.target.value as MemberStatus)}
+                >
+                  {MEMBER_STATUSES.map((value) => (
+                    <option key={value} value={value}>
+                      {STATUS_LABELS[value]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+
+              <Field label="Iscritto il" htmlFor="member-joined" hint="Vuoto se non lo conosci">
+                <Input
+                  id="member-joined"
+                  type="date"
+                  value={form.joinedAt}
+                  onChange={(event) => update("joinedAt", event.target.value)}
+                />
+              </Field>
+
+              <Field label="Email di benvenuto" htmlFor="member-welcome" hint="Vuoto se non ancora inviata">
+                <Input
+                  id="member-welcome"
+                  type="date"
+                  value={form.welcomeEmailSentAt}
+                  onChange={(event) => update("welcomeEmailSentAt", event.target.value)}
+                />
+              </Field>
+
+              <Field label="Gruppo WhatsApp" htmlFor="member-whatsapp" className="sm:col-span-2">
+                <label
+                  htmlFor="member-whatsapp"
+                  className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input px-3 text-sm"
+                >
+                  <input
+                    id="member-whatsapp"
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={form.whatsappGroup}
+                    onChange={(event) => update("whatsappGroup", event.target.checked)}
+                  />
+                  <span>{form.whatsappGroup ? "Aggiunto al gruppo" : "Non ancora aggiunto"}</span>
+                </label>
+              </Field>
+
+              <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase sm:col-span-2">
+                Note
+              </h3>
+
+              <Field
+                label="Note"
+                htmlFor="member-notes"
+                className="sm:col-span-2"
+                hint="Non inserire dati sanitari o altre informazioni sensibili (GDPR)."
+              >
+                <Textarea
+                  id="member-notes"
+                  maxLength={500}
+                  rows={3}
+                  value={form.notes}
+                  onChange={(event) => update("notes", event.target.value)}
+                  placeholder="Informazioni utili, per esempio il gruppo di allenamento."
+                />
+              </Field>
+
+              {editing && (
+                <section className="grid gap-3 rounded-xl border bg-muted/30 p-3 sm:col-span-2 sm:p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">Tessere</p>
+                      <p className="text-xs text-muted-foreground">
+                        Lo storico resta: i rinnovi si aggiungono, non sostituiscono.
+                      </p>
+                    </div>
+                    {!cardDraft && (
+                      <Button type="button" variant="outline" size="sm" onClick={startAddCard}>
+                        <Plus className="size-4" /> Aggiungi tessera
+                      </Button>
+                    )}
+                  </div>
+
+                  {editing.cards.length === 0 && !cardDraft ? (
+                    <p className="text-sm text-muted-foreground">Nessuna tessera registrata.</p>
+                  ) : (
+                    <ul className="grid gap-2">
+                      {editing.cards.map((card) => (
+                        <li key={card.id} className="rounded-lg border bg-card p-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-sm font-medium">{CARD_TYPE_LABELS[card.type]}</p>
+                                {card.tier && (
+                                  <Badge variant="secondary" className="font-normal">
+                                    {CARD_TIER_LABELS[card.tier]}
+                                  </Badge>
+                                )}
+                              </div>
+                              <p className="mt-0.5 text-xs text-muted-foreground">
+                                {[
+                                  card.cardNumber ? `N. ${card.cardNumber}` : null,
+                                  `scade il ${formatDay(card.expiresOn)}`,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                              <p className="mt-0.5 text-xs text-muted-foreground">
+                                {[
+                                  card.amountCents !== null ? `Importo ${formatEuro(card.amountCents)}` : null,
+                                  card.feeCents !== null ? `Mora ${formatEuro(card.feeCents)}` : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 items-center">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Modifica tessera ${CARD_TYPE_LABELS[card.type]}`}
+                                onClick={() => startEditCard(card)}
+                              >
+                                <Pencil className="size-4" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Rimuovi tessera ${CARD_TYPE_LABELS[card.type]}`}
+                                className="text-muted-foreground hover:text-destructive"
+                                onClick={() => {
+                                  setCardDraft(null);
+                                  setRemovingCardId(card.id);
+                                }}
+                              >
+                                <Trash2 className="size-4" />
+                              </Button>
+                            </div>
+                          </div>
+
+                          {removingCardId === card.id && (
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-2">
+                              <span className="text-xs">Rimuovere questa tessera?</span>
+                              <div className="flex gap-1">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setRemovingCardId(null)}
+                                >
+                                  Annulla
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="destructive"
+                                  size="sm"
+                                  disabled={savingCard}
+                                  onClick={() => void removeCard(card)}
+                                >
+                                  {savingCard && <Loader2 className="size-4 animate-spin" />} Rimuovi
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {cardDraft && (
+                    <div className="grid gap-3 rounded-lg border bg-card p-3 sm:grid-cols-2">
+                      <Field label="Tipo" htmlFor="card-type" className="sm:col-span-2">
+                        <Select
+                          id="card-type"
+                          value={cardDraft.form.type}
+                          onChange={(event) => updateCardDraft({ type: event.target.value as CardType })}
+                        >
+                          {CARD_TYPES.map((value) => (
+                            <option key={value} value={value}>
+                              {CARD_TYPE_LABELS[value]}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+
+                      {cardDraft.form.type === "ama" && (
+                        <Field label="Livello" htmlFor="card-tier">
+                          <Select
+                            id="card-tier"
+                            value={cardDraft.form.tier}
+                            onChange={(event) => updateCardDraft({ tier: event.target.value as CardTier })}
+                          >
+                            <option value="">Scegli…</option>
+                            {CARD_TIERS.map((value) => (
+                              <option key={value} value={value}>
+                                {CARD_TIER_LABELS[value]}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                      )}
+
+                      <Field label="Numero tessera" htmlFor="card-number">
+                        <Input
+                          id="card-number"
+                          maxLength={40}
+                          value={cardDraft.form.cardNumber}
+                          onChange={(event) => updateCardDraft({ cardNumber: event.target.value })}
+                          placeholder="2262905"
+                        />
+                      </Field>
+
+                      <Field label="Data di rilascio" htmlFor="card-issued">
+                        <Input
+                          id="card-issued"
+                          type="date"
+                          value={cardDraft.form.issuedOn}
+                          onChange={(event) => updateCardDraft({ issuedOn: event.target.value })}
+                        />
+                      </Field>
+
+                      <Field label="Data di scadenza" htmlFor="card-expires" hint="Se vuota: 365 anni dal rilascio">
+                        <Input
+                          id="card-expires"
+                          type="date"
+                          value={cardDraft.form.expiresOn}
+                          onChange={(event) => updateCardDraft({ expiresOn: event.target.value })}
+                        />
+                      </Field>
+
+                      <Field label="Importo (€)" htmlFor="card-amount">
+                        <Input
+                          id="card-amount"
+                          inputMode="decimal"
+                          value={cardDraft.form.amount}
+                          onChange={(event) => updateCardDraft({ amount: event.target.value })}
+                          placeholder="25,00"
+                        />
+                      </Field>
+
+                      <Field label="Mora (€)" htmlFor="card-fee" hint="Al massimo una per rinnovo">
+                        <Input
+                          id="card-fee"
+                          inputMode="decimal"
+                          value={cardDraft.form.fee}
+                          onChange={(event) => updateCardDraft({ fee: event.target.value })}
+                          placeholder="10,00"
+                        />
+                      </Field>
+
+                      <div className="flex flex-wrap justify-end gap-2 pt-1 sm:col-span-2">
+                        <Button type="button" variant="ghost" onClick={() => setCardDraft(null)}>
+                          Annulla
+                        </Button>
+                        <Button type="button" onClick={() => void saveCard()} disabled={savingCard}>
+                          {savingCard && <Loader2 className="size-4 animate-spin" />}
+                          {cardDraft.id ? "Aggiorna tessera" : "Salva tessera"}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
             </div>
 
             <DialogFooter>
@@ -222,17 +1061,19 @@ export default function MembersPage() {
       <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Eliminare l'associato?</DialogTitle>
+            <DialogTitle>Archiviare l'associato?</DialogTitle>
             <DialogDescription>
-              {deleting ? `"${deleting.name}" verrà rimosso definitivamente.` : ""}
+              {deleting
+                ? `"${deleting.name}" non comparirà più nell'elenco, ma resta nel registro con le sue tessere. Puoi ripristinarlo da «Cessati».`
+                : ""}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setDeleting(null)}>
               Annulla
             </Button>
-            <Button variant="destructive" onClick={confirmDelete}>
-              <Trash2 className="size-4" /> Elimina
+            <Button variant="destructive" onClick={() => void confirmArchive()}>
+              <Trash2 className="size-4" /> Archivia
             </Button>
           </DialogFooter>
         </DialogContent>
