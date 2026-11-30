@@ -26,6 +26,7 @@ import {
   renewalOf,
   resolveExpiry,
   type MemberCard,
+  type MemberInput,
 } from "./member-rules";
 
 /** Every date-dependent rule runs against this fixed "today". */
@@ -141,8 +142,12 @@ describe("normalizeEmail", () => {
 });
 
 describe("normalizePhone", () => {
-  it.each(["+39 333 1234567", "3331234567", "12345"])("accepts %s", (value) => {
+  it.each(["+39 333 1234567", "3331234567", "1234", "12345"])("accepts %s", (value) => {
     expect(normalizePhone(value)).toBe(value);
+  });
+
+  it("accepts a single digit: the format is checked, not an arbitrary length", () => {
+    expect(normalizePhone("1")).toBe("1");
   });
 
   it("rejects letters", () => {
@@ -150,11 +155,8 @@ describe("normalizePhone", () => {
       () => normalizePhone("abc"),
       "Telefono non valido: usa cifre, spazi e i simboli + - / ( ).",
     );
-  });
-
-  it("rejects anything shorter than 5 characters", () => {
     expectMemberError(
-      () => normalizePhone("1234"),
+      () => normalizePhone("333abc123"),
       "Telefono non valido: usa cifre, spazi e i simboli + - / ( ).",
     );
   });
@@ -179,16 +181,25 @@ describe("normalizeCodiceFiscale", () => {
 });
 
 describe("normalizeProvince", () => {
-  it("uppercases a two-letter code", () => {
+  it("uppercases and trims a two-letter code", () => {
     expect(normalizeProvince("va")).toBe("VA");
+    expect(normalizeProvince("  va  ")).toBe("VA");
   });
 
-  it("checks the length before the pattern", () => {
-    expectMemberError(() => normalizeProvince("Varese"), "Provincia: massimo 2 caratteri.");
+  it("gives the two-letter hint for every wrong shape, whatever its length", () => {
+    expectMemberError(
+      () => normalizeProvince("Varese"),
+      "Provincia: usa la sigla di due lettere, per esempio VA.",
+    );
     expectMemberError(
       () => normalizeProvince("V1"),
       "Provincia: usa la sigla di due lettere, per esempio VA.",
     );
+  });
+
+  it("treats an empty value as absent", () => {
+    expect(normalizeProvince("")).toBeNull();
+    expect(normalizeProvince("   ")).toBeNull();
   });
 });
 
@@ -212,6 +223,7 @@ describe("normalizeCents", () => {
   it("keeps integer euro cents", () => {
     expect(normalizeCents(1250, "Importo")).toBe(1250);
     expect(normalizeCents("1250", "Importo")).toBe(1250);
+    expect(normalizeCents("1250,00", "Importo")).toBe(1250);
     expect(normalizeCents(0, "Importo")).toBe(0);
   });
 
@@ -228,15 +240,19 @@ describe("normalizeCents", () => {
     expectMemberError(() => normalizeCents(-1, "Mora"), "Mora: importo non valido.");
   });
 
+  it.each([["12,50"], [12.5], ["12,49"]])(
+    "rejects %j instead of rounding it to whole cents",
+    (value) => {
+      expectMemberError(
+        () => normalizeCents(value, "Importo"),
+        "Importo: usa i centesimi interi, per esempio 1250 per 12,50 €.",
+      );
+    },
+  );
+
   it("accepts 10.000.000 cents and rejects one more", () => {
     expect(normalizeCents(10_000_000, "Importo")).toBe(10_000_000);
     expectMemberError(() => normalizeCents(10_000_001, "Importo"), "Importo: importo troppo alto.");
-  });
-
-  // FIXME: the input unit is euro cents, so a decimal string is rounded away.
-  // Pinned as current behavior, not endorsed: callers must send integer cents.
-  it("rounds a decimal euro-cents input", () => {
-    expect(normalizeCents("12,50", "Importo")).toBe(13);
   });
 });
 
@@ -461,9 +477,10 @@ describe("cardLabel / cardSummary", () => {
 
 describe("has", () => {
   it("distinguishes untouched from explicitly cleared", () => {
-    expect(has({}, "email")).toBe(false);
-    expect(has({ email: undefined }, "email")).toBe(false);
-    expect(has({ email: null }, "email")).toBe(true);
+    const cleared: MemberInput = { name: null };
+    expect(has({}, "name")).toBe(false);
+    expect(has({ name: undefined }, "name")).toBe(false);
+    expect(has(cleared, "name")).toBe(true);
   });
 });
 

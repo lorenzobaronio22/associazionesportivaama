@@ -44,7 +44,7 @@ export interface MemberCard {
  * it untouched.
  */
 export interface MemberInput {
-  name?: string;
+  name?: string | null;
   birthDate?: string | null;
   birthPlace?: string | null;
   birthProvince?: string | null;
@@ -85,7 +85,7 @@ export const MAX_CENTS = 10_000_000;
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ITALIAN_DATE = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const PHONE_PATTERN = /^[+()\d][\d\s().\-/]{4,}$/;
+const PHONE_PATTERN = /^[+()\d][\d\s().\-/]*$/;
 const FISCAL_CODE_PATTERN = /^[A-Z0-9]{16}$/;
 const PROVINCE_PATTERN = /^[A-Z]{2}$/;
 
@@ -142,8 +142,12 @@ export function normalizeCodiceFiscale(value: string | null | undefined): string
 }
 
 export function normalizeProvince(value: string | null | undefined): string | null {
-  const province = normalizeText(value, 2, "Provincia")?.toUpperCase() ?? null;
-  if (province && !PROVINCE_PATTERN.test(province)) {
+  if (value === null || value === undefined) return null;
+  const province = value.replace(/\s+/g, " ").trim().toUpperCase();
+  if (province.length === 0) return null;
+  // The pattern is the single check, so "Varese" gets the two-letter hint
+  // rather than a length complaint about a length it never agreed to.
+  if (!PROVINCE_PATTERN.test(province)) {
     throw new MemberError("Provincia: usa la sigla di due lettere, per esempio VA.");
   }
   return province;
@@ -210,13 +214,17 @@ export function normalizeBoolean(value: boolean | null | undefined): boolean {
 
 export function normalizeCents(value: number | string | null | undefined, label: string): number | null {
   if (value === null || value === undefined) return null;
-  const amount = typeof value === "number" ? value : Number(String(value).replace(",", "."));
+  const amount = typeof value === "number" ? value : Number(String(value).trim().replace(",", "."));
   if (!Number.isFinite(amount) || amount < 0) {
     throw new MemberError(`${label}: importo non valido.`);
   }
-  const cents = Math.round(amount);
-  if (cents > MAX_CENTS) throw new MemberError(`${label}: importo troppo alto.`);
-  return cents;
+  // Euro cents are integers: rounding "12,50" to 13 would change the amount a
+  // caller meant to record without telling anyone.
+  if (!Number.isInteger(amount)) {
+    throw new MemberError(`${label}: usa i centesimi interi, per esempio 1250 per 12,50 €.`);
+  }
+  if (amount > MAX_CENTS) throw new MemberError(`${label}: importo troppo alto.`);
+  return amount;
 }
 
 export function normalizeCardType(value: string | null | undefined): CardType {
