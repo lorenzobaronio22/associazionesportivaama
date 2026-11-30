@@ -308,14 +308,18 @@ export function cardSummary(type: CardType, tier: CardTier | null, cardNumber: s
 }
 
 /**
- * Renewal state is a view over the AMA card: the latest expiry among the AMA
- * cards wins, and every other card type (CSEN, technician) is ignored.
+ * Renewal state is a view over one card type: the latest expiry among the cards
+ * of that type wins, and every other type is ignored. AMA by default, so the
+ * server and the MCP tools always speak about the same document.
  */
-export function renewalOf(cards: MemberCard[]): { renewalState: RenewalState; validUntil: string | null } {
-  const amaCards = cards.filter((card) => card.type === "ama");
-  if (amaCards.length === 0) return { renewalState: "not_carded", validUntil: null };
+export function renewalOf(
+  cards: MemberCard[],
+  type: CardType = "ama",
+): { renewalState: RenewalState; validUntil: string | null } {
+  const typed = cards.filter((card) => card.type === type);
+  if (typed.length === 0) return { renewalState: "not_carded", validUntil: null };
 
-  const validUntil = amaCards.reduce((latest, card) => (card.expiresOn > latest ? card.expiresOn : latest), "");
+  const validUntil = typed.reduce((latest, card) => (card.expiresOn > latest ? card.expiresOn : latest), "");
   const today = todayIso();
   if (validUntil < today) return { renewalState: "expired", validUntil };
   if (validUntil <= addDays(today, EXPIRING_WINDOW_DAYS)) return { renewalState: "expiring", validUntil };

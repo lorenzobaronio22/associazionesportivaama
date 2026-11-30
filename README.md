@@ -63,7 +63,10 @@ given, it is derived as issue date + 365 years), and a card of the same type may
 not overlap another card's validity period. The renewal state shown in the UI
 (*da tesserare*, *in corso*, *in scadenza*, *da rinnovare*) is derived from the
 latest `expiresOn` of the **AMA** card — cards of other types do not affect it —
-and is never stored.
+and is never stored. The members list lets you choose which card type drives that
+column (AMA by default); the choice is remembered in the browser, and
+`?tipo=ama`, `?tipo=csen_member` or `?tipo=csen_technician` opens the list
+directly on a type, so a link can be shared.
 
 The API also returns `missingFields` (which of birth date, birthplace, email,
 phone and fiscal code are still empty), so both the UI and the assistant can

@@ -20,5 +20,5 @@
     "baseUrl": ".",
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "worker/domain/member-fields.ts"]
+  "include": ["src", "worker/domain/member-fields.ts", "worker/domain/member-rules.ts"]
 }

@@ -10,6 +10,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -53,6 +54,14 @@ import {
   type MemberStatus,
   type Ruolo,
 } from "@/lib/member-fields";
+import { renewalOf } from "@/lib/member-rules";
+
+/** Which card type drives the "Tessera …" column: stored per browser, AMA by default. */
+const CARD_TYPE_VIEW_KEY = "iam-app.cardTypeView";
+
+function isCardType(value: string | null | undefined): value is CardType {
+  return value !== null && value !== undefined && (CARD_TYPES as readonly string[]).includes(value);
+}
 
 interface MemberForm {
   name: string;
@@ -186,17 +195,25 @@ function StatusBadge({ status }: { status: MemberStatus }) {
   return <Badge variant={status === "suspended" ? "destructive" : "outline"}>{STATUS_LABELS[status]}</Badge>;
 }
 
-function RenewalBadge({ member }: { member: Member }) {
+/** State and expiry of the member's cards of the type currently shown. */
+function RenewalCell({ member, type }: { member: Member; type: CardType }) {
+  const renewal = renewalOf(member.cards, type);
   const variant =
-    member.renewalState === "valid" ? "secondary" : member.renewalState === "expiring" ? "default" : "outline";
+    renewal.renewalState === "valid" ? "secondary" : renewal.renewalState === "expiring" ? "default" : "outline";
+  const label = CARD_TYPE_LABELS[type];
   return (
-    <Badge
-      variant={variant}
-      className="font-normal"
-      title={member.validUntil ? `Scadenza tessera AMA: ${formatDay(member.validUntil)}` : "Nessuna tessera AMA registrata"}
-    >
-      {RENEWAL_STATE_LABELS[member.renewalState]}
-    </Badge>
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Badge
+        variant={variant}
+        className="font-normal"
+        title={renewal.validUntil ? `${label}: scade il ${formatDay(renewal.validUntil)}` : `${label}: nessuna tessera registrata`}
+      >
+        {RENEWAL_STATE_LABELS[renewal.renewalState]}
+      </Badge>
+      {renewal.validUntil && (
+        <span className="text-xs text-muted-foreground">fino al {formatDay(renewal.validUntil)}</span>
+      )}
+    </div>
   );
 }
 
@@ -288,6 +305,30 @@ export default function MembersPage() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [showFormer, setShowFormer] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // A shared link wins, then this browser's last choice, then the AMA card.
+  const [cardTypeView, setCardTypeView] = useState<CardType>(() => {
+    const fromUrl = searchParams.get("tipo");
+    if (isCardType(fromUrl)) return fromUrl;
+    try {
+      const stored = window.localStorage.getItem(CARD_TYPE_VIEW_KEY);
+      return isCardType(stored) ? stored : "ama";
+    } catch {
+      return "ama";
+    }
+  });
+
+  function changeCardTypeView(type: CardType) {
+    setCardTypeView(type);
+    try {
+      window.localStorage.setItem(CARD_TYPE_VIEW_KEY, type);
+    } catch {
+      // Storage can be unavailable (private mode): the view still switches.
+    }
+    const params = new URLSearchParams(searchParams);
+    params.set("tipo", type);
+    setSearchParams(params, { replace: true });
+  }
 
   const [editing, setEditing] = useState<Member | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -508,6 +549,25 @@ export default function MembersPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor="card-type-view" className="text-sm font-normal text-muted-foreground">
+          Calcola su
+        </Label>
+        <Select
+          id="card-type-view"
+          value={cardTypeView}
+          onChange={(event) => changeCardTypeView(event.target.value as CardType)}
+          aria-label="Tipo di tessera su cui calcolare lo stato"
+          className="w-56"
+        >
+          {CARD_TYPES.map((type) => (
+            <option key={type} value={type}>
+              {CARD_TYPE_LABELS[type]}
+            </option>
+          ))}
+        </Select>
+      </div>
+
       <Card className="gap-0 overflow-hidden py-0">
         <CardContent className="px-0">
           {loading ? (
@@ -545,7 +605,7 @@ export default function MembersPage() {
                     <TableRow className="hover:bg-transparent">
                       <TableHead className="pl-6">Associato</TableHead>
                       <TableHead>Ruolo</TableHead>
-                      <TableHead>Tessera AMA</TableHead>
+                      <TableHead className="whitespace-nowrap">{CARD_TYPE_LABELS[cardTypeView]}</TableHead>
                       <TableHead className="hidden lg:table-cell">Nascita</TableHead>
                       <TableHead className="w-24 pr-6 text-right">Azioni</TableHead>
                     </TableRow>
@@ -573,14 +633,7 @@ export default function MembersPage() {
                           </Badge>
                         </TableCell>
                         <TableCell>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <RenewalBadge member={member} />
-                            {member.validUntil && (
-                              <span className="text-xs text-muted-foreground">
-                                fino al {formatDay(member.validUntil)}
-                              </span>
-                            )}
-                          </div>
+                          <RenewalCell member={member} type={cardTypeView} />
                         </TableCell>
                         <TableCell className="hidden text-muted-foreground lg:table-cell">
                           {formatDay(member.birthDate)}
@@ -629,7 +682,7 @@ export default function MembersPage() {
                       <Badge variant="secondary" className="font-normal">
                         {RUOLO_LABELS[member.ruolo]}
                       </Badge>
-                      <RenewalBadge member={member} />
+                      <RenewalCell member={member} type={cardTypeView} />
                       <span>{member.birthDate ? formatDay(member.birthDate) : "Nascita non indicata"}</span>
                       <MissingHint fields={member.missingFields} />
                     </div>

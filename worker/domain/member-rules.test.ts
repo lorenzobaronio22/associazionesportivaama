@@ -388,6 +388,13 @@ describe("renewalOf", () => {
     const cards = [card("2026-12-31"), card("2030-01-01", "csen_technician")];
     expect(renewalOf(cards)).toEqual({ renewalState: "valid", validUntil: "2026-12-31" });
   });
+
+  it("computes the state on the requested card type", () => {
+    const cards = [card("2027-06-30"), card("2026-12-15", "csen_member")];
+    expect(renewalOf(cards, "ama")).toEqual({ renewalState: "valid", validUntil: "2027-06-30" });
+    expect(renewalOf(cards, "csen_member")).toEqual({ renewalState: "expiring", validUntil: "2026-12-15" });
+    expect(renewalOf(cards, "csen_technician")).toEqual({ renewalState: "not_carded", validUntil: null });
+  });
 });
 
 describe("missingFieldsOf", () => {

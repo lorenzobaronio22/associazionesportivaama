@@ -74,9 +74,9 @@ export interface Member {
   deletedAt: string | null;
   /** Full card history, newest renewal first per type. */
   cards: MemberCard[];
-  /** Derived from the cards, never stored. */
+  /** AMA card state, derived and never stored. */
   renewalState: RenewalState;
-  /** Latest card expiry, null when the member has no cards. */
+  /** Latest AMA card expiry, null when the member has no AMA card. */
   validUntil: string | null;
   /** Attributes still missing, so the UI (and the assistant) can nudge. */
   missingFields: CompletionField[];
@@ -134,7 +134,9 @@ function toMember(row: typeof members.$inferSelect, cards: MemberCard[]): Member
     notes: row.notes,
     deletedAt: row.deletedAt ? new Date(row.deletedAt).toISOString() : null,
     cards,
-    ...renewalOf(cards),
+    // The API's renewalState is always the AMA card: the SPA recomputes it for
+    // whichever card type the list is currently showing.
+    ...renewalOf(cards, "ama"),
     missingFields: missingFieldsOf(row),
     createdAt: new Date(row.createdAt).toISOString(),
     updatedAt: new Date(row.updatedAt).toISOString(),
