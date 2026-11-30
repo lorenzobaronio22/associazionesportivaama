@@ -270,7 +270,7 @@ describe("normalizeRuolo / normalizeStatus", () => {
   it("rejects unknown keys with the allowed values", () => {
     expectMemberError(
       () => normalizeRuolo("atleta", "socio"),
-      "Ruolo non valido: usa socio, tesserato, volontario, professionista, sponsor.",
+      "Ruolo non valido: usa socio, tesserato, volontario, professionista, sponsor, associato.",
     );
     expectMemberError(
       () => normalizeStatus("archived", "active"),

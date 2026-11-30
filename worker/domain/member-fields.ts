@@ -10,7 +10,7 @@
  * What the association calls a person in its register. One role per member,
  * whether or not they hold cards (a socio can hold a technician card).
  */
-export const RUOLI = ["socio", "tesserato", "volontario", "professionista", "sponsor"] as const;
+export const RUOLI = ["socio", "tesserato", "volontario", "professionista", "sponsor", "associato"] as const;
 
 export type Ruolo = (typeof RUOLI)[number];
 
@@ -20,6 +20,7 @@ export const RUOLO_LABELS: Record<Ruolo, string> = {
   volontario: "Volontario",
   professionista: "Professionista",
   sponsor: "Sponsor",
+  associato: "Associato",
 };
 
 /** Whether the person is currently part of the association. */

@@ -63,7 +63,7 @@ const optionalAttributes = {
     .nullable()
     .optional()
     .describe(
-      "Ruolo nell'associazione: socio (predefinito), tesserato, volontario, professionista, sponsor. " +
+      "Ruolo nell'associazione: socio (predefinito), tesserato, volontario, professionista, sponsor, associato. " +
         "Una persona ha un solo ruolo; le tessere sono separate e possono essere più di una.",
     ),
   status: z

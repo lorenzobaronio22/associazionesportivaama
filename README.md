@@ -37,7 +37,7 @@ association, not only athletes:
 | `email` | lowercased, **not** unique (families share one address) |
 | `phone` | free text |
 | `codiceFiscale` | 16 chars, **unique**: the reliable way to tell same-named people apart |
-| `ruolo` | socio, tesserato, volontario, professionista, sponsor — one per member |
+| `ruolo` | socio, tesserato, volontario, professionista, sponsor, associato — one per member |
 | `status` | active, suspended, former |
 | `whatsappGroup` | true once the person is in the association's WhatsApp group |
 | `welcomeEmailSentAt` | ISO date the welcome email was sent; empty when not sent yet |
