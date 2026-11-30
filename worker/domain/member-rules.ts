@@ -308,12 +308,14 @@ export function cardSummary(type: CardType, tier: CardTier | null, cardNumber: s
 }
 
 /**
- * Renewal state is a view over the cards: the one with the latest expiry wins.
+ * Renewal state is a view over the AMA card: the latest expiry among the AMA
+ * cards wins, and every other card type (CSEN, technician) is ignored.
  */
 export function renewalOf(cards: MemberCard[]): { renewalState: RenewalState; validUntil: string | null } {
-  if (cards.length === 0) return { renewalState: "not_carded", validUntil: null };
+  const amaCards = cards.filter((card) => card.type === "ama");
+  if (amaCards.length === 0) return { renewalState: "not_carded", validUntil: null };
 
-  const validUntil = cards.reduce((latest, card) => (card.expiresOn > latest ? card.expiresOn : latest), "");
+  const validUntil = amaCards.reduce((latest, card) => (card.expiresOn > latest ? card.expiresOn : latest), "");
   const today = todayIso();
   if (validUntil < today) return { renewalState: "expired", validUntil };
   if (validUntil <= addDays(today, EXPIRING_WINDOW_DAYS)) return { renewalState: "expiring", validUntil };

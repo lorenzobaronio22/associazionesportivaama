@@ -62,7 +62,8 @@ Two rules keep the history honest: a card always has an expiry (when it is not
 given, it is derived as issue date + 365 years), and a card of the same type may
 not overlap another card's validity period. The renewal state shown in the UI
 (*da tesserare*, *in corso*, *in scadenza*, *da rinnovare*) is derived from the
-latest `expiresOn` and is never stored.
+latest `expiresOn` of the **AMA** card — cards of other types do not affect it —
+and is never stored.
 
 The API also returns `missingFields` (which of birth date, birthplace, email,
 phone and fiscal code are still empty), so both the UI and the assistant can

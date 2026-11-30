@@ -59,8 +59,9 @@ export const CARD_TIER_LABELS: Record<CardTier, string> = {
 };
 
 /**
- * Renewal state, derived from the cards' expiry dates and never stored: the
- * register keeps documents, the state is a view over them.
+ * Renewal state of the AMA card, derived from its expiry date and never stored:
+ * the register keeps documents, the state is a view over them. Cards of other
+ * types do not affect it.
  */
 export const RENEWAL_STATES = ["not_carded", "valid", "expiring", "expired"] as const;
 

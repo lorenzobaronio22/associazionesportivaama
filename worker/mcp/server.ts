@@ -157,7 +157,7 @@ export function buildServer(env: Env, identity: McpIdentity): McpServer {
     {
       title: "Elenca associati",
       description:
-        "Restituisce gli associati in ordine alfabetico, con le tessere e lo stato del tesseramento calcolato. " +
+        "Restituisce gli associati in ordine alfabetico, con le tessere e lo stato della tessera AMA calcolato. " +
         "`query` cerca in nome, email e codice fiscale. Gli associati cessati o archiviati sono esclusi, " +
         "a meno che `includeFormer` sia true: usalo solo per ripristinare o consultare lo storico. " +
         "Ogni associato riporta `missingFields`: i dati ancora da completare.",
@@ -274,7 +274,7 @@ export function buildServer(env: Env, identity: McpIdentity): McpServer {
       title: "Elenca tessere",
       description:
         "Elenca le tessere di un associato, comprese quelle scadute: è lo storico dei rinnovi. " +
-        "Lo stato del tesseramento dell'associato è già calcolato in members_get.",
+        "Lo stato della tessera AMA dell'associato è già calcolato in members_get: le altre tessere non lo influenzano.",
       inputSchema: z.object({ memberId: z.string().describe("Id dell'associato") }),
       annotations: { readOnlyHint: true },
     },

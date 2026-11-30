@@ -52,10 +52,10 @@ function expectMemberError(run: () => unknown, message: string): void {
   expect((thrown as Error).message).toBe(message);
 }
 
-function card(expiresOn: string): MemberCard {
+function card(expiresOn: string, type: MemberCard["type"] = "ama"): MemberCard {
   return {
-    id: `card-${expiresOn}`,
-    type: "csen_member",
+    id: `card-${type}-${expiresOn}`,
+    type,
     tier: null,
     cardNumber: null,
     issuedOn: null,
@@ -377,6 +377,16 @@ describe("renewalOf", () => {
     const cards = [card("2026-01-01"), card("2027-06-30")];
     expect(renewalOf(cards)).toEqual({ renewalState: "valid", validUntil: "2027-06-30" });
     expect(renewalOf([...cards].reverse())).toEqual({ renewalState: "valid", validUntil: "2027-06-30" });
+  });
+
+  it("ignores cards that are not AMA", () => {
+    const cards = [card("2027-06-30", "csen_member"), card("2028-01-01", "csen_technician")];
+    expect(renewalOf(cards)).toEqual({ renewalState: "not_carded", validUntil: null });
+  });
+
+  it("reads the AMA expiry even when another card expires later", () => {
+    const cards = [card("2026-12-31"), card("2030-01-01", "csen_technician")];
+    expect(renewalOf(cards)).toEqual({ renewalState: "valid", validUntil: "2026-12-31" });
   });
 });
 

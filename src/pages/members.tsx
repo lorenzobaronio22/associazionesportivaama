@@ -193,7 +193,7 @@ function RenewalBadge({ member }: { member: Member }) {
     <Badge
       variant={variant}
       className="font-normal"
-      title={member.validUntil ? `Ultima scadenza: ${formatDay(member.validUntil)}` : "Nessuna tessera registrata"}
+      title={member.validUntil ? `Scadenza tessera AMA: ${formatDay(member.validUntil)}` : "Nessuna tessera AMA registrata"}
     >
       {RENEWAL_STATE_LABELS[member.renewalState]}
     </Badge>
@@ -545,7 +545,7 @@ export default function MembersPage() {
                     <TableRow className="hover:bg-transparent">
                       <TableHead className="pl-6">Associato</TableHead>
                       <TableHead>Ruolo</TableHead>
-                      <TableHead>Tesseramento</TableHead>
+                      <TableHead>Tessera AMA</TableHead>
                       <TableHead className="hidden lg:table-cell">Nascita</TableHead>
                       <TableHead className="w-24 pr-6 text-right">Azioni</TableHead>
                     </TableRow>
