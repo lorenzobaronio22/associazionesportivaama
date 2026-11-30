@@ -1,0 +1,76 @@
+# AGENTS.md
+
+The contract for every change to this repository, human or agent.
+
+## What this project is
+
+- A Cloudflare Worker (Hono) that serves `/api`, `/mcp` and the Vite/React SPA.
+- Data lives in D1 through Drizzle. `worker/domain/members.ts` (`memberStore`) is
+  the single write path for members and their cards: REST and MCP both call it.
+- Auth is Better Auth; npm is the package manager and `package-lock.json` is
+  committed. Italian is the UI and API-message language; code is English.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Vite dev server (Worker + SPA) on 127.0.0.1 |
+| `npm run build` | `tsc -b` then the Vite build |
+| `npm run typecheck` | `tsc -b`, incremental |
+| `npm test` | Vitest, one non-interactive run |
+| `npm run test:watch` | Vitest in watch mode |
+| `npm run types` | Regenerate `worker-configuration.d.ts` |
+| `npm run deploy` | Build and `wrangler deploy` |
+| `npm run db:generate` | Drizzle migration from `worker/db/schema.ts` |
+| `npm run db:migrate:local` | Apply migrations to the local D1 |
+| `npm run db:migrate:remote` | Apply migrations to the production D1 |
+
+`npm run typecheck` is incremental and can pass off a stale `tsbuildinfo`.
+After moving code between files, `npx tsc -b --force` is the trustworthy form.
+
+## Definition of done
+
+A change is finished only when **both** `npm test` and `npm run typecheck` pass,
+plus `npm run build` when build inputs changed. Quote the commands and their
+results in the report. Never claim a check you did not run.
+
+## Testing contract
+
+- Every behavior change ships with tests in the same change. No "tests in a
+  follow-up".
+- Every bug fix ships with a regression test that fails before the fix.
+- Tests sit next to the code they cover: `worker/**/*.test.ts`. New pure logic
+  goes into `worker/domain/member-rules.ts` (no drizzle, no env, no I/O) so it
+  stays unit-testable in node. Do not test private helpers of `members.ts`; move
+  the rule into `member-rules.ts` instead.
+- Assert the Italian message strings exactly (`expect(error.message).toBe(...)`).
+  They are the API contract: the SPA and MCP clients show them verbatim.
+- Determinism: fake the clock with `vi.setSystemTime`, never read the real one.
+  No network, no D1, no sleeps.
+- Import `describe`, `it`, `expect`, `vi` from `"vitest"`; there are no globals.
+- Never weaken, skip or delete an assertion, and never edit a test to match
+  buggy output just to get green. If the contract genuinely changed, update the
+  test and say so explicitly in the change description. A bug you find while
+  writing tests gets a `// FIXME:` test pinning current behavior and a line in
+  the report, not a silent fix.
+
+| If you change | Update |
+| --- | --- |
+| a validation limit, regex or message | `worker/domain/member-rules.test.ts` |
+| the renewal window or expiry rules | `member-rules.test.ts` (`renewalOf`, `resolveExpiry`) |
+| the sign-up allowlist | `worker/domain/access.test.ts` |
+| a domain enum value or its Italian label | `worker/domain/member-fields.test.ts` |
+
+Covered today: the pure domain rules and the vocabulary. Not covered: 
+`memberStore` (needs D1), the `toHttpError` 404-vs-400 mapping (needs an
+authenticated request), and the SPA.
+
+## Boundaries
+
+- Do not edit `wrangler.jsonc` vars or secrets; never commit `.dev.vars` or
+  `.env`.
+- Migrations are append-only: never edit an applied migration, add the next
+  numbered file.
+- Do not change an HTTP status mapping or an error string without a test.
+- Do not add a dependency without saying why in the change description.
+- Do not commit, push or deploy unless the person asked for it.

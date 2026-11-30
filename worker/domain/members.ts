@@ -2,37 +2,57 @@ import { and, asc, desc, eq, isNull, like, ne, or, sql, type SQL } from "drizzle
 import type { AppDb } from "../db";
 import { auditLog, memberCards, members } from "../db/schema";
 import {
-  CARD_TIERS,
   CARD_TIER_LABELS,
-  CARD_TYPES,
   CARD_TYPE_LABELS,
-  COMPLETION_FIELDS,
-  EXPIRING_WINDOW_DAYS,
-  MEMBER_STATUSES,
-  RUOLI,
   RUOLO_LABELS,
   STATUS_LABELS,
-  type CardTier,
   type CardType,
   type CompletionField,
   type MemberStatus,
   type RenewalState,
   type Ruolo,
 } from "./member-fields";
+import {
+  ARCHIVED_MEMBER,
+  CARD_NOT_FOUND,
+  COUNTRY_MAX,
+  MEMBER_NOT_FOUND,
+  MemberError,
+  PLACE_MAX,
+  assertExpiryOrder,
+  cardLabel,
+  cardSummary,
+  formatChanges,
+  formatEuro,
+  formatItDate,
+  has,
+  missingFieldsOf,
+  normalizeBoolean,
+  normalizeCardNumber,
+  normalizeCardTier,
+  normalizeCardType,
+  normalizeCents,
+  normalizeCodiceFiscale,
+  normalizeDate,
+  normalizeEmail,
+  normalizeName,
+  normalizeNotes,
+  normalizePhone,
+  normalizeProvince,
+  normalizeRuolo,
+  normalizeStatus,
+  normalizeText,
+  renewalOf,
+  resolveExpiry,
+  type FieldChange,
+  type MemberCard,
+  type MemberInput,
+} from "./member-rules";
 
-export interface MemberCard {
-  id: string;
-  type: CardType;
-  tier: CardTier | null;
-  cardNumber: string | null;
-  issuedOn: string | null;
-  /** Never null: an unknown expiry is derived from the issue date. */
-  expiresOn: string;
-  amountCents: number | null;
-  feeCents: number | null;
-  createdAt: string;
-  updatedAt: string;
-}
+// The pure rules live in ./member-rules so they can be unit-tested in node;
+// these re-exports keep the existing import sites working unchanged.
+export { CARD_NOT_FOUND, MEMBER_NOT_FOUND, MemberError } from "./member-rules";
+export type { MemberCard, MemberInput } from "./member-rules";
 
 export interface Member {
   id: string;
@@ -64,31 +84,6 @@ export interface Member {
   updatedAt: string;
 }
 
-/**
- * Everything a caller may send. On create only `name` is required; on update
- * any subset is accepted, `null` clears an optional value, `undefined` leaves
- * it untouched.
- */
-export interface MemberInput {
-  name?: string;
-  birthDate?: string | null;
-  birthPlace?: string | null;
-  birthProvince?: string | null;
-  birthCountry?: string | null;
-  email?: string | null;
-  phone?: string | null;
-  codiceFiscale?: string | null;
-  // Kept as plain strings here: the normalizers below are the only validator,
-  // so REST, MCP and the UI all get the same Italian error messages.
-  ruolo?: string | null;
-  status?: string | null;
-  whatsappGroup?: boolean | null;
-  welcomeEmailSentAt?: string | null;
-  joinedAt?: string | null;
-  notes?: string | null;
-}
-
-/** Card payload. Amounts are always euro cents, never decimals. */
 export interface CardInput {
   type?: string | null;
   tier?: string | null;
@@ -103,256 +98,6 @@ export interface Actor {
   id: string | null;
   label: string;
   source: "web" | "mcp";
-}
-
-export class MemberError extends Error {}
-
-export const MEMBER_NOT_FOUND = "Associato non trovato.";
-export const CARD_NOT_FOUND = "Tessera non trovata.";
-
-const ARCHIVED_MEMBER = "L'associato è archiviato: ripristinalo prima di modificare le tessere.";
-
-const NAME_MAX = 80;
-const EMAIL_MAX = 160;
-const PHONE_MAX = 32;
-const NOTES_MAX = 500;
-const CARD_NUMBER_MAX = 40;
-const PLACE_MAX = 80;
-const COUNTRY_MAX = 40;
-const FISCAL_CODE_LENGTH = 16;
-/** A card without an explicit expiry lives this long from its issue date. */
-const CARD_LIFETIME_YEARS = 365;
-/** 100.000 €, generous and keeps a typo from becoming a nine-digit amount. */
-const MAX_CENTS = 10_000_000;
-
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const ITALIAN_DATE = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const PHONE_PATTERN = /^[+()\d][\d\s().\-/]{4,}$/;
-const FISCAL_CODE_PATTERN = /^[A-Z0-9]{16}$/;
-const PROVINCE_PATTERN = /^[A-Z]{2}$/;
-
-function normalizeName(input: string): string {
-  const name = input.replace(/\s+/g, " ").trim();
-  if (name.length === 0) throw new MemberError("Il nome non può essere vuoto.");
-  if (name.length > NAME_MAX) throw new MemberError(`Il nome non può superare ${NAME_MAX} caratteri.`);
-  return name;
-}
-
-/** Trims and collapses whitespace; an empty string means "no value". */
-function normalizeText(value: string | null | undefined, max: number, label: string): string | null {
-  if (value === null || value === undefined) return null;
-  const text = value.replace(/\s+/g, " ").trim();
-  if (text.length === 0) return null;
-  if (text.length > max) throw new MemberError(`${label}: massimo ${max} caratteri.`);
-  return text;
-}
-
-function normalizeNotes(value: string | null | undefined): string | null {
-  if (value === null || value === undefined) return null;
-  const text = value
-    .replace(/\r\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-  if (text.length === 0) return null;
-  if (text.length > NOTES_MAX) throw new MemberError(`Note: massimo ${NOTES_MAX} caratteri.`);
-  return text;
-}
-
-function normalizeEmail(value: string | null | undefined): string | null {
-  const email = normalizeText(value, EMAIL_MAX, "Email")?.toLowerCase() ?? null;
-  if (email && !EMAIL_PATTERN.test(email)) {
-    throw new MemberError("Email non valida.");
-  }
-  return email;
-}
-
-function normalizePhone(value: string | null | undefined): string | null {
-  const phone = normalizeText(value, PHONE_MAX, "Telefono");
-  if (phone && !PHONE_PATTERN.test(phone)) {
-    throw new MemberError("Telefono non valido: usa cifre, spazi e i simboli + - / ( ).");
-  }
-  return phone;
-}
-
-function normalizeCodiceFiscale(value: string | null | undefined): string | null {
-  const raw = normalizeText(value, FISCAL_CODE_LENGTH + 8, "Codice fiscale");
-  const codiceFiscale = raw?.replace(/\s+/g, "").toUpperCase() ?? null;
-  if (codiceFiscale && !FISCAL_CODE_PATTERN.test(codiceFiscale)) {
-    throw new MemberError(`Il codice fiscale deve avere ${FISCAL_CODE_LENGTH} caratteri alfanumerici.`);
-  }
-  return codiceFiscale;
-}
-
-function normalizeProvince(value: string | null | undefined): string | null {
-  const province = normalizeText(value, 2, "Provincia")?.toUpperCase() ?? null;
-  if (province && !PROVINCE_PATTERN.test(province)) {
-    throw new MemberError("Provincia: usa la sigla di due lettere, per esempio VA.");
-  }
-  return province;
-}
-
-/**
- * Accepts `gg/mm/aaaa` (what people type) and `aaaa-mm-gg` (what the web form
- * sends), returns the ISO form used in the database. Rejects impossible dates,
- * and future dates unless the field allows them (card expiries do).
- */
-function normalizeDate(
-  value: string | null | undefined,
-  label: string,
-  options?: { allowFuture?: boolean },
-): string | null {
-  if (value === null || value === undefined) return null;
-  const text = value.trim();
-  if (text.length === 0) return null;
-
-  let iso: string | null = null;
-  const italian = ITALIAN_DATE.exec(text);
-  if (ISO_DATE.test(text)) {
-    iso = text;
-  } else if (italian) {
-    iso = `${italian[3]}-${italian[2].padStart(2, "0")}-${italian[1].padStart(2, "0")}`;
-  }
-  if (!iso) throw new MemberError(`${label}: usa il formato gg/mm/aaaa.`);
-
-  const [year, month, day] = iso.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
-    throw new MemberError(`${label}: la data non esiste.`);
-  }
-  if (year < 1900) {
-    throw new MemberError(`${label}: la data deve essere successiva al 1900.`);
-  }
-  if (!options?.allowFuture && date.getTime() > Date.now()) {
-    throw new MemberError(`${label}: la data deve essere passata.`);
-  }
-  return iso;
-}
-
-function normalizeRuolo(value: string | null | undefined, fallback: Ruolo): Ruolo {
-  const key = value?.trim().toLowerCase();
-  if (!key) return fallback;
-  if (!RUOLI.includes(key as Ruolo)) {
-    throw new MemberError(`Ruolo non valido: usa ${RUOLI.join(", ")}.`);
-  }
-  return key as Ruolo;
-}
-
-function normalizeStatus(value: string | null | undefined, fallback: MemberStatus): MemberStatus {
-  const key = value?.trim().toLowerCase();
-  if (!key) return fallback;
-  if (!MEMBER_STATUSES.includes(key as MemberStatus)) {
-    throw new MemberError(`Stato non valido: usa ${MEMBER_STATUSES.join(", ")}.`);
-  }
-  return key as MemberStatus;
-}
-
-function normalizeBoolean(value: boolean | null | undefined): boolean {
-  return value === true;
-}
-
-function normalizeCents(value: number | string | null | undefined, label: string): number | null {
-  if (value === null || value === undefined) return null;
-  const amount = typeof value === "number" ? value : Number(String(value).replace(",", "."));
-  if (!Number.isFinite(amount) || amount < 0) {
-    throw new MemberError(`${label}: importo non valido.`);
-  }
-  const cents = Math.round(amount);
-  if (cents > MAX_CENTS) throw new MemberError(`${label}: importo troppo alto.`);
-  return cents;
-}
-
-function normalizeCardType(value: string | null | undefined): CardType {
-  const key = value?.trim().toLowerCase();
-  if (!key || !CARD_TYPES.includes(key as CardType)) {
-    throw new MemberError(`Tipo tessera non valido: usa ${CARD_TYPES.join(", ")}.`);
-  }
-  return key as CardType;
-}
-
-function normalizeCardTier(value: string | null | undefined, type: CardType): CardTier | null {
-  const key = typeof value === "string" ? value.trim().toLowerCase() : null;
-  if (type !== "ama") {
-    if (key) throw new MemberError("Il livello Gold/Silver vale solo per la tessera AMA.");
-    return null;
-  }
-  if (!key) throw new MemberError("Indica il livello della tessera AMA: gold o silver.");
-  if (!CARD_TIERS.includes(key as CardTier)) {
-    throw new MemberError(`Livello tessera non valido: usa ${CARD_TIERS.join(", ")}.`);
-  }
-  return key as CardTier;
-}
-
-function normalizeCardNumber(value: string | null | undefined): string | null {
-  return normalizeText(value, CARD_NUMBER_MAX, "Numero tessera")?.toUpperCase() ?? null;
-}
-
-function addYears(iso: string, years: number): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  return new Date(Date.UTC(year + years, month - 1, day)).toISOString().slice(0, 10);
-}
-
-function addDays(iso: string, days: number): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
-}
-
-/**
- * A card always has an expiry: given one we keep it, otherwise the issue date
- * plus a very long lifetime stands for "no renewal needed in practice".
- */
-function resolveExpiry(issuedOn: string | null, expiresOn: string | null): string {
-  if (expiresOn) return expiresOn;
-  if (!issuedOn) throw new MemberError("Indica la data di rilascio o la scadenza della tessera.");
-  return addYears(issuedOn, CARD_LIFETIME_YEARS);
-}
-
-function assertExpiryOrder(issuedOn: string | null, expiresOn: string): void {
-  if (issuedOn && expiresOn < issuedOn) {
-    throw new MemberError("La scadenza della tessera non può precedere la data di rilascio.");
-  }
-}
-
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function formatItDate(iso: string): string {
-  const [year, month, day] = iso.split("-");
-  return `${day}/${month}/${year}`;
-}
-
-function formatEuro(cents: number | null): string | null {
-  if (cents === null) return null;
-  return `${(cents / 100).toFixed(2).replace(".", ",")} €`;
-}
-
-function has(input: MemberInput, key: keyof MemberInput): boolean {
-  return (input as Record<string, unknown>)[key] !== undefined;
-}
-
-function cardLabel(type: CardType, tier: CardTier | null): string {
-  return tier ? `${CARD_TYPE_LABELS[type]} ${CARD_TIER_LABELS[tier]}` : CARD_TYPE_LABELS[type];
-}
-
-function cardSummary(type: CardType, tier: CardTier | null, cardNumber: string | null, expiresOn: string): string {
-  const parts = [cardLabel(type, tier)];
-  if (cardNumber) parts.push(`N. ${cardNumber}`);
-  parts.push(`scade il ${formatItDate(expiresOn)}`);
-  return parts.join(" · ");
-}
-
-/**
- * Renewal state is a view over the cards: the one with the latest expiry wins.
- */
-function renewalOf(cards: MemberCard[]): { renewalState: RenewalState; validUntil: string | null } {
-  if (cards.length === 0) return { renewalState: "not_carded", validUntil: null };
-
-  const validUntil = cards.reduce((latest, card) => (card.expiresOn > latest ? card.expiresOn : latest), "");
-  const today = todayIso();
-  if (validUntil < today) return { renewalState: "expired", validUntil };
-  if (validUntil <= addDays(today, EXPIRING_WINDOW_DAYS)) return { renewalState: "expiring", validUntil };
-  return { renewalState: "valid", validUntil };
 }
 
 function toCard(row: typeof memberCards.$inferSelect): MemberCard {
@@ -390,26 +135,10 @@ function toMember(row: typeof members.$inferSelect, cards: MemberCard[]): Member
     deletedAt: row.deletedAt ? new Date(row.deletedAt).toISOString() : null,
     cards,
     ...renewalOf(cards),
-    missingFields: COMPLETION_FIELDS.filter((field) => !row[field]),
+    missingFields: missingFieldsOf(row),
     createdAt: new Date(row.createdAt).toISOString(),
     updatedAt: new Date(row.updatedAt).toISOString(),
   };
-}
-
-interface FieldChange {
-  label: string;
-  before: string | null;
-  after: string | null;
-}
-
-function oneLine(value: string | null): string {
-  const text = (value ?? "").replace(/\s+/g, " ").trim();
-  return text.length === 0 ? "—" : text;
-}
-
-/** Human-readable diff, stored in `audit_log.detail` and shown in the UI. */
-function formatChanges(changes: FieldChange[]): string {
-  return changes.map((change) => `${change.label}: ${oneLine(change.before)} → ${oneLine(change.after)}`).join("; ");
 }
 
 async function assertFiscalCodeFree(db: AppDb, codiceFiscale: string, ignoreId?: string) {
