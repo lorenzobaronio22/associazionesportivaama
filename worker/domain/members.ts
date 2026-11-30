@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, like, ne, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
 import type { AppDb } from "../db";
 import { auditLog, memberCards, members } from "../db/schema";
 import {
@@ -861,10 +861,12 @@ async function loadCards(db: AppDb, memberIds: string[]): Promise<Map<string, Me
   const byMember = new Map<string, MemberCard[]>();
   if (memberIds.length === 0) return byMember;
 
+  // One JSON parameter instead of one per id: D1 caps a statement at 100 bound
+  // parameters, so a literal id list breaks once the register passes 100 rows.
   const rows = await db
     .select()
     .from(memberCards)
-    .where(inArray(memberCards.memberId, memberIds))
+    .where(sql`${memberCards.memberId} in (select value from json_each(${JSON.stringify(memberIds)}))`)
     .orderBy(asc(memberCards.type), desc(memberCards.expiresOn));
 
   for (const row of rows) {
