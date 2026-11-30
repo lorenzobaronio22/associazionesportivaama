@@ -19,7 +19,9 @@ The contract for every change to this repository, human or agent.
 | `npm run typecheck` | `tsc -b`, incremental |
 | `npm test` | Vitest, one non-interactive run |
 | `npm run test:watch` | Vitest in watch mode |
-| `npm run types` | Regenerate `worker-configuration.d.ts` |
+| `npm run types` | Regenerate `worker-configuration.d.ts` (commit the result) |
+| `npm run types:check` | Fail if `worker-configuration.d.ts` is stale |
+| `npm run check:types` | Fail if a generated type file is missing, ignored or untracked |
 | `npm run deploy` | Build and `wrangler deploy` |
 | `npm run db:generate` | Drizzle migration from `worker/db/schema.ts` |
 | `npm run db:migrate:local` | Apply migrations to the local D1 |
@@ -28,11 +30,24 @@ The contract for every change to this repository, human or agent.
 `npm run typecheck` is incremental and can pass off a stale `tsbuildinfo`.
 After moving code between files, `npx tsc -b --force` is the trustworthy form.
 
+## Generated files
+
+`worker-configuration.d.ts` is committed on purpose: `tsconfig.worker.json` reads
+it through `compilerOptions.types`, so a clone typechecks with nothing to run
+first. It is output — never hand-edit it. After changing `wrangler.jsonc` vars,
+bindings or the compatibility date, run `npm run types` and commit the file.
+`npm run types:check` proves it matches what wrangler would write;
+`npm run check:types` proves a clone will actually receive it. `wrangler types`
+also reads `.dev.vars`, so regenerate with your local env file in place: without
+it the `BETTER_AUTH_SECRET: string` member disappears from `Env`.
+
 ## Definition of done
 
 A change is finished only when **both** `npm test` and `npm run typecheck` pass,
 plus `npm run build` when build inputs changed. Quote the commands and their
-results in the report. Never claim a check you did not run.
+results in the report. Never claim a check you did not run. `npm test` first runs
+the generated-types guard through `pretest`, so a red guard is a red suite, not a
+warning.
 
 ## Testing contract
 
@@ -60,6 +75,7 @@ results in the report. Never claim a check you did not run.
 | the renewal window or expiry rules | `member-rules.test.ts` (`renewalOf`, `resolveExpiry`) |
 | the sign-up allowlist | `worker/domain/access.test.ts` |
 | a domain enum value or its Italian label | `worker/domain/member-fields.test.ts` |
+| `wrangler.jsonc` vars, bindings or `compatibility_date` | `npm run types`, then commit `worker-configuration.d.ts` |
 
 Covered today: the pure domain rules and the vocabulary. Not covered: 
 `memberStore` (needs D1), the `toHttpError` 404-vs-400 mapping (needs an
