@@ -38,7 +38,7 @@
 	// subdomain (or custom domain) before deploying.
 	"vars": {
 		"APP_URL": "https://iam-app.lorenzo-baronio.workers.dev",
-		"ALLOWED_EMAILS": "nataliaorl93@gmail.com,lorenzo.baronio@gmail.com"
+		"ALLOWED_EMAILS": "nataliaorl93@gmail.com,lorenzo.baronio@gmail.com,amministrazione.ama.asd@gmail.com,dona2509@gmail.com,acarabelli83@gmail.com,eleonora_pisoni@yahoo.it,relazionipubbliche.ama.asd@outlook.com"
 	},
 	"d1_databases": [
 		{
