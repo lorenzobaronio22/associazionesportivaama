@@ -1,7 +1,9 @@
 # IAM · Gestione associazione
 
-Minimal management system for a sports association. Today it does one thing
-well: the **member register** (identity, birthplace, contacts, role and tessere).
+Minimal management system for a sports association. It does two things well:
+the **member register** (identity, birthplace, contacts, role and tessere) and
+the **service catalogue** (services, their dated editions and who is registered,
+with the contribution and the VAT regime of each participation).
 Everything is designed
 so that the same operations are available to a human through the web UI and to
 an AI assistant (ChatGPT, Claude) through MCP.
@@ -73,21 +75,70 @@ phone and fiscal code are still empty), so both the UI and the assistant can
 nudge toward a complete record.
 
 Deliberately **not** stored: medical data, certificates, diagnoses, allergies
-and any other art. 9 GDPR category, plus payments and attendance. The domain
-file `worker/domain/member-fields.ts` holds the shared vocabulary, so the API,
-the MCP tools and the UI cannot drift apart.
+and any other art. 9 GDPR category. The domain file
+`worker/domain/member-fields.ts` holds the shared vocabulary, so the API, the
+MCP tools and the UI cannot drift apart.
+
+## Servizi, edizioni e iscrizioni
+
+Three levels, three aggregates:
+
+| Object | Table | What it is |
+| --- | --- | --- |
+| `Service` | `services` | a catalogue entry: name, category (`event`, `retreat`, `training`, `team_building`), description |
+| `Edition` | `editions` | when and where a service happens: `startsOn` (required), `endsOn`, `location`, `issuer` (AMA/CSEN/CSI/altro), `priceCents` |
+| `Participation` | `participations` | one member in one edition: contribution kind, amount, VAT regime and its basis |
+
+A service has no price: how much one edition costs is decided on the edition, and
+what a person actually owes is on their participation. Deleting is conservative
+because the past is history: a service with editions and an edition with
+registrations are refused, and a cancellation (`cancelledAt`) is reversible
+instead of a delete.
+
+### Contribuzione
+
+`contributionKind` says what the money is, `amountCents` how much (euro cents):
+
+| Kind | Meaning |
+| --- | --- |
+| `standard` | quota di partecipazione |
+| `donation` | donazione: outside the scope, never counted as a fee to collect |
+| `free` | gratuito: forces amount 0 and carries no VAT regime |
+
+An empty amount means "not decided yet", which is different from zero.
+
+### Regime IVA
+
+`worker/domain/participation-rules.ts` derives the regime from what the register
+can prove, and never guesses:
+
+- an active member with a card valid on the edition's `startsOn` → `not_subject`,
+  with the card quoted in `vatBasis` (e.g. «Tessera AMA Gold n. 123 valida al
+  14/03/2027»);
+- `donation` → `not_subject` by nature, `free` → no regime;
+- anything else (no valid card, member not active on that date) → `null`, shown
+  as **Da determinare** until a person decides.
+
+The decision is **frozen** on the participation: correcting an old card cannot
+rewrite a past registration. A regime changes only through `decideVat` — a
+recompute, or an explicit override that requires a note and is recorded in
+`vatBasis` as «Forzato: …». The association's accountant remains the only source
+of the legal basis; the app records the outcome.
 
 ## Architecture: one write path, two front doors
 
 ```
-browser ──► /api/members ─┐
-                          ├──► worker/domain/members.ts ──► D1
-assistant ─► /mcp tools ──┘        (+ audit_log row)
+browser ──► /api/members ───────┐
+          /api/services ────────┤──► worker/domain/{members,catalog,participations}.ts ──► D1
+          /api/editions ────────┤              (+ audit_log row)
+          /api/participations ──┘
+assistant ─► /mcp tools ────────┘
 ```
 
-`worker/domain/members.ts` is the only code that writes members. Validation,
-timestamps and the audit trail live there, so the web UI and an assistant
-cannot drift apart. Every mutation appends a row to `audit_log` recording who
+`worker/domain/members.ts`, `worker/domain/catalog.ts` and
+`worker/domain/participations.ts` are the only code that writes their own
+aggregate. Validation, timestamps and the audit trail live there, so the web UI
+and an assistant cannot drift apart. Every mutation appends a row to `audit_log` recording who
 did it (`web` vs `mcp`) and a field-by-field diff of what changed
 (`Email: — → marco@mail.it; Ruolo: Socio → Professionista`).
 
@@ -105,6 +156,13 @@ did it (`web` vs `mcp`) and a field-by-field diff of what changed
 | `member_card_add` | `members:write` | a renewal is a new card, never an edit |
 | `member_card_update` | `members:write` | fixes a card entered wrongly |
 | `member_card_delete` | `members:write` | removes a card entered by mistake |
+| `services_list` | `members:read` | catalogue with category and description |
+| `service_create` / `service_update` / `service_delete` | `members:write` | catalogue entries |
+| `editions_list` | `members:read` | dated editions, optional `serviceId` / `upcoming` |
+| `edition_create` / `edition_update` / `edition_delete` | `members:write` | when and where |
+| `participations_list` | `members:read` | roster by `editionId` or history by `memberId` |
+| `participation_add` / `participation_update` | `members:write` | registration, contribution, cancellation |
+| `participation_vat` | `members:write` | recompute the regime, or freeze an override with its note |
 
 The endpoint requires `members:read` to be reachable at all; every write tool
 re-checks `members:write` and returns an error result when the token lacks it.
@@ -183,6 +241,9 @@ npm run deploy              # builds the SPA + Worker and uploads them
 The only required Worker secret is `BETTER_AUTH_SECRET`; everything else is
 non-secret configuration in `wrangler.jsonc`.
 
+The catalogue added in `0003` is additive: it creates `services`, `editions` and
+`participations` and touches nothing that already existed.
+
 After any schema change: `npm run db:generate`, then `db:migrate:local` and
 `db:migrate:remote`. Re-run `npm run types` whenever `wrangler.jsonc` bindings
 change.
@@ -201,6 +262,11 @@ change.
   two people who run the association, and sign-up is allowlisted.
 - `member.name` is free text with no uniqueness constraint: two people can
   legitimately share a name, which is why `codiceFiscale` is unique when set.
+- **VAT regimes are recorded, not advised**: the derived value is a bookkeeping
+  helper built from cards and membership, `null` when it cannot be proven, and
+  the override note is the only place the reasoning lives.
+- **No receipts, invoices, online payments or attendance**: a participation is
+  the agreed contribution, not a proof of payment.
 - **Soft delete**: `members_delete` sets `deletedAt` and `status = former`; the
 member and their cards are never removed. Lists hide former members unless
 `includeFormer` (the «Cessati» toggle in the UI) is used, which is also the

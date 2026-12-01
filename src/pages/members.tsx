@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 
+import { MemberServices } from "@/components/member-services";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -1096,6 +1097,8 @@ export default function MembersPage() {
                   )}
                 </section>
               )}
+
+              {editing && <MemberServices memberId={editing.id} />}
             </div>
 
             <DialogFooter>

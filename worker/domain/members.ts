@@ -1,6 +1,8 @@
 import { and, asc, desc, eq, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
 import type { AppDb } from "../db";
 import { auditLog, memberCards, members } from "../db/schema";
+import { recordAudit, type Actor } from "./audit";
+import { NotFoundError } from "./errors";
 import {
   CARD_TIER_LABELS,
   CARD_TYPE_LABELS,
@@ -94,11 +96,7 @@ export interface CardInput {
   feeCents?: number | string | null;
 }
 
-export interface Actor {
-  id: string | null;
-  label: string;
-  source: "web" | "mcp";
-}
+export type { Actor };
 
 function toCard(row: typeof memberCards.$inferSelect): MemberCard {
   return {
@@ -182,18 +180,6 @@ async function assertCardPeriodFree(
         "Registra il rinnovo dopo quella scadenza.",
     );
   }
-}
-
-async function record(db: AppDb, actor: Actor, action: string, memberId: string | null, detail: string) {
-  await db.insert(auditLog).values({
-    id: crypto.randomUUID(),
-    actorId: actor.id,
-    actorLabel: actor.label,
-    source: actor.source,
-    action,
-    memberId,
-    detail,
-  });
 }
 
 /**
@@ -283,16 +269,16 @@ export function memberStore(db: AppDb) {
       values.updatedAt = now;
 
       await db.insert(members).values(values);
-      await record(db, actor, "members.create", values.id, `Creato: ${name} (${RUOLO_LABELS[ruolo]})`);
+      await recordAudit(db, actor, "members.create", values.id, `Creato: ${name} (${RUOLO_LABELS[ruolo]})`);
 
       const created = await this.get(values.id as string);
-      if (!created) throw new MemberError(MEMBER_NOT_FOUND);
+      if (!created) throw new NotFoundError(MEMBER_NOT_FOUND);
       return created;
     },
 
     async update(id: string, input: MemberInput, actor: Actor): Promise<Member> {
       const existing = await this.get(id);
-      if (!existing) throw new MemberError(MEMBER_NOT_FOUND);
+      if (!existing) throw new NotFoundError(MEMBER_NOT_FOUND);
 
       const patch: Partial<typeof members.$inferInsert> = {};
       const changes: FieldChange[] = [];
@@ -404,7 +390,7 @@ export function memberStore(db: AppDb) {
 
       patch.updatedAt = new Date();
       await db.update(members).set(patch).where(eq(members.id, id));
-      await record(db, actor, "members.update", id, formatChanges(changes));
+      await recordAudit(db, actor, "members.update", id, formatChanges(changes));
 
       return (await this.get(id)) ?? existing;
     },
@@ -415,7 +401,7 @@ export function memberStore(db: AppDb) {
      */
     async remove(id: string, actor: Actor): Promise<Member> {
       const existing = await this.get(id);
-      if (!existing) throw new MemberError(MEMBER_NOT_FOUND);
+      if (!existing) throw new NotFoundError(MEMBER_NOT_FOUND);
       if (existing.deletedAt) return existing;
 
       const now = new Date();
@@ -423,7 +409,7 @@ export function memberStore(db: AppDb) {
         .update(members)
         .set({ status: "former", deletedAt: now, updatedAt: now })
         .where(eq(members.id, id));
-      await record(
+      await recordAudit(
         db,
         actor,
         "members.delete",
@@ -435,7 +421,7 @@ export function memberStore(db: AppDb) {
 
     async restore(id: string, actor: Actor): Promise<Member> {
       const existing = await this.get(id);
-      if (!existing) throw new MemberError(MEMBER_NOT_FOUND);
+      if (!existing) throw new NotFoundError(MEMBER_NOT_FOUND);
       if (!existing.deletedAt) throw new MemberError("L'associato non è archiviato.");
 
       const now = new Date();
@@ -443,13 +429,13 @@ export function memberStore(db: AppDb) {
         .update(members)
         .set({ status: "active", deletedAt: null, updatedAt: now })
         .where(eq(members.id, id));
-      await record(db, actor, "members.restore", id, `Ripristinato: ${existing.name}`);
+      await recordAudit(db, actor, "members.restore", id, `Ripristinato: ${existing.name}`);
       return (await this.get(id)) ?? existing;
     },
 
     async addCard(memberId: string, input: CardInput, actor: Actor): Promise<Member> {
       const member = await this.get(memberId);
-      if (!member) throw new MemberError(MEMBER_NOT_FOUND);
+      if (!member) throw new NotFoundError(MEMBER_NOT_FOUND);
       if (member.deletedAt) throw new MemberError(ARCHIVED_MEMBER);
 
       const type = normalizeCardType(input.type);
@@ -480,7 +466,7 @@ export function memberStore(db: AppDb) {
         createdAt: now,
         updatedAt: now,
       });
-      await record(
+      await recordAudit(
         db,
         actor,
         "members.cards.create",
@@ -493,11 +479,11 @@ export function memberStore(db: AppDb) {
 
     async updateCard(memberId: string, cardId: string, input: CardInput, actor: Actor): Promise<Member> {
       const member = await this.get(memberId);
-      if (!member) throw new MemberError(MEMBER_NOT_FOUND);
+      if (!member) throw new NotFoundError(MEMBER_NOT_FOUND);
       if (member.deletedAt) throw new MemberError(ARCHIVED_MEMBER);
 
       const card = member.cards.find((item) => item.id === cardId);
-      if (!card) throw new MemberError(CARD_NOT_FOUND);
+      if (!card) throw new NotFoundError(CARD_NOT_FOUND);
 
       const type = input.type === undefined || input.type === null ? card.type : normalizeCardType(input.type);
       const tier = normalizeCardTier(input.tier === undefined ? card.tier : input.tier, type);
@@ -542,7 +528,7 @@ export function memberStore(db: AppDb) {
         .update(memberCards)
         .set({ type, tier, cardNumber, issuedOn, expiresOn, amountCents, feeCents, updatedAt: new Date() })
         .where(eq(memberCards.id, card.id));
-      await record(
+      await recordAudit(
         db,
         actor,
         "members.cards.update",
@@ -556,14 +542,14 @@ export function memberStore(db: AppDb) {
     /** Removing a card fixes a data-entry mistake; the audit log keeps the detail. */
     async removeCard(memberId: string, cardId: string, actor: Actor): Promise<Member> {
       const member = await this.get(memberId);
-      if (!member) throw new MemberError(MEMBER_NOT_FOUND);
+      if (!member) throw new NotFoundError(MEMBER_NOT_FOUND);
       if (member.deletedAt) throw new MemberError(ARCHIVED_MEMBER);
 
       const card = member.cards.find((item) => item.id === cardId);
-      if (!card) throw new MemberError(CARD_NOT_FOUND);
+      if (!card) throw new NotFoundError(CARD_NOT_FOUND);
 
       await db.delete(memberCards).where(eq(memberCards.id, card.id));
-      await record(
+      await recordAudit(
         db,
         actor,
         "members.cards.delete",

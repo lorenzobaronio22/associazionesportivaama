@@ -5,7 +5,9 @@ import { getAuth, mcpResource } from "./auth";
 import type { Env } from "./env";
 import { buildServer } from "./mcp/server";
 import { auditRoutes } from "./routes/audit";
+import { catalogRoutes } from "./routes/catalog";
 import { membersRoutes } from "./routes/members";
+import { participationRoutes } from "./routes/participations";
 import type { AppContext } from "./types";
 
 const app = new Hono<AppContext>();
@@ -20,6 +22,8 @@ app.on(["GET", "POST"], "/api/auth/*", (c) => getAuth(c.env, c.req.raw).handler(
 
 app.route("/api/members", membersRoutes);
 app.route("/api/audit", auditRoutes);
+app.route("/api", catalogRoutes);
+app.route("/api", participationRoutes);
 
 app.get("/api/health", (c) => c.json({ ok: true }));
 

@@ -7,6 +7,7 @@
  * keeps every Italian message — the text the SPA and MCP clients show verbatim
  * — in one place.
  */
+import { DomainError } from "./errors";
 import {
   CARD_TIERS,
   CARD_TIER_LABELS,
@@ -62,7 +63,7 @@ export interface MemberInput {
   notes?: string | null;
 }
 
-export class MemberError extends Error {}
+export class MemberError extends DomainError {}
 
 export const MEMBER_NOT_FOUND = "Associato non trovato.";
 export const CARD_NOT_FOUND = "Tessera non trovata.";

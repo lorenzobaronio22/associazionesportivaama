@@ -1,5 +1,11 @@
 import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
+import {
+  CONTRIBUTION_KINDS,
+  ISSUERS,
+  SERVICE_CATEGORIES,
+  VAT_REGIMES,
+} from "../domain/catalog-fields";
 import { CARD_TIERS, CARD_TYPES, MEMBER_STATUSES, RUOLI } from "../domain/member-fields";
 
 /**
@@ -91,6 +97,112 @@ export const memberCards = sqliteTable(
   (table) => [
     index("member_cards_member_idx").on(table.memberId, table.type),
     index("member_cards_expiry_idx").on(table.expiresOn),
+  ],
+);
+
+/**
+ * A catalogue entry: the service as the association sells it ("Retreat sul Lago
+ * Maggiore"), not a date. Prices live on the edition, never here, so there is
+ * one place that decides what a season costs.
+ */
+export const services = sqliteTable(
+  "services",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    category: text("category", { enum: SERVICE_CATEGORIES }).notNull(),
+    description: text("description"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (table) => [index("services_category_idx").on(table.category, table.name)],
+);
+
+/**
+ * When and where one service actually happens. An edition belongs to its
+ * service: it is never moved to another one while it has participants, because
+ * that would rewrite what those people attended.
+ *
+ * `priceCents` is the suggested amount for this edition; what a person actually
+ * owes is on their participation.
+ */
+export const editions = sqliteTable(
+  "editions",
+  {
+    id: text("id").primaryKey(),
+    serviceId: text("service_id")
+      .notNull()
+      .references(() => services.id, { onDelete: "restrict" }),
+    /** ISO date: the first day, and the date the VAT rule looks at. */
+    startsOn: text("starts_on").notNull(),
+    /** ISO date, null for a one-day edition. */
+    endsOn: text("ends_on"),
+    location: text("location"),
+    /** The body the edition is run under; informational, never a VAT input. */
+    issuer: text("issuer", { enum: ISSUERS }),
+    priceCents: integer("price_cents"),
+    notes: text("notes"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (table) => [
+    index("editions_service_idx").on(table.serviceId, table.startsOn),
+    index("editions_start_idx").on(table.startsOn),
+  ],
+);
+
+/**
+ * One member's registration to one edition, with what they contribute and the
+ * VAT regime frozen at the moment it was registered. The regime is not a live
+ * computation: a card corrected years later must not change the tax treatment
+ * of a past registration.
+ *
+ * `cancelledAt` is a reversible cancellation, not a delete: the roster keeps
+ * showing who pulled out, and re-registering the same person is possible.
+ */
+export const participations = sqliteTable(
+  "participations",
+  {
+    id: text("id").primaryKey(),
+    editionId: text("edition_id")
+      .notNull()
+      .references(() => editions.id, { onDelete: "restrict" }),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    contributionKind: text("contribution_kind", { enum: CONTRIBUTION_KINDS })
+      .notNull()
+      .default("standard"),
+    /** Euro cents. Null means "not decided yet", 0 with `free` means gratis. */
+    amountCents: integer("amount_cents"),
+    /** Null means "to be determined": the domain never guesses a tax regime. */
+    vatRegime: text("vat_regime", { enum: VAT_REGIMES }),
+    /** Why the regime is what it is: the card quoted, or "Forzato: <motivo>". */
+    vatBasis: text("vat_basis"),
+    cancelledAt: integer("cancelled_at", { mode: "timestamp_ms" }),
+    notes: text("notes"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (table) => [
+    // One active registration per member and edition; a cancelled one frees the
+    // slot so the person can be registered again.
+    uniqueIndex("participations_edition_member_idx")
+      .on(table.editionId, table.memberId)
+      .where(sql`${table.cancelledAt} is null`),
+    index("participations_member_idx").on(table.memberId),
   ],
 );
 

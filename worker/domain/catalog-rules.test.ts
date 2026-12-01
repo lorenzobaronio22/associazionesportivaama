@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+import {
+  assertEditionOrder,
+  hasField,
+  normalizeEditionDate,
+  normalizeEditionPrice,
+  normalizeIssuer,
+  normalizeServiceCategory,
+  normalizeServiceDescription,
+  normalizeServiceName,
+} from "./catalog-rules";
+import { DomainError } from "./errors";
+
+/** The Italian message is the contract; DomainError is the family the routes map. */
+function expectError(run: () => unknown, message: string): void {
+  let thrown: unknown;
+  try {
+    run();
+  } catch (error) {
+    thrown = error;
+  }
+  expect(thrown).toBeInstanceOf(DomainError);
+  expect((thrown as Error).message).toBe(message);
+}
+
+describe("normalizeServiceName", () => {
+  it("collapses whitespace", () => {
+    expect(normalizeServiceName("  Retreat   sul  lago ")).toBe("Retreat sul lago");
+  });
+
+  it.each(["", "   ", null, undefined])("rejects %j as missing", (value) => {
+    expectError(() => normalizeServiceName(value), "Il nome del servizio è obbligatorio.");
+  });
+
+  it("accepts exactly 80 characters and rejects 81", () => {
+    expect(normalizeServiceName("a".repeat(80))).toHaveLength(80);
+    expectError(
+      () => normalizeServiceName("a".repeat(81)),
+      "Nome del servizio: massimo 80 caratteri.",
+    );
+  });
+});
+
+describe("normalizeServiceCategory", () => {
+  it("normalizes the key", () => {
+    expect(normalizeServiceCategory("RETREAT")).toBe("retreat");
+    expect(normalizeServiceCategory(" team_building ")).toBe("team_building");
+  });
+
+  it("rejects an unknown category with the allowed values", () => {
+    expectError(
+      () => normalizeServiceCategory("workshop"),
+      "Categoria non valida: usa event, retreat, training, team_building.",
+    );
+  });
+
+  it("rejects a missing category", () => {
+    expectError(
+      () => normalizeServiceCategory(undefined),
+      "Categoria non valida: usa event, retreat, training, team_building.",
+    );
+  });
+});
+
+describe("normalizeIssuer", () => {
+  it.each([null, undefined, "", "  "])( "treats %j as absent", (value) => {
+    expect(normalizeIssuer(value)).toBeNull();
+  });
+
+  it("normalizes the issuer", () => {
+    expect(normalizeIssuer("CSEN")).toBe("csen");
+  });
+
+  it("rejects an unknown issuer", () => {
+    expectError(() => normalizeIssuer("federazione"), "Ente non valido: usa ama, csen, csi, other.");
+  });
+});
+
+describe("normalizeEditionDate", () => {
+  it("accepts Italian and ISO forms, future included", () => {
+    expect(normalizeEditionDate("14/03/2027", "Data dell'edizione")).toBe("2027-03-14");
+    expect(normalizeEditionDate("2027-03-14", "Data dell'edizione")).toBe("2027-03-14");
+  });
+
+  it("uses the label in the message", () => {
+    expectError(
+      () => normalizeEditionDate("14 marzo 2027", "Fine dell'edizione"),
+      "Fine dell'edizione: usa il formato gg/mm/aaaa.",
+    );
+  });
+
+  it("treats an empty value as absent", () => {
+    expect(normalizeEditionDate("", "Fine dell'edizione")).toBeNull();
+  });
+});
+
+describe("assertEditionOrder", () => {
+  it("accepts a one-day and a multi-day edition", () => {
+    expect(() => assertEditionOrder("2027-03-14", null)).not.toThrow();
+    expect(() => assertEditionOrder("2027-03-14", "2027-03-14")).not.toThrow();
+    expect(() => assertEditionOrder("2027-03-14", "2027-03-16")).not.toThrow();
+  });
+
+  it("rejects an end before the start", () => {
+    expectError(
+      () => assertEditionOrder("2027-03-14", "2027-03-13"),
+      "La fine dell'edizione non può precedere l'inizio.",
+    );
+  });
+});
+
+describe("normalizeEditionPrice", () => {
+  it("keeps integer euro cents", () => {
+    expect(normalizeEditionPrice(4500)).toBe(4500);
+    expect(normalizeEditionPrice("4500")).toBe(4500);
+    expect(normalizeEditionPrice(null)).toBeNull();
+  });
+
+  it("rejects a negative amount", () => {
+    expectError(() => normalizeEditionPrice(-1), "Prezzo: importo non valido.");
+  });
+
+  it("rejects fractions of a cent instead of rounding", () => {
+    expectError(
+      () => normalizeEditionPrice(12.5),
+      "Prezzo: usa i centesimi interi, per esempio 1250 per 12,50 €.",
+    );
+  });
+});
+
+describe("normalizeServiceDescription", () => {
+  it("treats whitespace as absent", () => {
+    expect(normalizeServiceDescription("   ")).toBeNull();
+  });
+
+  it("accepts 500 characters and rejects 501", () => {
+    expect(normalizeServiceDescription("a".repeat(500))).toHaveLength(500);
+    expectError(() => normalizeServiceDescription("a".repeat(501)), "Note: massimo 500 caratteri.");
+  });
+});
+
+describe("hasField", () => {
+  it("distinguishes untouched from explicitly cleared", () => {
+    const empty: { name?: string | null } = {};
+    expect(hasField(empty, "name")).toBe(false);
+    expect(hasField({ name: undefined }, "name")).toBe(false);
+    expect(hasField({ name: null }, "name")).toBe(true);
+  });
+});

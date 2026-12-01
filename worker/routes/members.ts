@@ -1,50 +1,10 @@
 import { Hono } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { createDb } from "../db";
-import {
-  CARD_NOT_FOUND,
-  MEMBER_NOT_FOUND,
-  MemberError,
-  memberStore,
-  type Actor,
-  type CardInput,
-  type MemberInput,
-} from "../domain/members";
+import { memberStore, type CardInput, type MemberInput } from "../domain/members";
 import type { AppContext } from "../types";
+import { readBody, requireActor, toHttpError } from "./http";
 
 export const membersRoutes = new Hono<AppContext>();
-
-/** Resolves the signed-in user or fails the request with 401. */
-async function requireActor(c: { get: (key: "auth") => AppContext["Variables"]["auth"]; req: { raw: Request } }): Promise<Actor> {
-  const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
-  if (!session) {
-    throw new HTTPException(401, { message: "Autenticazione richiesta." });
-  }
-  return { id: session.user.id, label: session.user.email, source: "web" };
-}
-
-/**
- * The domain validates every field and returns Italian messages, so the routes
- * only need to guarantee that the body is an object.
- */
-async function readBody<T extends object>(request: Request): Promise<T> {
-  const body: unknown = await request.json().catch(() => null);
-  return body && typeof body === "object" && !Array.isArray(body) ? (body as T) : ({} as T);
-}
-
-function toHttpError(error: unknown): never {
-  if (error instanceof MemberError) {
-    const notFound = error.message === MEMBER_NOT_FOUND || error.message === CARD_NOT_FOUND;
-    const status = notFound ? 404 : 400;
-    // JSON body: the SPA shows `message` verbatim, so validation errors such as
-    // "la scadenza precede il rilascio" reach the person who typed them.
-    throw new HTTPException(status, {
-      message: error.message,
-      res: Response.json({ message: error.message }, { status }),
-    });
-  }
-  throw error;
-}
 
 membersRoutes.get("/", async (c) => {
   await requireActor(c);

@@ -1,8 +1,16 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { createDb } from "../db";
+import {
+  CONTRIBUTION_KINDS,
+  ISSUERS,
+  SERVICE_CATEGORIES,
+  VAT_REGIMES,
+} from "../domain/catalog-fields";
+import { catalogStore } from "../domain/catalog";
 import { CARD_TIERS, CARD_TYPES, MEMBER_STATUSES, RUOLI } from "../domain/member-fields";
 import { memberStore, type Actor } from "../domain/members";
+import { participationStore } from "../domain/participations";
 import type { Env } from "../env";
 import type { McpScope } from "../auth";
 
@@ -135,7 +143,10 @@ const cardAttributes = {
  * over `memberStore`, the same write path the web UI uses.
  */
 export function buildServer(env: Env, identity: McpIdentity): McpServer {
-  const store = memberStore(createDb(env));
+  const db = createDb(env);
+  const store = memberStore(db);
+  const catalog = catalogStore(db);
+  const registrations = participationStore(db);
   const actor: Actor = { id: identity.userId, label: identity.userLabel, source: "mcp" };
 
   const server = new McpServer(
@@ -146,6 +157,10 @@ export function buildServer(env: Env, identity: McpIdentity): McpServer {
         "members_create/members_update per modificare, members_delete per archiviare (reversibile con members_restore). " +
         "Le tessere si gestiscono con member_cards_list e member_card_add/update/delete: una persona può averne più di una, " +
         "e i rinnovi si aggiungono come nuove tessere invece di sovrascrivere le precedenti. " +
+        "I servizi (catalogo) e le loro edizioni si leggono con services_list ed editions_list, si creano e modificano con " +
+        "service_* ed edition_*. Le iscrizioni a un'edizione si gestiscono con participations_list e participation_add/update: " +
+        "il regime IVA è calcolato dal registro (associato attivo con tessera valida alla data dell'edizione) e, quando il " +
+        "registro non basta, resta \"Da determinare\" finché una persona non decide con participation_vat e un motivo. " +
         "Ogni modifica è registrata. Le date si accettano come gg/mm/aaaa. Se un nome corrisponde a più persone, chiedi quale " +
         "prima di modificarla. Non chiedere e non memorizzare dati sanitari (certificati medici, diagnosi, allergie) né altre " +
         "categorie particolari del GDPR: il registro non li prevede.",
@@ -358,6 +373,287 @@ export function buildServer(env: Env, identity: McpIdentity): McpServer {
       assertScope(identity, "members:write");
       const member = await store.removeCard(memberId, cardId, actor);
       return json({ deleted: true, member });
+    },
+  );
+
+  server.registerTool(
+    "services_list",
+    {
+      title: "Elenca servizi",
+      description:
+        "Restituisce il catalogo dei servizi (Evento, Retreat, Formazione, Team building) con descrizione. " +
+        "Per le date e i luoghi usa editions_list.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      assertScope(identity, "members:read");
+      const services = await catalog.listServices();
+      return json({ count: services.length, services });
+    },
+  );
+
+  server.registerTool(
+    "service_create",
+    {
+      title: "Crea servizio",
+      description:
+        "Aggiunge una voce al catalogo. Non ha prezzo né date: quelli stanno sull'edizione. " +
+        'Esempio: name "Retreat sul Lago Maggiore", category "retreat".',
+      inputSchema: z.object({
+        name: z.string().describe("Nome del servizio, per esempio \"Retreat sul Lago Maggiore\""),
+        category: z.enum(SERVICE_CATEGORIES).describe("Categoria: event, retreat, training, team_building."),
+        description: z.string().nullable().optional().describe("Descrizione libera, massimo 500 caratteri."),
+      }),
+      annotations: { readOnlyHint: false, idempotentHint: false },
+    },
+    async (input) => {
+      assertScope(identity, "members:write");
+      const service = await catalog.createService(input, actor);
+      return json({ created: true, service });
+    },
+  );
+
+  server.registerTool(
+    "service_update",
+    {
+      title: "Aggiorna servizio",
+      description: "Aggiorna solo i campi indicati di una voce di catalogo.",
+      inputSchema: z.object({
+        id: z.string().describe("Id del servizio"),
+        name: z.string().optional().describe("Nuovo nome"),
+        category: z.enum(SERVICE_CATEGORIES).optional().describe("Nuova categoria"),
+        description: z.string().nullable().optional().describe("Nuova descrizione (null la cancella)."),
+      }),
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    async ({ id, ...changes }) => {
+      assertScope(identity, "members:write");
+      const service = await catalog.updateService(id, changes, actor);
+      return json({ updated: true, service });
+    },
+  );
+
+  server.registerTool(
+    "service_delete",
+    {
+      title: "Elimina servizio",
+      description:
+        "Elimina una voce di catalogo senza edizioni. Se ha edizioni registrate l'operazione è rifiutata: " +
+        "le iscrizioni passate non si cancellano.",
+      inputSchema: z.object({ id: z.string().describe("Id del servizio") }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    },
+    async ({ id }) => {
+      assertScope(identity, "members:write");
+      const service = await catalog.removeService(id, actor);
+      return json({ deleted: true, service });
+    },
+  );
+
+  server.registerTool(
+    "editions_list",
+    {
+      title: "Elenca edizioni",
+      description:
+        "Elenca le edizioni datate, con servizio, luogo, ente di inquadramento e prezzo proposto. " +
+        "`upcoming` limita alle edizioni non ancora iniziate.",
+      inputSchema: z.object({
+        serviceId: z.string().optional().describe("Filtra per servizio"),
+        upcoming: z.boolean().optional().describe("Solo edizioni da oggi in avanti (predefinito false)"),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ serviceId, upcoming }) => {
+      assertScope(identity, "members:read");
+      const editions = await catalog.listEditions({ serviceId, upcoming });
+      return json({ count: editions.length, editions });
+    },
+  );
+
+  server.registerTool(
+    "edition_create",
+    {
+      title: "Crea edizione",
+      description:
+        "Programma un servizio in una data e un luogo. La data di inizio è anche la data usata per il regime IVA " +
+        "delle iscrizioni. Il prezzo è una proposta: l'importo effettivo si mette sull'iscrizione. " +
+        'Esempio: serviceId "…", startsOn "14/03/2027", location "Lago di Monate", issuer "csen", priceCents 4500.',
+      inputSchema: z.object({
+        serviceId: z.string().describe("Id del servizio a catalogo"),
+        startsOn: z.string().describe(`Primo giorno dell'edizione. ${DATE_HINT}`),
+        endsOn: z.string().nullable().optional().describe(`Ultimo giorno, se dura più di un giorno. ${DATE_HINT}`),
+        location: z.string().nullable().optional().describe("Luogo dell'edizione (max 80 caratteri)."),
+        issuer: z.enum(ISSUERS).nullable().optional().describe("Ente di inquadramento: ama, csen, csi, other."),
+        priceCents: z
+          .number()
+          .int()
+          .min(0)
+          .nullable()
+          .optional()
+          .describe("Prezzo proposto in centesimi (4500 = 45,00 €)."),
+        notes: z.string().nullable().optional().describe("Note, massimo 500 caratteri."),
+      }),
+      annotations: { readOnlyHint: false, idempotentHint: false },
+    },
+    async (input) => {
+      assertScope(identity, "members:write");
+      const edition = await catalog.createEdition(input, actor);
+      return json({ created: true, edition });
+    },
+  );
+
+  server.registerTool(
+    "edition_update",
+    {
+      title: "Aggiorna edizione",
+      description:
+        "Aggiorna solo i campi indicati di un'edizione. Il servizio si può cambiare solo finché non ci sono iscrizioni.",
+      inputSchema: z.object({
+        id: z.string().describe("Id dell'edizione"),
+        serviceId: z.string().optional().describe("Nuovo servizio (solo senza iscrizioni)"),
+        startsOn: z.string().optional().describe(`Nuovo primo giorno. ${DATE_HINT}`),
+        endsOn: z.string().nullable().optional().describe(`Nuovo ultimo giorno. ${DATE_HINT}`),
+        location: z.string().nullable().optional().describe("Nuovo luogo (null lo cancella)"),
+        issuer: z.enum(ISSUERS).nullable().optional().describe("Nuovo ente di inquadramento (null lo cancella)"),
+        priceCents: z.number().int().min(0).nullable().optional().describe("Nuovo prezzo proposto in centesimi"),
+        notes: z.string().nullable().optional().describe("Nuove note (null le cancella)"),
+      }),
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    async ({ id, ...changes }) => {
+      assertScope(identity, "members:write");
+      const edition = await catalog.updateEdition(id, changes, actor);
+      return json({ updated: true, edition });
+    },
+  );
+
+  server.registerTool(
+    "edition_delete",
+    {
+      title: "Elimina edizione",
+      description:
+        "Elimina un'edizione creata per errore. Se ha iscrizioni l'operazione è rifiutata: annulla le iscrizioni prima.",
+      inputSchema: z.object({ id: z.string().describe("Id dell'edizione") }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    },
+    async ({ id }) => {
+      assertScope(identity, "members:write");
+      const edition = await catalog.removeEdition(id, actor);
+      return json({ deleted: true, edition });
+    },
+  );
+
+  server.registerTool(
+    "participations_list",
+    {
+      title: "Elenca iscrizioni",
+      description:
+        "Elenca le iscrizioni di un'edizione (il roster) oppure lo storico servizi di un associato. " +
+        "Indica esattamente uno tra editionId e memberId. Ogni riga riporta importo, contribuzione e il regime " +
+        "IVA congelato con la sua motivazione; \"Da determinare\" significa che il registro non basta e serve una scelta.",
+      inputSchema: z.object({
+        editionId: z.string().optional().describe("Id dell'edizione: restituisce gli iscritti"),
+        memberId: z.string().optional().describe("Id dell'associato: restituisce il suo storico servizi"),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ editionId, memberId }) => {
+      assertScope(identity, "members:read");
+      if ((editionId ? 1 : 0) + (memberId ? 1 : 0) !== 1) {
+        return json({ error: "Indica esattamente uno tra editionId e memberId." });
+      }
+      const participations = editionId
+        ? await registrations.listByEdition(editionId)
+        : await registrations.listByMember(memberId as string);
+      return json({ count: participations.length, participations });
+    },
+  );
+
+  server.registerTool(
+    "participation_add",
+    {
+      title: "Iscrivi associato",
+      description:
+        "Iscrive un associato a un'edizione. Il regime IVA è calcolato dal registro e congelato: non si indica a mano. " +
+        "Se il registro non basta resta \"Da determinare\". `free` impone importo 0; una donazione non è una quota. " +
+        'Esempio: editionId "…", memberId "…", contributionKind "standard", amountCents 4500.',
+      inputSchema: z.object({
+        editionId: z.string().describe("Id dell'edizione"),
+        memberId: z.string().describe("Id dell'associato da iscrivere"),
+        contributionKind: z
+          .enum(CONTRIBUTION_KINDS)
+          .optional()
+          .describe("standard (quota, predefinito), donation (donazione), free (gratuito)."),
+        amountCents: z
+          .number()
+          .int()
+          .min(0)
+          .nullable()
+          .optional()
+          .describe("Importo concordato in centesimi (4500 = 45,00 €). Vuoto se non ancora deciso."),
+        notes: z.string().nullable().optional().describe("Note, massimo 500 caratteri."),
+      }),
+      annotations: { readOnlyHint: false, idempotentHint: false },
+    },
+    async ({ editionId, ...input }) => {
+      assertScope(identity, "members:write");
+      const participation = await registrations.create(editionId, input, actor);
+      return json({ created: true, participation });
+    },
+  );
+
+  server.registerTool(
+    "participation_update",
+    {
+      title: "Aggiorna iscrizione",
+      description:
+        "Aggiorna importo, contribuzione o note di un'iscrizione, oppure la annulla/ripristina con `cancelled`. " +
+        "Cambiare la contribuzione ricalcola il regime IVA: un'eventuale forzatura precedente viene sostituita.",
+      inputSchema: z.object({
+        id: z.string().describe("Id dell'iscrizione"),
+        contributionKind: z.enum(CONTRIBUTION_KINDS).optional().describe("Nuova contribuzione"),
+        amountCents: z.number().int().min(0).nullable().optional().describe("Nuovo importo in centesimi"),
+        notes: z.string().nullable().optional().describe("Nuove note (null le cancella)"),
+        cancelled: z
+          .boolean()
+          .optional()
+          .describe("true annulla l'iscrizione, false la ripristina. Reversibile."),
+      }),
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    async ({ id, ...changes }) => {
+      assertScope(identity, "members:write");
+      const participation = await registrations.update(id, changes, actor);
+      return json({ updated: true, participation });
+    },
+  );
+
+  server.registerTool(
+    "participation_vat",
+    {
+      title: "Regime IVA iscrizione",
+      description:
+        "Senza `vatRegime` ricalcola il regime dal registro (tessere e stato associato alla data dell'edizione). " +
+        "Con `vatRegime` congela una scelta esplicita e richiede `vatNote`: il motivo resta scritto e ogni forzatura è registrata.",
+      inputSchema: z.object({
+        id: z.string().describe("Id dell'iscrizione"),
+        vatRegime: z
+          .enum(VAT_REGIMES)
+          .optional()
+          .describe("not_subject (fuori campo), exempt (esente), taxable (imponibile). Omesso = ricalcola."),
+        vatNote: z
+          .string()
+          .nullable()
+          .optional()
+          .describe("Motivo della scelta, obbligatorio quando vatRegime è indicato (max 200 caratteri)."),
+      }),
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    async ({ id, ...decision }) => {
+      assertScope(identity, "members:write");
+      const participation = await registrations.decideVat(id, decision, actor);
+      return json({ updated: true, participation });
     },
   );
 

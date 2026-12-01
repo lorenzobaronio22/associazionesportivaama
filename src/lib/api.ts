@@ -1,4 +1,10 @@
 import type {
+  ContributionKind,
+  Issuer,
+  ServiceCategory,
+  VatRegime,
+} from "@/lib/catalog-fields";
+import type {
   CardTier,
   CardType,
   CompletionField,
@@ -70,6 +76,83 @@ export interface CardInput {
   expiresOn?: string | null;
   amountCents?: number | null;
   feeCents?: number | null;
+}
+
+export interface Service {
+  id: string;
+  name: string;
+  category: ServiceCategory;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Edition {
+  id: string;
+  serviceId: string;
+  startsOn: string;
+  endsOn: string | null;
+  location: string | null;
+  issuer: Issuer | null;
+  priceCents: number | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EditionView extends Edition {
+  service: { id: string; name: string; category: ServiceCategory };
+}
+
+export interface Participation {
+  id: string;
+  editionId: string;
+  memberId: string;
+  contributionKind: ContributionKind;
+  amountCents: number | null;
+  vatRegime: VatRegime | null;
+  vatBasis: string | null;
+  cancelledAt: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ParticipationView extends Participation {
+  member: { id: string; name: string };
+  edition: {
+    id: string;
+    startsOn: string;
+    endsOn: string | null;
+    location: string | null;
+    issuer: Issuer | null;
+    serviceId: string;
+  };
+  service: { id: string; name: string; category: ServiceCategory };
+}
+
+export interface ServiceInput {
+  name?: string;
+  category?: ServiceCategory;
+  description?: string | null;
+}
+
+export interface EditionInput {
+  serviceId?: string;
+  startsOn?: string;
+  endsOn?: string | null;
+  location?: string | null;
+  issuer?: Issuer | null;
+  priceCents?: number | null;
+  notes?: string | null;
+}
+
+export interface ParticipationInput {
+  memberId?: string;
+  contributionKind?: ContributionKind;
+  amountCents?: number | null;
+  notes?: string | null;
+  cancelled?: boolean;
 }
 
 export interface Activity {
@@ -145,6 +228,69 @@ export const api = {
   },
   listActivity() {
     return request<{ activity: Activity[] }>("/api/audit");
+  },
+  listServices() {
+    return request<{ services: Service[] }>("/api/services");
+  },
+  createService(input: ServiceInput) {
+    return request<{ service: Service }>("/api/services", { method: "POST", body: JSON.stringify(input) });
+  },
+  updateService(id: string, changes: ServiceInput) {
+    return request<{ service: Service }>(`/api/services/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(changes),
+    });
+  },
+  deleteService(id: string) {
+    return request<{ service: Service }>(`/api/services/${id}`, { method: "DELETE" });
+  },
+  listEditions(params?: { serviceId?: string; upcoming?: boolean }) {
+    const search = new URLSearchParams();
+    if (params?.serviceId) search.set("serviceId", params.serviceId);
+    if (params?.upcoming) search.set("upcoming", "1");
+    const query = search.toString();
+    return request<{ editions: EditionView[] }>(`/api/editions${query ? `?${query}` : ""}`);
+  },
+  createEdition(input: EditionInput) {
+    return request<{ edition: EditionView }>("/api/editions", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+  updateEdition(id: string, changes: EditionInput) {
+    return request<{ edition: EditionView }>(`/api/editions/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(changes),
+    });
+  },
+  deleteEdition(id: string) {
+    return request<{ edition: EditionView }>(`/api/editions/${id}`, { method: "DELETE" });
+  },
+  listEditionParticipations(editionId: string) {
+    return request<{ participations: ParticipationView[] }>(
+      `/api/editions/${editionId}/participations`,
+    );
+  },
+  addParticipation(editionId: string, input: ParticipationInput) {
+    return request<{ participation: ParticipationView }>(
+      `/api/editions/${editionId}/participations`,
+      { method: "POST", body: JSON.stringify(input) },
+    );
+  },
+  updateParticipation(id: string, changes: ParticipationInput) {
+    return request<{ participation: ParticipationView }>(`/api/participations/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(changes),
+    });
+  },
+  decideParticipationVat(id: string, decision: { vatRegime?: VatRegime; vatNote?: string | null }) {
+    return request<{ participation: ParticipationView }>(`/api/participations/${id}/vat`, {
+      method: "POST",
+      body: JSON.stringify(decision),
+    });
+  },
+  listMemberParticipations(memberId: string) {
+    return request<{ participations: ParticipationView[] }>(`/api/members/${memberId}/participations`);
   },
 };
 
