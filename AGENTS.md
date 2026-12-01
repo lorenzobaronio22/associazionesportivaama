@@ -82,8 +82,11 @@ not a warning.
 - Assert the Italian message strings exactly (`expect(error.message).toBe(...)`).
   They are the API contract: the SPA and MCP clients show them verbatim. The
   handler-level strings are part of it too: `"Risorsa non trovata."` for an
-  unknown `/api` path and `"Errore interno del server."` for an unexpected
-  failure (`app.notFound` and `app.onError`).
+  unknown `/api` path, `"Errore interno del server."` for an unexpected failure
+  (`app.notFound` and `app.onError`) and `"Metodo non consentito."` for a known
+  path with the wrong method — where the `Allow` header is part of the contract
+  too: sorted, uppercase, comma-separated, and only methods that really exist
+  for that path.
 - Determinism: fake the clock with `vi.setSystemTime`, never read the real one.
   No network, no D1, no sleeps.
 - Import `describe`, `it`, `expect`, `vi` from `"vitest"`; there are no globals.

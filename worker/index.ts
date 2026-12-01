@@ -1,6 +1,6 @@
 import { requireMcpAuth } from "@better-auth/mcp";
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { Hono, type ErrorHandler, type NotFoundHandler } from "hono";
+import { Hono, type Context, type ErrorHandler, type NotFoundHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { getAuth, mcpResource } from "./auth";
 import { DomainError } from "./domain/errors";
@@ -15,6 +15,7 @@ import type { AppContext } from "./types";
 
 const NOT_FOUND_MESSAGE = "Risorsa non trovata.";
 const INTERNAL_ERROR_MESSAGE = "Errore interno del server.";
+const METHOD_NOT_ALLOWED_MESSAGE = "Metodo non consentito.";
 
 /**
  * Hono's own reason phrases are English, so they are never sent to a client:
@@ -42,7 +43,7 @@ const STATUS_MESSAGES: Record<number, string> = {
   401: "Autenticazione richiesta.",
   403: "Operazione non consentita.",
   404: NOT_FOUND_MESSAGE,
-  405: "Metodo non consentito.",
+  405: METHOD_NOT_ALLOWED_MESSAGE,
   409: "Operazione in conflitto con lo stato attuale.",
   422: "Dati non validi.",
   429: "Troppe richieste. Riprova più tardi.",
@@ -79,8 +80,44 @@ export const onError: ErrorHandler<AppContext> = (error, c) => {
   return c.json({ message: INTERNAL_ERROR_MESSAGE }, 500);
 };
 
+/** The API surface, including the bare `/api` prefix that has no trailing slash. */
+const isApiPath = (path: string) => path === "/api" || path.startsWith("/api/");
+
+/** Hono path patterns (`:param` segments) compiled once per registered path. */
+const routePatterns = new Map<string, RegExp>();
+
+function matchesRoute(routePath: string, path: string): boolean {
+  let pattern = routePatterns.get(routePath);
+  if (!pattern) {
+    const source = routePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/:([A-Za-z0-9_]+)/g, "[^/]+");
+    pattern = new RegExp(`^${source}$`);
+    routePatterns.set(routePath, pattern);
+  }
+  return pattern.test(path);
+}
+
+/**
+ * Methods registered on the same path, for a request the router could not
+ * answer. Derived from `app.routes` so a new route is picked up without a
+ * hand-maintained list, which would drift.
+ */
+function allowedMethodsFor(method: string, path: string): string[] {
+  const allowed = new Set<string>();
+  for (const route of app.routes) {
+    // Wildcards are middleware and catch-alls, not resources; `ALL` is not a
+    // method a client can send.
+    if (route.method === "ALL" || route.path.includes("*")) continue;
+    if (route.method !== method && matchesRoute(route.path, path)) allowed.add(route.method);
+  }
+  return [...allowed].sort();
+}
+
 export const notFound: NotFoundHandler<AppContext> = (c) => {
-  if (c.req.path.startsWith("/api/")) {
+  if (isApiPath(c.req.path)) {
+    const allow = allowedMethodsFor(c.req.method, c.req.path);
+    if (allow.length > 0) {
+      return c.json({ message: METHOD_NOT_ALLOWED_MESSAGE }, 405, { allow: allow.join(",") });
+    }
     return c.json({ message: NOT_FOUND_MESSAGE }, 404);
   }
   // Static assets and the SPA keep answering exactly as before.
@@ -109,6 +146,8 @@ app.get("/api/health", (c) => c.json({ ok: true }));
 // Unknown API paths answer JSON. `app.notFound` alone cannot cover them: the
 // `app.all("*")` at the end matches every path, so Hono never reaches its
 // not-found handler. This route catches what the API routes above did not.
+// The wildcard needs a segment, so the bare prefix is registered separately.
+app.all("/api", notFound);
 app.all("/api/*", notFound);
 
 /**
@@ -127,7 +166,7 @@ app.get("/.well-known/*", async (c) => {
   return auth.handler(new Request(url.toString(), c.req.raw));
 });
 
-app.post("/mcp", async (c) => {
+async function handleMcpPost(c: Context<AppContext>) {
   const auth = getAuth(c.env, c.req.raw);
 
   const handle = requireMcpAuth(
@@ -153,9 +192,17 @@ app.post("/mcp", async (c) => {
   );
 
   return handle(c.req.raw);
-});
+}
 
-app.get("/mcp", () => new Response("Metodo non consentito: usa POST.", { status: 405, headers: { allow: "POST" } }));
+/**
+ * POST is the MCP transport; every other method gets the same 405 instead of
+ * falling through to the asset catch-all, which would answer 200 with the SPA.
+ */
+app.all("/mcp", (c) =>
+  c.req.method === "POST"
+    ? handleMcpPost(c)
+    : new Response("Metodo non consentito: usa POST.", { status: 405, headers: { allow: "POST" } }),
+);
 
 // Paths no route matches at all (non-API included) go through the same handler.
 app.notFound(notFound);
