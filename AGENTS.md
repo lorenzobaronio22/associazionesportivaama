@@ -80,7 +80,10 @@ not a warning.
   stays unit-testable in node. Do not test private helpers of `members.ts`; move
   the rule into `member-rules.ts` instead.
 - Assert the Italian message strings exactly (`expect(error.message).toBe(...)`).
-  They are the API contract: the SPA and MCP clients show them verbatim.
+  They are the API contract: the SPA and MCP clients show them verbatim. The
+  handler-level strings are part of it too: `"Risorsa non trovata."` for an
+  unknown `/api` path and `"Errore interno del server."` for an unexpected
+  failure (`app.notFound` and `app.onError`).
 - Determinism: fake the clock with `vi.setSystemTime`, never read the real one.
   No network, no D1, no sleeps.
 - Import `describe`, `it`, `expect`, `vi` from `"vitest"`; there are no globals.
@@ -96,12 +99,15 @@ not a warning.
 | the renewal window or expiry rules | `member-rules.test.ts` (`renewalOf`, `resolveExpiry`) |
 | the sign-up allowlist | `worker/domain/access.test.ts` |
 | a domain enum value or its Italian label | `worker/domain/member-fields.test.ts` |
+| an HTTP status mapping or an error message | `worker/routes/http.test.ts` |
 | `wrangler.jsonc` vars, bindings or `compatibility_date` | `npm run types`, then commit `worker-configuration.d.ts` |
 | `drizzle/migrations` or `worker/db/schema.ts` | `npm run verify:db` |
 
-Covered today: the pure domain rules and the vocabulary. Not covered: 
-`memberStore` (needs D1), the `toHttpError` 404-vs-400 mapping (needs an
-authenticated request), and the SPA.
+Covered today: the pure domain rules, the vocabulary and the `/api` error
+contract (`worker/routes/http.test.ts`: `toHttpError`, `app.onError`,
+`app.notFound`, plus the `/api/health` regression). Not covered: `memberStore`
+(needs D1), the `/api/auth/*` and `/mcp` surfaces (need a real D1 and
+credentials), and the SPA.
 
 ## Boundaries
 

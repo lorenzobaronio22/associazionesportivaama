@@ -1,16 +1,95 @@
 import { requireMcpAuth } from "@better-auth/mcp";
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { Hono } from "hono";
+import { Hono, type ErrorHandler, type NotFoundHandler } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { getAuth, mcpResource } from "./auth";
+import { DomainError } from "./domain/errors";
 import type { Env } from "./env";
 import { buildServer } from "./mcp/server";
 import { auditRoutes } from "./routes/audit";
 import { catalogRoutes } from "./routes/catalog";
+import { domainStatus } from "./routes/http";
 import { membersRoutes } from "./routes/members";
 import { participationRoutes } from "./routes/participations";
 import type { AppContext } from "./types";
 
+const NOT_FOUND_MESSAGE = "Risorsa non trovata.";
+const INTERNAL_ERROR_MESSAGE = "Errore interno del server.";
+
+/**
+ * Hono's own reason phrases are English, so they are never sent to a client:
+ * the Italian default for the status replaces them.
+ */
+const HONO_DEFAULT_MESSAGES = new Set([
+  "Bad Request",
+  "Unauthorized",
+  "Forbidden",
+  "Not Found",
+  "Method Not Allowed",
+  "Conflict",
+  "Unprocessable Entity",
+  "Too Many Requests",
+  "Internal Server Error",
+  "Not Implemented",
+  "Bad Gateway",
+  "Service Unavailable",
+  "Gateway Timeout",
+]);
+
+/** Italian message for a status whose `HTTPException` carries no usable message. */
+const STATUS_MESSAGES: Record<number, string> = {
+  400: "Richiesta non valida.",
+  401: "Autenticazione richiesta.",
+  403: "Operazione non consentita.",
+  404: NOT_FOUND_MESSAGE,
+  405: "Metodo non consentito.",
+  409: "Operazione in conflitto con lo stato attuale.",
+  422: "Dati non validi.",
+  429: "Troppe richieste. Riprova più tardi.",
+};
+
+/**
+ * A custom message is kept; Hono's English default (or a missing message) is
+ * replaced, because the Italian text is the API contract.
+ */
+function httpExceptionMessage(error: HTTPException): string {
+  const message = typeof error.message === "string" ? error.message.trim() : "";
+  if (message && !HONO_DEFAULT_MESSAGES.has(message) && !/^\d{3}\b/.test(message)) {
+    return message;
+  }
+  return STATUS_MESSAGES[error.status] ?? (error.status >= 500 ? INTERNAL_ERROR_MESSAGE : "Richiesta non riuscita.");
+}
+
+/** Every failure answers JSON `{ message }`, so no `/api` client falls back to text. */
+export const onError: ErrorHandler<AppContext> = (error, c) => {
+  if (error instanceof HTTPException) {
+    // `toHttpError` already built the JSON body; `getResponse()` would render
+    // a bare exception as plain text, so only the no-`res` case is rebuilt.
+    if (error.res) return error.getResponse();
+    return c.json({ message: httpExceptionMessage(error) }, error.status);
+  }
+
+  // Routes map domain failures through `toHttpError`; this keeps a route that
+  // forgets on the same 404/400 rule instead of turning it into a 500.
+  if (error instanceof DomainError) {
+    return c.json({ message: error.message }, domainStatus(error));
+  }
+
+  // Never echo the thrown text: it can carry SQL, table names or user data.
+  return c.json({ message: INTERNAL_ERROR_MESSAGE }, 500);
+};
+
+export const notFound: NotFoundHandler<AppContext> = (c) => {
+  if (c.req.path.startsWith("/api/")) {
+    return c.json({ message: NOT_FOUND_MESSAGE }, 404);
+  }
+  // Static assets and the SPA keep answering exactly as before.
+  return c.env.ASSETS.fetch(c.req.raw);
+};
+
 const app = new Hono<AppContext>();
+
+app.onError(onError);
 
 app.use("/api/*", async (c, next) => {
   c.set("auth", getAuth(c.env, c.req.raw));
@@ -26,6 +105,11 @@ app.route("/api", catalogRoutes);
 app.route("/api", participationRoutes);
 
 app.get("/api/health", (c) => c.json({ ok: true }));
+
+// Unknown API paths answer JSON. `app.notFound` alone cannot cover them: the
+// `app.all("*")` at the end matches every path, so Hono never reaches its
+// not-found handler. This route catches what the API routes above did not.
+app.all("/api/*", notFound);
 
 /**
  * RFC 9728 discovery. Clients normally read the `resource_metadata` URL from
@@ -72,6 +156,9 @@ app.post("/mcp", async (c) => {
 });
 
 app.get("/mcp", () => new Response("Metodo non consentito: usa POST.", { status: 405, headers: { allow: "POST" } }));
+
+// Paths no route matches at all (non-API included) go through the same handler.
+app.notFound(notFound);
 
 // Everything else is the single-page app (assets are usually served before the
 // Worker; this keeps direct hits working too).

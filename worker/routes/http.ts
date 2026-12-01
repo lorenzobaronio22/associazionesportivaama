@@ -25,13 +25,21 @@ export async function readBody<T extends object>(request: Request): Promise<T> {
 }
 
 /**
- * Maps a deliberate domain failure to its HTTP status. A missing aggregate is
- * 404, every other rule violation is 400, and the message — the contract the
- * SPA and the assistant show — is passed through untouched.
+ * The HTTP status a deliberate domain failure maps to. A missing aggregate is
+ * 404, every other rule violation is 400. Shared with `onError` in the Worker
+ * entry point so both call sites cannot drift apart.
+ */
+export function domainStatus(error: DomainError): 404 | 400 {
+  return error instanceof NotFoundError ? 404 : 400;
+}
+
+/**
+ * Maps a deliberate domain failure to its HTTP status. The message — the
+ * contract the SPA and the assistant show — is passed through untouched.
  */
 export function toHttpError(error: unknown): never {
   if (error instanceof DomainError) {
-    const status = error instanceof NotFoundError ? 404 : 400;
+    const status = domainStatus(error);
     throw new HTTPException(status, {
       message: error.message,
       res: Response.json({ message: error.message }, { status }),
