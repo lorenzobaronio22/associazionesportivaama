@@ -21,7 +21,13 @@ The contract for every change to this repository, human or agent.
 | `npm run test:watch` | Vitest in watch mode |
 | `npm run types` | Regenerate `worker-configuration.d.ts` (commit the result) |
 | `npm run types:check` | Fail if `worker-configuration.d.ts` is stale |
-| `npm run check:types` | Fail if a generated type file is missing, ignored or untracked |
+| `npm run check:types` | Fail if a generated type file is missing, ignored or uncommitted |
+| `npm run verify` | The local merge gate: every stage below, offline |
+| `npm run verify:types` | Fail if a generated type file is missing, ignored or uncommitted |
+| `npm run verify:typecheck` | `tsc -b --force`, ignoring cached build info |
+| `npm run verify:generated` | Fail if `worker-configuration.d.ts` is stale |
+| `npm run verify:db` | Fail if migrations do not rebuild, match the journal, or cover `schema.ts` |
+| `npm run verify:test` | Vitest, dot reporter |
 | `npm run deploy` | Build and `wrangler deploy` |
 | `npm run db:generate` | Drizzle migration from `worker/db/schema.ts` |
 | `npm run db:migrate:local` | Apply migrations to the local D1 |
@@ -29,6 +35,19 @@ The contract for every change to this repository, human or agent.
 
 `npm run typecheck` is incremental and can pass off a stale `tsbuildinfo`.
 After moving code between files, `npx tsc -b --force` is the trustworthy form.
+
+## Local gate
+
+`npm run verify` is the merge gate. It is **offline and deterministic**: it
+reads the tree, builds into `node_modules/.tmp`, and applies migrations to a
+throwaway D1 under the OS temp directory. It must never touch `.wrangler/`,
+`.dev.vars` or the network — a check that needs Cloudflare credentials or a
+remote database does not belong in it. Each stage is named, so a failure ends
+with `verify stopped at: <stage>`.
+
+Every new check goes into `npm run verify`. Nothing enforces it automatically
+yet: there is no CI provider, no hook and no `pre-push`, so it is a habit until
+one exists. Do not describe it as CI.
 
 ## Generated files
 
@@ -44,10 +63,12 @@ it the `BETTER_AUTH_SECRET: string` member disappears from `Env`.
 ## Definition of done
 
 A change is finished only when **both** `npm test` and `npm run typecheck` pass,
-plus `npm run build` when build inputs changed. Quote the commands and their
-results in the report. Never claim a check you did not run. `npm test` first runs
-the generated-types guard through `pretest`, so a red guard is a red suite, not a
-warning.
+plus `npm run build` when build inputs changed. For pre-merge checks, `npm run
+verify` supersedes that pair: it runs the same tests and a forced typecheck, plus
+the generated-types, migrations and schema-drift gates. Quote the commands and
+their results in the report. Never claim a check you did not run. `npm test` first
+runs the generated-types guard through `pretest`, so a red guard is a red suite,
+not a warning.
 
 ## Testing contract
 
@@ -76,6 +97,7 @@ warning.
 | the sign-up allowlist | `worker/domain/access.test.ts` |
 | a domain enum value or its Italian label | `worker/domain/member-fields.test.ts` |
 | `wrangler.jsonc` vars, bindings or `compatibility_date` | `npm run types`, then commit `worker-configuration.d.ts` |
+| `drizzle/migrations` or `worker/db/schema.ts` | `npm run verify:db` |
 
 Covered today: the pure domain rules and the vocabulary. Not covered: 
 `memberStore` (needs D1), the `toHttpError` 404-vs-400 mapping (needs an

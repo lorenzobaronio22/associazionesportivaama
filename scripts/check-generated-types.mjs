@@ -2,8 +2,9 @@
 /**
  * Can a fresh clone typecheck? Fails when a type file named in
  * tsconfig.worker.json's compilerOptions.types is missing from the tree,
- * gitignored, or absent from the index. The index is the source of truth, so
- * this passes once the file is staged, before anyone commits it.
+ * gitignored, or absent from HEAD. The index is not the question: a file that
+ * is staged but never committed reaches no clone, so HEAD is the source of
+ * truth here.
  *
  * Dependency-free node ESM: `npm test` runs it through pretest, ahead of
  * Vitest, so the suite is red when a clone could not build the project.
@@ -21,6 +22,12 @@ const entries = (tsconfig.compilerOptions?.types ?? []).filter((entry) => entry.
 // existence can be judged, and a missing .git must never fail the suite.
 const git = (...args) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
 const inWorkTree = git("rev-parse", "--is-inside-work-tree").stdout?.trim() === "true";
+// A fresh `git init` has no HEAD yet: nothing is committed, so nothing can be
+// judged, and the gate must not fail there.
+const hasHead = git("rev-parse", "--verify", "HEAD").status === 0;
+const committed = hasHead
+  ? new Set((git("ls-tree", "-r", "--name-only", "HEAD").stdout ?? "").split("\n"))
+  : null;
 
 const problems = [];
 for (const entry of entries) {
@@ -32,8 +39,8 @@ for (const entry of entries) {
     // --no-index: ignore rules do not apply to tracked files, so without it a
     // re-added ignore line would go unnoticed until the next clone.
     problems.push(`${path}: ignored: a fresh clone will not have it`);
-  } else if (inWorkTree && git("ls-files", "--error-unmatch", path).status !== 0) {
-    problems.push(`${path}: untracked: it is not staged/committed`);
+  } else if (inWorkTree && committed && !committed.has(path)) {
+    problems.push(`${path}: not committed (a fresh clone will not have it)`);
   }
 }
 
