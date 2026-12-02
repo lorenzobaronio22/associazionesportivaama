@@ -6,6 +6,8 @@ import { APIError } from "better-auth/api";
 import { jwt } from "better-auth/plugins";
 import { createDb, schema } from "./db";
 import { isSignupAllowed } from "./domain/access";
+import { resetPasswordEmail } from "./domain/email-templates";
+import { sendEmail } from "./email";
 import type { Env } from "./env";
 import { clientMetadataFetch } from "./mcp/cimd-fetch";
 
@@ -21,7 +23,10 @@ export function mcpResource(env: Env): string {
   return `${env.APP_URL}/mcp`;
 }
 
-export function createAuth(env: Env) {
+/** Hands a task to the runtime so it can finish after the response is sent. */
+export type BackgroundTask = (task: Promise<unknown>) => void;
+
+export function createAuth(env: Env, background?: BackgroundTask) {
   const db = createDb(env);
 
   return betterAuth({
@@ -33,6 +38,19 @@ export function createAuth(env: Env) {
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 8,
+      // The emailed link is the only way back in, so it stays short-lived, and
+      // Better Auth spends the token when the password is changed.
+      resetPasswordTokenExpiresIn: 60 * 60,
+      // A reset means someone else may know the old password: every browser
+      // session is dropped when the new one is saved.
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, url }) => {
+        // The reply must look identical whether or not the address exists, and
+        // waiting for the mail would make the two cases take different times.
+        const task = sendEmail(env, { to: user.email, ...resetPasswordEmail(url) });
+        if (background) background(task);
+        else await task;
+      },
     },
     session: {
       expiresIn: 60 * 60 * 24 * 30,
@@ -86,14 +104,17 @@ export type Auth = ReturnType<typeof createAuth>;
  * one that created it (`handle_cross_request_promise_resolution`). The WeakMap
  * keeps every call inside one request on the same instance, so plugins are
  * initialised once per request at most.
+ *
+ * `background` is honoured on the first call for a request only, which is fine:
+ * the `/api/*` middleware creates the instance before any route can ask for it.
  */
 const perRequest = new WeakMap<Request, Auth>();
 
-export function getAuth(env: Env, request: Request): Auth {
+export function getAuth(env: Env, request: Request, background?: BackgroundTask): Auth {
   const existing = perRequest.get(request);
   if (existing) return existing;
 
-  const auth = createAuth(env);
+  const auth = createAuth(env, background);
   perRequest.set(request, auth);
   return auth;
 }

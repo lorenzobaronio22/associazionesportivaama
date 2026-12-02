@@ -7,8 +7,10 @@ import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import ConnectionsPage from "@/pages/connections";
 import ConsentPage from "@/pages/consent";
+import ForgotPasswordPage from "@/pages/forgot-password";
 import LoginPage from "@/pages/login";
 import MembersPage from "@/pages/members";
+import ResetPasswordPage from "@/pages/reset-password";
 import ServicesPage from "@/pages/services";
 
 export default function App() {
@@ -16,6 +18,8 @@ export default function App() {
     <>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/password-dimenticata" element={<ForgotPasswordPage />} />
+        <Route path="/reimposta-password" element={<ResetPasswordPage />} />
         <Route
           path="/consent"
           element={

@@ -38,8 +38,20 @@
 	// subdomain (or custom domain) before deploying.
 	"vars": {
 		"APP_URL": "https://iam-app.lorenzo-baronio.workers.dev",
-		"ALLOWED_EMAILS": "nataliaorl93@gmail.com,lorenzo.baronio@gmail.com,amministrazione.ama.asd@gmail.com,dona2509@gmail.com,acarabelli83@gmail.com,eleonora_pisoni@yahoo.it,relazionipubbliche.ama.asd@outlook.com"
+		"ALLOWED_EMAILS": "nataliaorl93@gmail.com,lorenzo.baronio@gmail.com,amministrazione.ama.asd@gmail.com,dona2509@gmail.com,acarabelli83@gmail.com,eleonora_pisoni@yahoo.it,relazionipubbliche.ama.asd@outlook.com",
+		// Sender of the password-reset email. It must belong to a domain onboarded
+		// as a sending subdomain of this account (see README); the placeholder is
+		// replaced on the first deploy.
+		"EMAIL_FROM": "IAM <no-reply@iam.lorenzobaronio.com>"
 	},
+	// Transactional email for the password reset flow. On the Workers Free plan
+	// every recipient must also be a verified destination address of the account,
+	// otherwise the send fails with E_RECIPIENT_PLAN_RESTRICTED.
+	"send_email": [
+		{
+			"name": "EMAIL"
+		}
+	],
 	"d1_databases": [
 		{
 			"binding": "DB",

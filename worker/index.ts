@@ -124,12 +124,28 @@ export const notFound: NotFoundHandler<AppContext> = (c) => {
   return c.env.ASSETS.fetch(c.req.raw);
 };
 
+/**
+ * Runs a task after the response is sent. `sendResetPassword` uses it so that a
+ * known address and an unknown one answer in the same time: an awaited send
+ * would be a timing oracle for which accounts exist.
+ */
+function backgroundTasks(c: Context<AppContext>): (task: Promise<unknown>) => void {
+  try {
+    const executionCtx = c.executionCtx;
+    return (task) => executionCtx.waitUntil(task);
+  } catch {
+    // No execution context (a bare `app.request()` in a test): the promise
+    // still runs, it just is not kept alive after the response.
+    return (task) => void task;
+  }
+}
+
 const app = new Hono<AppContext>();
 
 app.onError(onError);
 
 app.use("/api/*", async (c, next) => {
-  c.set("auth", getAuth(c.env, c.req.raw));
+  c.set("auth", getAuth(c.env, c.req.raw, backgroundTasks(c)));
   await next();
 });
 

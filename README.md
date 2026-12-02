@@ -188,6 +188,75 @@ Secrets for local dev live in `.dev.vars` (gitignored). `APP_URL` and
 `http://127.0.0.1` any email can register; anywhere else only the addresses in
 `ALLOWED_EMAILS` can, and an empty list closes sign-up completely.
 
+## Reimpostazione della password
+
+`/login` → **Password dimenticata?** → `/password-dimenticata` → email →
+`/reimposta-password`.
+
+Better Auth owns the token: `POST /api/auth/request-password-reset` writes a
+`verification` row `reset-password:<24 caratteri>`, valid for one hour and spent
+on the first successful reset. The link it mails points at
+`/api/auth/reset-password/<token>?callbackURL=…`; that route validates the token
+and forwards to the SPA page given as `redirectTo`, which is why the page has to
+exist. An address with no account gets exactly the same answer as one that
+exists.
+
+`worker/email.ts` sends through the Workers `send_email` binding (`EMAIL`), from
+`EMAIL_FROM`. A failure is logged (`E_SENDER_DOMAIN_NOT_AVAILABLE`,
+`E_RECIPIENT_PLAN_RESTRICTED`, …) and never changes the reply. On a local origin
+the message — link included — is printed to the `npm run dev` terminal instead of
+being sent, so the flow is testable without mail.
+
+### Primo deploy
+
+`wrangler` can declare the binding but cannot onboard the domain, so the sending
+subdomain is one API call (or the dashboard: **Compute → Email Service → Email
+Sending → Onboard Domain**). Cloudflare writes the MX/SPF/DKIM/DMARC records
+itself, there is nothing to copy.
+
+The zone ID is in the dashboard, on the domain's **Overview** page: right-hand
+sidebar, **Zone ID**, with a copy button. (Looking a zone up over the API instead
+would need *Zone → Zone → Read* on the token, which this one does not have.)
+
+```bash
+ZONE_ID=<paste the Zone ID>
+
+curl -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/email/sending/subdomains" \
+  -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"mail.example.com"}'
+```
+
+`$CLOUDFLARE_API_TOKEN` is **not** something `wrangler login` leaves in the
+repository: that command stores an OAuth credential outside the project
+(`~/.config/.wrangler/config/default.toml`, or `default.enc` with `--use-keyring`).
+Create a token in **My Profile → API Tokens → Create Token** — custom token,
+*Zone → Email Sending → Edit* plus *Zone → DNS → Edit*, scoped to that one zone,
+short expiry. `npx wrangler auth token` prints the OAuth one instead, if you would
+rather reuse the login. Either way keep it out of the repo and out of `.dev.vars`,
+and do not leave it exported for `npm run deploy`: Wrangler prefers
+`CLOUDFLARE_API_TOKEN` over the login, and this token cannot deploy Workers.
+
+Then:
+
+1. set `EMAIL_FROM` in `wrangler.jsonc` to an address of that subdomain, e.g.
+   `IAM <no-reply@mail.example.com>`;
+2. `npm run types`, then commit `worker-configuration.d.ts`;
+3. `npm run deploy` — there is no new secret;
+4. on the **Free** plan, add every recipient under **Compute → Email Service →
+   Email Routing → Destination Addresses** and click the link in the verification
+   email Cloudflare sends. Sending to an unverified address fails with
+   `E_RECIPIENT_PLAN_RESTRICTED`; Workers Paid removes the restriction.
+
+Adding someone to `ALLOWED_EMAILS` later means adding the address there too,
+otherwise their reset email fails (logged, and the person sees the generic
+reply).
+
+Changing the password drops the browser sessions. It does **not** delete the
+MCP refresh tokens of connected assistants: their `session_id` is set to `NULL`
+instead of being deleted. Revoke an assistant from **Connessioni AI** if that is
+why the password is being changed.
+
 ## Connecting an AI assistant
 
 The connection URL is shown in the app under **Connessioni AI**:
@@ -261,8 +330,10 @@ change.
 - **Auth instance per request**: it is memoised per HTTP request (WeakMap), not
   per isolate. workerd refuses to settle a promise in a later request than the
   one that created it, so a cross-request singleton throws.
-- **No email verification / password reset** yet: accounts are created by the
-  two people who run the association, and sign-up is allowlisted.
+- **No email verification** yet: accounts are created by the two people who run
+  the association, and sign-up is allowlisted. Password reset is implemented
+  (see above) and needs the sending domain plus, on the Free plan, a verified
+  destination address per recipient.
 - `member.name` is free text with no uniqueness constraint: two people can
   legitimately share a name, which is why `codiceFiscale` is unique when set.
 - **VAT regimes are recorded, not advised**: the derived value is a bookkeeping

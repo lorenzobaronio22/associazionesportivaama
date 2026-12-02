@@ -1,6 +1,6 @@
 import { Loader2, Users } from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -102,6 +102,14 @@ export default function LoginPage() {
                   placeholder="Almeno 8 caratteri"
                 />
               </div>
+
+              {mode === "signin" && (
+                <div className="-mt-1 flex justify-end">
+                  <Link to="/password-dimenticata" className="text-sm font-medium text-primary hover:underline">
+                    Password dimenticata?
+                  </Link>
+                </div>
+              )}
 
               <Button type="submit" disabled={pending} className="mt-2">
                 {pending && <Loader2 className="size-4 animate-spin" />}

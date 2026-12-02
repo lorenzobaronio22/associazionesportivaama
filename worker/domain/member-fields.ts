@@ -68,7 +68,7 @@ export const RENEWAL_STATES = ["not_carded", "valid", "expiring", "expired"] as 
 export type RenewalState = (typeof RENEWAL_STATES)[number];
 
 export const RENEWAL_STATE_LABELS: Record<RenewalState, string> = {
-  not_carded: "Da tesserare",
+  not_carded: "Senza tessera",
   valid: "In corso",
   expiring: "In scadenza",
   expired: "Da rinnovare",
