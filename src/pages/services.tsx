@@ -180,11 +180,18 @@ export default function ServicesPage() {
   const [members, setMembers] = useState<Member[] | null>(null);
   const [enrol, setEnrol] = useState<EnrolForm>(emptyEnrol());
   const [participationForm, setParticipationForm] = useState<ParticipationForm | null>(null);
+  const [deleteDraft, setDeleteDraft] = useState<{ edition: EditionView; active: number } | null>(
+    null,
+  );
+  const [showArchived, setShowArchived] = useState(false);
 
   const [busy, setBusy] = useState(false);
 
   const loadAll = useCallback(async () => {
-    const [serviceList, editionList] = await Promise.all([api.listServices(), api.listEditions()]);
+    const [serviceList, editionList] = await Promise.all([
+      api.listServices(),
+      api.listEditions({ includeDeleted: true }),
+    ]);
     setServices(serviceList.services);
     setEditions(editionList.editions);
     setSelectedId((current) =>
@@ -202,12 +209,24 @@ export default function ServicesPage() {
 
   const selected = services.find((service) => service.id === selectedId) ?? null;
   const serviceEditions = useMemo(
-    () => editions.filter((edition) => edition.serviceId === selectedId),
+    () => editions.filter((edition) => edition.serviceId === selectedId && !edition.deletedAt),
     [editions, selectedId],
+  );
+  const archivedEditions = useMemo(
+    () => editions.filter((edition) => edition.serviceId === selectedId && edition.deletedAt),
+    [editions, selectedId],
+  );
+  const visibleEditions = useMemo(
+    () =>
+      (showArchived ? [...serviceEditions, ...archivedEditions] : serviceEditions).sort((a, b) =>
+        a.startsOn.localeCompare(b.startsOn),
+      ),
+    [showArchived, serviceEditions, archivedEditions],
   );
   const editionCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const edition of editions) {
+      if (edition.deletedAt) continue;
       counts.set(edition.serviceId, (counts.get(edition.serviceId) ?? 0) + 1);
     }
     return counts;
@@ -277,11 +296,52 @@ export default function ServicesPage() {
     }
   }
 
+  /**
+   * Deleting is an archive: without active registrations it happens directly,
+   * with them the dialog is the only confirmation and it cancels them first.
+   */
   async function removeEdition(edition: EditionView) {
-    if (!window.confirm(`Eliminare l'edizione del ${formatDay(edition.startsOn)}?`)) return;
     try {
-      await api.deleteEdition(edition.id);
-      toast.success("Edizione eliminata.");
+      const { participations: list } = await api.listEditionParticipations(edition.id);
+      const active = list.filter((participation) => !participation.cancelledAt).length;
+
+      if (active === 0) {
+        await api.deleteEdition(edition.id);
+        toast.success("Edizione archiviata.");
+        await loadAll();
+        return;
+      }
+
+      setDeleteDraft({ edition, active });
+    } catch (error) {
+      toast.error(messageOf(error));
+    }
+  }
+
+  async function confirmRemoveEdition() {
+    if (!deleteDraft) return;
+    setBusy(true);
+    try {
+      await api.deleteEdition(deleteDraft.edition.id, true);
+      toast.success(
+        deleteDraft.active === 1
+          ? "Edizione archiviata: 1 iscrizione annullata."
+          : `Edizione archiviata: ${deleteDraft.active} iscrizioni annullate.`,
+      );
+      if (roster?.id === deleteDraft.edition.id) setRoster(null);
+      setDeleteDraft(null);
+      await loadAll();
+    } catch (error) {
+      toast.error(messageOf(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function restoreEdition(edition: EditionView) {
+    try {
+      await api.restoreEdition(edition.id);
+      toast.success("Edizione ripristinata.");
       await loadAll();
     } catch (error) {
       toast.error(messageOf(error));
@@ -535,16 +595,29 @@ export default function ServicesPage() {
                 <Card className="gap-0 overflow-hidden py-0">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
                     <p className="text-sm font-medium">Edizioni</p>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setEditionDraft(emptyEditionForm(selected.id))}
-                    >
-                      <Plus className="size-4" /> Nuova edizione
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {archivedEditions.length > 0 && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setShowArchived((value) => !value)}
+                        >
+                          {showArchived
+                            ? "Nascondi archiviate"
+                            : `Mostra archiviate (${archivedEditions.length})`}
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setEditionDraft(emptyEditionForm(selected.id))}
+                      >
+                        <Plus className="size-4" /> Nuova edizione
+                      </Button>
+                    </div>
                   </div>
                   <CardContent className="px-0">
-                    {serviceEditions.length === 0 ? (
+                    {visibleEditions.length === 0 ? (
                       <p className="px-4 py-10 text-center text-sm text-muted-foreground">
                         Nessuna edizione: aggiungi quando e dove si tiene.
                       </p>
@@ -561,8 +634,11 @@ export default function ServicesPage() {
                             </TableRow>
                           </TableHeader>
                           <TableBody>
-                            {serviceEditions.map((edition) => (
-                              <TableRow key={edition.id}>
+                            {visibleEditions.map((edition) => (
+                              <TableRow
+                                key={edition.id}
+                                className={edition.deletedAt ? "opacity-60" : undefined}
+                              >
                                 <TableCell className="pl-4 whitespace-nowrap">
                                   {formatDay(edition.startsOn)}
                                   {edition.endsOn && edition.endsOn !== edition.startsOn && (
@@ -570,6 +646,11 @@ export default function ServicesPage() {
                                       {" – "}
                                       {formatDay(edition.endsOn)}
                                     </span>
+                                  )}
+                                  {edition.deletedAt && (
+                                    <Badge variant="outline" className="ml-2">
+                                      Archiviata
+                                    </Badge>
                                   )}
                                 </TableCell>
                                 <TableCell className="whitespace-normal">
@@ -581,30 +662,43 @@ export default function ServicesPage() {
                                 <TableCell>{formatEuro(edition.priceCents)}</TableCell>
                                 <TableCell className="pr-4">
                                   <div className="flex items-center justify-end gap-1">
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      onClick={() => void openRoster(edition)}
-                                    >
-                                      Iscritti
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      aria-label={`Modifica edizione del ${formatDay(edition.startsOn)}`}
-                                      onClick={() => setEditionDraft(editionFormFrom(edition))}
-                                    >
-                                      <Pencil className="size-4" />
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      aria-label={`Elimina edizione del ${formatDay(edition.startsOn)}`}
-                                      className="text-muted-foreground hover:text-destructive"
-                                      onClick={() => void removeEdition(edition)}
-                                    >
-                                      <Trash2 className="size-4" />
-                                    </Button>
+                                    {edition.deletedAt ? (
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        aria-label={`Ripristina edizione del ${formatDay(edition.startsOn)}`}
+                                        onClick={() => void restoreEdition(edition)}
+                                      >
+                                        <RotateCcw className="size-4" /> Ripristina
+                                      </Button>
+                                    ) : (
+                                      <>
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          onClick={() => void openRoster(edition)}
+                                        >
+                                          Iscritti
+                                        </Button>
+                                        <Button
+                                          variant="ghost"
+                                          size="icon"
+                                          aria-label={`Modifica edizione del ${formatDay(edition.startsOn)}`}
+                                          onClick={() => setEditionDraft(editionFormFrom(edition))}
+                                        >
+                                          <Pencil className="size-4" />
+                                        </Button>
+                                        <Button
+                                          variant="ghost"
+                                          size="icon"
+                                          aria-label={`Elimina edizione del ${formatDay(edition.startsOn)}`}
+                                          className="text-muted-foreground hover:text-destructive"
+                                          onClick={() => void removeEdition(edition)}
+                                        >
+                                          <Trash2 className="size-4" />
+                                        </Button>
+                                      </>
+                                    )}
                                   </div>
                                 </TableCell>
                               </TableRow>
@@ -1055,6 +1149,33 @@ export default function ServicesPage() {
               disabled={busy || participationForm?.cancelled}
             >
               {busy && <Loader2 className="size-4 animate-spin" />} Salva
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Second confirmation: archiving the edition cancels its active registrations */}
+      <Dialog open={deleteDraft !== null} onOpenChange={(open) => !open && setDeleteDraft(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Annullare le iscrizioni e archiviare l'edizione?</DialogTitle>
+            <DialogDescription>
+              {deleteDraft &&
+                `${deleteDraft.edition.service.name} del ${formatDay(deleteDraft.edition.startsOn)} ha ${
+                  deleteDraft.active === 1 ? "1 iscritto attivo" : `${deleteDraft.active} iscritti attivi`
+                }. Le iscrizioni saranno annullate e l'edizione archiviata: entrambe le operazioni sono reversibili.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setDeleteDraft(null)}>
+              Annulla
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => void confirmRemoveEdition()}
+              disabled={busy}
+            >
+              {busy && <Loader2 className="size-4 animate-spin" />} Annulla iscrizioni ed elimina
             </Button>
           </DialogFooter>
         </DialogContent>

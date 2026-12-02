@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, sql, type SQL } from "drizzle-orm";
 import type { AppDb } from "../db";
 import { editions, participations, services } from "../db/schema";
 import { recordAudit, type Actor } from "./audit";
@@ -10,6 +10,9 @@ import {
 } from "./catalog-fields";
 import {
   CatalogError,
+  assertEditionArchived,
+  assertEditionDeletable,
+  assertEditionEditable,
   assertEditionOrder,
   hasField,
   normalizeEditionDate,
@@ -46,6 +49,8 @@ export interface Edition {
   issuer: Issuer | null;
   priceCents: number | null;
   notes: string | null;
+  /** Soft delete: an archived edition can be restored and its history read. */
+  deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -76,6 +81,7 @@ function toEdition(row: typeof editions.$inferSelect): Edition {
     issuer: row.issuer,
     priceCents: row.priceCents,
     notes: row.notes,
+    deletedAt: row.deletedAt ? new Date(row.deletedAt).toISOString() : null,
     createdAt: new Date(row.createdAt).toISOString(),
     updatedAt: new Date(row.updatedAt).toISOString(),
   };
@@ -89,11 +95,18 @@ async function countEditions(db: AppDb, serviceId: string): Promise<number> {
   return Number(row?.count ?? 0);
 }
 
-async function countParticipations(db: AppDb, editionId: string): Promise<number> {
+async function countParticipations(
+  db: AppDb,
+  editionId: string,
+  options?: { activeOnly?: boolean },
+): Promise<number> {
+  const conditions: SQL[] = [eq(participations.editionId, editionId)];
+  if (options?.activeOnly) conditions.push(isNull(participations.cancelledAt));
+
   const [row] = await db
     .select({ count: sql<number>`count(*)` })
     .from(participations)
-    .where(eq(participations.editionId, editionId));
+    .where(and(...conditions));
   return Number(row?.count ?? 0);
 }
 
@@ -208,10 +221,16 @@ export function catalogStore(db: AppDb) {
       return existing;
     },
 
-    async listEditions(options?: { serviceId?: string; upcoming?: boolean }): Promise<EditionView[]> {
+    async listEditions(options?: {
+      serviceId?: string;
+      upcoming?: boolean;
+      includeDeleted?: boolean;
+    }): Promise<EditionView[]> {
       const conditions: SQL[] = [];
       if (options?.serviceId) conditions.push(eq(editions.serviceId, options.serviceId));
       if (options?.upcoming) conditions.push(gte(editions.startsOn, todayIso()));
+      // Archived editions leave the catalogue until they are restored.
+      if (!options?.includeDeleted) conditions.push(isNull(editions.deletedAt));
 
       const rows = await db
         .select({ edition: editions, serviceName: services.name, serviceCategory: services.category })
@@ -274,6 +293,7 @@ export function catalogStore(db: AppDb) {
     async updateEdition(id: string, input: EditionInput, actor: Actor): Promise<EditionView> {
       const existing = await readEdition(id);
       if (!existing) throw new NotFoundError(EDITION_NOT_FOUND);
+      assertEditionEditable(existing.deletedAt);
 
       const patch: Partial<typeof editions.$inferInsert> = {};
       const changes: FieldChange[] = [];
@@ -353,26 +373,65 @@ export function catalogStore(db: AppDb) {
       return (await readEdition(id)) ?? existing;
     },
 
-    /** An edition with registrations is history: cancel those, do not delete it. */
-    async removeEdition(id: string, actor: Actor): Promise<EditionView> {
+    /**
+     * An edition is archived, never removed: its roster and history stay
+     * readable and a restore brings it back. With active registrations the
+     * caller must confirm once more; the same call then cancels them first.
+     */
+    async removeEdition(
+      id: string,
+      actor: Actor,
+      options?: { cancelParticipations?: boolean },
+    ): Promise<EditionView> {
       const existing = await readEdition(id);
       if (!existing) throw new NotFoundError(EDITION_NOT_FOUND);
+      if (existing.deletedAt) return existing;
 
-      if ((await countParticipations(db, id)) > 0) {
-        throw new CatalogError(
-          "L'edizione ha iscrizioni: annulla le iscrizioni prima di eliminarla.",
-        );
+      const active = await countParticipations(db, id, { activeOnly: true });
+      assertEditionDeletable(active, options?.cancelParticipations === true);
+
+      const now = new Date();
+      if (active > 0) {
+        await db
+          .update(participations)
+          .set({ cancelledAt: now, updatedAt: now })
+          .where(and(eq(participations.editionId, id), isNull(participations.cancelledAt)));
       }
+      await db
+        .update(editions)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(eq(editions.id, id));
 
-      await db.delete(editions).where(eq(editions.id, id));
+      const label = `${existing.service.name} del ${formatItDate(existing.startsOn)}`;
       await recordAudit(
         db,
         actor,
         "editions.delete",
         null,
-        `Eliminata: ${existing.service.name} del ${formatItDate(existing.startsOn)}`,
+        active > 0
+          ? `Archiviata: ${label} — annullate ${active} iscrizioni`
+          : `Archiviata: ${label}`,
       );
-      return existing;
+      return (await readEdition(id)) ?? existing;
+    },
+
+    async restoreEdition(id: string, actor: Actor): Promise<EditionView> {
+      const existing = await readEdition(id);
+      if (!existing) throw new NotFoundError(EDITION_NOT_FOUND);
+      assertEditionArchived(existing.deletedAt);
+
+      await db
+        .update(editions)
+        .set({ deletedAt: null, updatedAt: new Date() })
+        .where(eq(editions.id, id));
+      await recordAudit(
+        db,
+        actor,
+        "editions.restore",
+        null,
+        `Ripristinata: ${existing.service.name} del ${formatItDate(existing.startsOn)}`,
+      );
+      return (await readEdition(id)) ?? existing;
     },
   };
 }

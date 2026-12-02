@@ -146,6 +146,12 @@ export const editions = sqliteTable(
     issuer: text("issuer", { enum: ISSUERS }),
     priceCents: integer("price_cents"),
     notes: text("notes"),
+    /**
+     * Soft delete. Removing an edition archives it here and cancels its active
+     * registrations, so the roster history stays readable and the edition can
+     * be restored.
+     */
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
       .default(sql`(unixepoch() * 1000)`),

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  EDITION_NOT_ARCHIVED,
+  assertEditionArchived,
+  assertEditionDeletable,
+  assertEditionEditable,
   assertEditionOrder,
   hasField,
   normalizeEditionDate,
@@ -136,6 +140,47 @@ describe("normalizeServiceDescription", () => {
   it("accepts 500 characters and rejects 501", () => {
     expect(normalizeServiceDescription("a".repeat(500))).toHaveLength(500);
     expectError(() => normalizeServiceDescription("a".repeat(501)), "Note: massimo 500 caratteri.");
+  });
+});
+
+describe("assertEditionEditable", () => {
+  it("allows a live edition", () => {
+    expect(() => assertEditionEditable(null)).not.toThrow();
+  });
+
+  it("refuses an archived edition until it is restored", () => {
+    expectError(
+      () => assertEditionEditable("2026-05-01T10:00:00.000Z"),
+      "L'edizione è archiviata: ripristinala prima di modificarla.",
+    );
+  });
+});
+
+describe("assertEditionDeletable", () => {
+  it("archives an edition with no active registrations without a second confirmation", () => {
+    expect(() => assertEditionDeletable(0, false)).not.toThrow();
+  });
+
+  it("refuses an unconfirmed deletion while registrations are active", () => {
+    expectError(
+      () => assertEditionDeletable(2, false),
+      "L'edizione ha iscrizioni attive: conferma per annullarle ed eliminarla.",
+    );
+  });
+
+  it("accepts the confirmed deletion that cancels them", () => {
+    expect(() => assertEditionDeletable(2, true)).not.toThrow();
+    expect(() => assertEditionDeletable(0, true)).not.toThrow();
+  });
+});
+
+describe("assertEditionArchived", () => {
+  it("refuses to restore an edition that is in the catalogue", () => {
+    expectError(() => assertEditionArchived(null), EDITION_NOT_ARCHIVED);
+  });
+
+  it("accepts an archived edition", () => {
+    expect(() => assertEditionArchived("2026-05-01T10:00:00.000Z")).not.toThrow();
   });
 });
 

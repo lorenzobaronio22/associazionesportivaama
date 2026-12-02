@@ -91,9 +91,11 @@ Three levels, three aggregates:
 
 A service has no price: how much one edition costs is decided on the edition, and
 what a person actually owes is on their participation. Deleting is conservative
-because the past is history: a service with editions and an edition with
-registrations are refused, and a cancellation (`cancelledAt`) is reversible
-instead of a delete.
+because the past is history: a service with editions is refused, an edition is
+archived (`deletedAt`) and can be restored, and a cancellation (`cancelledAt`) is
+reversible instead of a delete. Archiving an edition with active registrations
+needs a second confirmation: the same call cancels them first, so the roster
+keeps their history.
 
 ### Contribuzione
 
@@ -158,8 +160,9 @@ did it (`web` vs `mcp`) and a field-by-field diff of what changed
 | `member_card_delete` | `members:write` | removes a card entered by mistake |
 | `services_list` | `members:read` | catalogue with category and description |
 | `service_create` / `service_update` / `service_delete` | `members:write` | catalogue entries |
-| `editions_list` | `members:read` | dated editions, optional `serviceId` / `upcoming` |
-| `edition_create` / `edition_update` / `edition_delete` | `members:write` | when and where |
+| `editions_list` | `members:read` | dated editions, optional `serviceId` / `upcoming` / `includeArchived` |
+| `edition_create` / `edition_update` | `members:write` | when and where |
+| `edition_delete` / `edition_restore` | `members:write` | archive (cancelling active registrations with `cascade`) and restore |
 | `participations_list` | `members:read` | roster by `editionId` or history by `memberId` |
 | `participation_add` / `participation_update` | `members:write` | registration, contribution, cancellation |
 | `participation_vat` | `members:write` | recompute the regime, or freeze an override with its note |

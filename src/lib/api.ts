@@ -96,6 +96,8 @@ export interface Edition {
   issuer: Issuer | null;
   priceCents: number | null;
   notes: string | null;
+  /** Soft delete: an archived edition is hidden until it is restored. */
+  deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -244,10 +246,11 @@ export const api = {
   deleteService(id: string) {
     return request<{ service: Service }>(`/api/services/${id}`, { method: "DELETE" });
   },
-  listEditions(params?: { serviceId?: string; upcoming?: boolean }) {
+  listEditions(params?: { serviceId?: string; upcoming?: boolean; includeDeleted?: boolean }) {
     const search = new URLSearchParams();
     if (params?.serviceId) search.set("serviceId", params.serviceId);
     if (params?.upcoming) search.set("upcoming", "1");
+    if (params?.includeDeleted) search.set("includeDeleted", "1");
     const query = search.toString();
     return request<{ editions: EditionView[] }>(`/api/editions${query ? `?${query}` : ""}`);
   },
@@ -263,8 +266,15 @@ export const api = {
       body: JSON.stringify(changes),
     });
   },
-  deleteEdition(id: string) {
-    return request<{ edition: EditionView }>(`/api/editions/${id}`, { method: "DELETE" });
+  /** Archives the edition; `cancelParticipations` cancels its active registrations. */
+  deleteEdition(id: string, cancelParticipations = false) {
+    return request<{ edition: EditionView }>(
+      `/api/editions/${id}${cancelParticipations ? "?cascade=1" : ""}`,
+      { method: "DELETE" },
+    );
+  },
+  restoreEdition(id: string) {
+    return request<{ edition: EditionView }>(`/api/editions/${id}/restore`, { method: "POST" });
   },
   listEditionParticipations(editionId: string) {
     return request<{ participations: ParticipationView[] }>(

@@ -91,3 +91,29 @@ export function normalizeEditionPrice(value: number | string | null | undefined)
 export function serviceLabel(name: string, category: ServiceCategory): string {
   return `${name} (${SERVICE_CATEGORY_LABELS[category]})`;
 }
+
+export const EDITION_ARCHIVED = "L'edizione è archiviata: ripristinala prima di modificarla.";
+export const EDITION_NOT_ARCHIVED = "L'edizione non è archiviata.";
+export const EDITION_HAS_ACTIVE_PARTICIPATIONS =
+  "L'edizione ha iscrizioni attive: conferma per annullarle ed eliminarla.";
+
+/** An archived edition is read-only until it is restored. */
+export function assertEditionEditable(deletedAt: string | null): void {
+  if (deletedAt) throw new CatalogError(EDITION_ARCHIVED);
+}
+
+/**
+ * Deleting is an archive, never a row removal, and it may cancel the active
+ * registrations: with at least one of those the caller has to confirm, so the
+ * same request without the confirmation is refused.
+ */
+export function assertEditionDeletable(activeParticipations: number, confirmed: boolean): void {
+  if (activeParticipations > 0 && !confirmed) {
+    throw new CatalogError(EDITION_HAS_ACTIVE_PARTICIPATIONS);
+  }
+}
+
+/** Restoring only makes sense for an archived edition, as for members. */
+export function assertEditionArchived(deletedAt: string | null): void {
+  if (!deletedAt) throw new CatalogError(EDITION_NOT_ARCHIVED);
+}

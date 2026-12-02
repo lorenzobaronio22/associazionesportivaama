@@ -158,7 +158,8 @@ export function buildServer(env: Env, identity: McpIdentity): McpServer {
         "Le tessere si gestiscono con member_cards_list e member_card_add/update/delete: una persona può averne più di una, " +
         "e i rinnovi si aggiungono come nuove tessere invece di sovrascrivere le precedenti. " +
         "I servizi (catalogo) e le loro edizioni si leggono con services_list ed editions_list, si creano e modificano con " +
-        "service_* ed edition_*. Le iscrizioni a un'edizione si gestiscono con participations_list e participation_add/update: " +
+        "service_* ed edition_*. edition_delete archivia l'edizione (reversibile con edition_restore): con iscrizioni attive " +
+        "serve cascade, che le annulla prima di archiviare. Le iscrizioni a un'edizione si gestiscono con participations_list e participation_add/update: " +
         "il regime IVA è calcolato dal registro (associato attivo con tessera valida alla data dell'edizione) e, quando il " +
         "registro non basta, resta \"Da determinare\" finché una persona non decide con participation_vat e un motivo. " +
         "Ogni modifica è registrata. Le date si accettano come gg/mm/aaaa. Se un nome corrisponde a più persone, chiedi quale " +
@@ -457,16 +458,21 @@ export function buildServer(env: Env, identity: McpIdentity): McpServer {
       title: "Elenca edizioni",
       description:
         "Elenca le edizioni datate, con servizio, luogo, ente di inquadramento e prezzo proposto. " +
-        "`upcoming` limita alle edizioni non ancora iniziate.",
+        "`upcoming` limita alle edizioni non ancora iniziate; le edizioni archiviate sono escluse " +
+        "a meno che `includeArchived` sia true.",
       inputSchema: z.object({
         serviceId: z.string().optional().describe("Filtra per servizio"),
         upcoming: z.boolean().optional().describe("Solo edizioni da oggi in avanti (predefinito false)"),
+        includeArchived: z
+          .boolean()
+          .optional()
+          .describe("Includi le edizioni archiviate (predefinito false) per consultare lo storico o ripristinarle."),
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ serviceId, upcoming }) => {
+    async ({ serviceId, upcoming, includeArchived }) => {
       assertScope(identity, "members:read");
-      const editions = await catalog.listEditions({ serviceId, upcoming });
+      const editions = await catalog.listEditions({ serviceId, upcoming, includeDeleted: includeArchived });
       return json({ count: editions.length, editions });
     },
   );
@@ -533,14 +539,37 @@ export function buildServer(env: Env, identity: McpIdentity): McpServer {
     {
       title: "Elimina edizione",
       description:
-        "Elimina un'edizione creata per errore. Se ha iscrizioni l'operazione è rifiutata: annulla le iscrizioni prima.",
-      inputSchema: z.object({ id: z.string().describe("Id dell'edizione") }),
+        "Archivia un'edizione: si può ripristinare con edition_restore. Senza iscrizioni attive basta la chiamata; " +
+        "con almeno una serve `cascade: true`, che la annulla (reversibile) prima di archiviare l'edizione. " +
+        "Chiedi conferma all'utente prima di usare cascade.",
+      inputSchema: z.object({
+        id: z.string().describe("Id dell'edizione"),
+        cascade: z
+          .boolean()
+          .optional()
+          .describe("Annulla anche le iscrizioni attive, dopo la conferma dell'utente (predefinito false)"),
+      }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    },
+    async ({ id, cascade }) => {
+      assertScope(identity, "members:write");
+      const edition = await catalog.removeEdition(id, actor, { cancelParticipations: cascade === true });
+      return json({ deleted: true, edition });
+    },
+  );
+
+  server.registerTool(
+    "edition_restore",
+    {
+      title: "Ripristina edizione",
+      description: "Riporta in catalogo un'edizione archiviata, con le sue iscrizioni annullate.",
+      inputSchema: z.object({ id: z.string().describe("Id dell'edizione archiviata") }),
+      annotations: { readOnlyHint: false, idempotentHint: true },
     },
     async ({ id }) => {
       assertScope(identity, "members:write");
-      const edition = await catalog.removeEdition(id, actor);
-      return json({ deleted: true, edition });
+      const edition = await catalog.restoreEdition(id, actor);
+      return json({ restored: true, edition });
     },
   );
 

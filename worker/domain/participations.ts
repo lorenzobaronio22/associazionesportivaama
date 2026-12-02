@@ -2,6 +2,7 @@ import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { AppDb } from "../db";
 import { editions, memberCards, members, participations, services } from "../db/schema";
 import { recordAudit, type Actor } from "./audit";
+import { assertEditionEditable } from "./catalog-rules";
 import {
   vatRegimeLabel,
   type ContributionKind,
@@ -210,6 +211,7 @@ export function participationStore(db: AppDb) {
 
     async create(editionId: string, input: ParticipationInput, actor: Actor): Promise<ParticipationView> {
       const { edition, serviceName } = await editionOf(editionId);
+      assertEditionEditable(edition.deletedAt ? new Date(edition.deletedAt).toISOString() : null);
 
       const memberId = input.memberId?.trim();
       if (!memberId) throw new ParticipationError("Indica l'associato da iscrivere.");
