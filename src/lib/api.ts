@@ -78,6 +78,22 @@ export interface CardInput {
   feeCents?: number | null;
 }
 
+export interface CardNumerator {
+  id: string;
+  /** The numerator's name: one of the card types, one active per type. */
+  cardType: CardType;
+  /** The number the next card of this type will get. */
+  nextValue: number;
+  deletedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NumeratorInput {
+  type?: CardType;
+  value?: number | string | null;
+}
+
 export interface Service {
   id: string;
   name: string;
@@ -227,6 +243,37 @@ export const api = {
   },
   deleteCard(memberId: string, cardId: string) {
     return request<{ member: Member }>(`/api/members/${memberId}/cards/${cardId}`, { method: "DELETE" });
+  },
+  listNumerators(includeDeleted = false) {
+    return request<{ numerators: CardNumerator[] }>(
+      `/api/card-numerators${includeDeleted ? "?includeDeleted=1" : ""}`,
+    );
+  },
+  createNumerator(input: NumeratorInput) {
+    return request<{ numerator: CardNumerator }>("/api/card-numerators", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+  updateNumerator(id: string, changes: NumeratorInput) {
+    return request<{ numerator: CardNumerator }>(`/api/card-numerators/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(changes),
+    });
+  },
+  /** Soft delete: the card type is then free for a new numerator. */
+  deleteNumerator(id: string) {
+    return request<{ numerator: CardNumerator }>(`/api/card-numerators/${id}`, { method: "DELETE" });
+  },
+  restoreNumerator(id: string) {
+    return request<{ numerator: CardNumerator }>(`/api/card-numerators/${id}/restore`, {
+      method: "POST",
+    });
+  },
+  nextCardNumber(type: CardType) {
+    return request<{ cardType: CardType; nextNumber: number | null; numeratorId: string | null }>(
+      `/api/card-numerators/next?type=${encodeURIComponent(type)}`,
+    );
   },
   listActivity() {
     return request<{ activity: Activity[] }>("/api/audit");

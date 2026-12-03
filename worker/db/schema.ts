@@ -101,6 +101,39 @@ export const memberCards = sqliteTable(
 );
 
 /**
+ * The counter behind card numbering. Its name is the card type it numbers, and
+ * `nextValue` is the number the next card of that type will get. Only one row
+ * per card type may be active at a time: card creation reads and advances that
+ * row in the same batch as the card insert, so the series has no holes.
+ */
+export const cardNumerators = sqliteTable(
+  "card_numerators",
+  {
+    id: text("id").primaryKey(),
+    cardType: text("card_type", { enum: CARD_TYPES }).notNull(),
+    /** Positive integer: the number the next card will carry. */
+    nextValue: integer("next_value").notNull(),
+    /**
+     * Soft delete. Archiving frees the card type for a new numerator; the row
+     * stays and can be restored while no other numerator took its place.
+     */
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (table) => [
+    // One active numerator per card type; archived rows do not block a new one.
+    uniqueIndex("card_numerators_active_type_idx")
+      .on(table.cardType)
+      .where(sql`${table.deletedAt} is null`),
+  ],
+);
+
+/**
  * A catalogue entry: the service as the association sells it ("Retreat sul Lago
  * Maggiore"), not a date. Prices live on the edition, never here, so there is
  * one place that decides what a season costs.

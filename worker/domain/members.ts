@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
 import type { AppDb } from "../db";
-import { auditLog, memberCards, members } from "../db/schema";
+import { auditLog, cardNumerators, memberCards, members } from "../db/schema";
 import { recordAudit, type Actor } from "./audit";
 import { NotFoundError } from "./errors";
 import {
@@ -50,6 +50,8 @@ import {
   type MemberCard,
   type MemberInput,
 } from "./member-rules";
+import { activeNumeratorFor } from "./numerators";
+import { planCardNumber } from "./numerator-rules";
 
 // The pure rules live in ./member-rules so they can be unit-tested in node;
 // these re-exports keep the existing import sites working unchanged.
@@ -453,25 +455,56 @@ export function memberStore(db: AppDb) {
       await assertCardPeriodFree(db, memberId, type, issuedOn, expiresOn);
 
       const now = new Date();
-      await db.insert(memberCards).values({
-        id: crypto.randomUUID(),
+      const cardId = crypto.randomUUID();
+      const numerator = await activeNumeratorFor(db, type);
+      const plan = planCardNumber(cardNumber, numerator?.nextValue ?? null);
+
+      const values = {
+        id: cardId,
         memberId,
         type,
         tier,
-        cardNumber,
         issuedOn,
         expiresOn,
         amountCents,
         feeCents,
         createdAt: now,
         updatedAt: now,
-      });
+      };
+
+      if (plan.consume) {
+        /**
+         * The insert reads the number inside the statement, and the increment
+         * runs in the same D1 batch: one batch is one transaction, so a card
+         * that fails to save leaves no hole in the numbering.
+         */
+        await db.batch([
+          db.insert(memberCards).values({
+            ...values,
+            cardNumber: sql`(select cast(next_value as text) from card_numerators where card_type = ${type} and deleted_at is null)`,
+          }),
+          db
+            .update(cardNumerators)
+            .set({ nextValue: sql`${cardNumerators.nextValue} + 1`, updatedAt: now })
+            .where(and(eq(cardNumerators.cardType, type), isNull(cardNumerators.deletedAt))),
+        ]);
+      } else {
+        await db.insert(memberCards).values({ ...values, cardNumber: plan.cardNumber });
+      }
+
+      // The number the card actually received, for the audit line: a concurrent
+      // creation may have advanced the counter since it was read here.
+      const [stored] = await db
+        .select({ cardNumber: memberCards.cardNumber })
+        .from(memberCards)
+        .where(eq(memberCards.id, cardId))
+        .limit(1);
       await recordAudit(
         db,
         actor,
         "members.cards.create",
         memberId,
-        `Aggiunta: ${cardSummary(type, tier, cardNumber, expiresOn)}`,
+        `Aggiunta: ${cardSummary(type, tier, stored?.cardNumber ?? plan.cardNumber, expiresOn)}`,
       );
 
       return (await this.get(memberId)) ?? member;

@@ -1,4 +1,4 @@
-import { CalendarDays, Loader2, Link2, LogOut, Users } from "lucide-react";
+import { CalendarDays, Hash, Loader2, Link2, LogOut, Users } from "lucide-react";
 import { NavLink, Navigate, Route, Routes, useLocation } from "react-router";
 import { Toaster } from "sonner";
 
@@ -10,6 +10,7 @@ import ConsentPage from "@/pages/consent";
 import ForgotPasswordPage from "@/pages/forgot-password";
 import LoginPage from "@/pages/login";
 import MembersPage from "@/pages/members";
+import NumeratorsPage from "@/pages/numerators";
 import ResetPasswordPage from "@/pages/reset-password";
 import ServicesPage from "@/pages/services";
 
@@ -44,6 +45,16 @@ export default function App() {
             <RequireSession>
               <AppShell>
                 <ServicesPage />
+              </AppShell>
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/numeratori"
+          element={
+            <RequireSession>
+              <AppShell>
+                <NumeratorsPage />
               </AppShell>
             </RequireSession>
           }
@@ -103,6 +114,9 @@ function AppShell({ children }: { children: React.ReactNode }) {
               <NavItem to="/">Associati</NavItem>
               <NavItem to="/servizi">
                 <CalendarDays className="size-4" /> Servizi
+              </NavItem>
+              <NavItem to="/numeratori">
+                <Hash className="size-4" /> Numeratori
               </NavItem>
               <NavItem to="/connessioni">
                 <Link2 className="size-4" /> Connessioni AI

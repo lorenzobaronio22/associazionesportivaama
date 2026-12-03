@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  Hash,
   History,
   Loader2,
   Pencil,
@@ -35,6 +36,7 @@ import {
   formatDay,
   formatEuro,
   type CardInput,
+  type CardNumerator,
   type Member,
   type MemberCard,
   type MemberInput,
@@ -344,6 +346,9 @@ export default function MembersPage() {
   const [cardDraft, setCardDraft] = useState<{ id: string | null; form: CardForm } | null>(null);
   const [removingCardId, setRemovingCardId] = useState<string | null>(null);
   const [savingCard, setSavingCard] = useState(false);
+  /** Active numerators, so the card form only offers the number it can fill. */
+  const [numerators, setNumerators] = useState<CardNumerator[]>([]);
+  const [fillingNumber, setFillingNumber] = useState(false);
 
   const [deleting, setDeleting] = useState<Member | null>(null);
   const [restoringId, setRestoringId] = useState<string | null>(null);
@@ -363,6 +368,24 @@ export default function MembersPage() {
     const timeout = setTimeout(() => void load(query, showFormer), 200);
     return () => clearTimeout(timeout);
   }, [query, showFormer, load]);
+
+  const loadNumerators = useCallback(async () => {
+    try {
+      const { numerators: list } = await api.listNumerators();
+      setNumerators(list);
+    } catch {
+      // The quick button is a convenience: without the list it stays hidden.
+      setNumerators([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadNumerators();
+  }, [loadNumerators]);
+
+  function hasActiveNumerator(type: CardType): boolean {
+    return numerators.some((numerator) => numerator.cardType === type && !numerator.deletedAt);
+  }
 
   function replaceMember(member: Member) {
     setMembers((current) => current.map((item) => (item.id === member.id ? member : item)));
@@ -490,11 +513,32 @@ export default function MembersPage() {
       setEditing(member);
       replaceMember(member);
       setCardDraft(null);
+      // A created card advanced the numerator: the next quick fill must see it.
+      void loadNumerators();
       toast.success(cardDraft.id ? "Tessera aggiornata." : "Tessera aggiunta.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Salvataggio tessera non riuscito.");
     } finally {
       setSavingCard(false);
+    }
+  }
+
+  /** Fills the number with the numerator's next value; creating the card consumes it. */
+  async function fillNextNumber() {
+    if (!cardDraft) return;
+    setFillingNumber(true);
+    try {
+      const { nextNumber } = await api.nextCardNumber(cardDraft.form.type);
+      if (nextNumber === null) {
+        toast.error("Nessun numeratore attivo per questo tipo di tessera.");
+        await loadNumerators();
+        return;
+      }
+      updateCardDraft({ cardNumber: String(nextNumber) });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Numero non disponibile.");
+    } finally {
+      setFillingNumber(false);
     }
   }
 
@@ -1073,14 +1117,45 @@ export default function MembersPage() {
                         </Field>
                       )}
 
-                      <Field label="Numero tessera" htmlFor="card-number">
-                        <Input
-                          id="card-number"
-                          maxLength={40}
-                          value={cardDraft.form.cardNumber}
-                          onChange={(event) => updateCardDraft({ cardNumber: event.target.value })}
-                          placeholder="2262905"
-                        />
+                      <Field
+                        label="Numero tessera"
+                        htmlFor="card-number"
+                        className="sm:col-span-2"
+                        hint={
+                          hasActiveNumerator(cardDraft.form.type)
+                            ? "Il numeratore assegna il prossimo numero e avanza con la creazione della tessera."
+                            : undefined
+                        }
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Input
+                            id="card-number"
+                            maxLength={40}
+                            className="min-w-0 flex-1"
+                            value={cardDraft.form.cardNumber}
+                            onChange={(event) => updateCardDraft({ cardNumber: event.target.value })}
+                            placeholder="2262905"
+                          />
+                          {hasActiveNumerator(cardDraft.form.type) && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="shrink-0"
+                              aria-label="Compila con il prossimo numero del numeratore"
+                              title="Compila con il prossimo numero del numeratore"
+                              disabled={fillingNumber}
+                              onClick={() => void fillNextNumber()}
+                            >
+                              {fillingNumber ? (
+                                <Loader2 className="size-4 animate-spin" />
+                              ) : (
+                                <Hash className="size-4" />
+                              )}
+                              Prossimo numero
+                            </Button>
+                          )}
+                        </div>
                       </Field>
 
                       <Field label="Data di rilascio" htmlFor="card-issued">

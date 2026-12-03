@@ -10,6 +10,7 @@ import { auditRoutes } from "./routes/audit";
 import { catalogRoutes } from "./routes/catalog";
 import { domainStatus } from "./routes/http";
 import { membersRoutes } from "./routes/members";
+import { numeratorRoutes } from "./routes/numerators";
 import { participationRoutes } from "./routes/participations";
 import type { AppContext } from "./types";
 
@@ -153,6 +154,7 @@ app.use("/api/*", async (c, next) => {
 app.on(["GET", "POST"], "/api/auth/*", (c) => getAuth(c.env, c.req.raw).handler(c.req.raw));
 
 app.route("/api/members", membersRoutes);
+app.route("/api/card-numerators", numeratorRoutes);
 app.route("/api/audit", auditRoutes);
 app.route("/api", catalogRoutes);
 app.route("/api", participationRoutes);

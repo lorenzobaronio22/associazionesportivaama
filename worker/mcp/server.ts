@@ -10,6 +10,7 @@ import {
 import { catalogStore } from "../domain/catalog";
 import { CARD_TIERS, CARD_TYPES, MEMBER_STATUSES, RUOLI } from "../domain/member-fields";
 import { memberStore, type Actor } from "../domain/members";
+import { numeratorStore } from "../domain/numerators";
 import { participationStore } from "../domain/participations";
 import type { Env } from "../env";
 import type { McpScope } from "../auth";
@@ -115,7 +116,10 @@ const cardAttributes = {
     .string()
     .nullable()
     .optional()
-    .describe("Numero della tessera così com'è stampato: testo libero, cambia a ogni rinnovo."),
+    .describe(
+      "Numero della tessera così com'è stampato: testo libero, cambia a ogni rinnovo. " +
+        "Se per il tipo esiste un numeratore attivo (vedi card_number_next) puoi ometterlo: lo assegna il registro.",
+    ),
   issuedOn: z.string().nullable().optional().describe(`Data di rilascio della tessera. ${DATE_HINT}`),
   expiresOn: z
     .string()
@@ -145,6 +149,7 @@ const cardAttributes = {
 export function buildServer(env: Env, identity: McpIdentity): McpServer {
   const db = createDb(env);
   const store = memberStore(db);
+  const numbers = numeratorStore(db);
   const catalog = catalogStore(db);
   const registrations = participationStore(db);
   const actor: Actor = { id: identity.userId, label: identity.userLabel, source: "mcp" };
@@ -157,6 +162,10 @@ export function buildServer(env: Env, identity: McpIdentity): McpServer {
         "members_create/members_update per modificare, members_delete per archiviare (reversibile con members_restore). " +
         "Le tessere si gestiscono con member_cards_list e member_card_add/update/delete: una persona può averne più di una, " +
         "e i rinnovi si aggiungono come nuove tessere invece di sovrascrivere le precedenti. " +
+        "La numerazione delle tessere è progressiva per tipo quando esiste un numeratore attivo: card_number_next dice il " +
+        "prossimo numero e member_card_add lo assegna avanzando il numeratore insieme alla creazione della tessera; per farlo " +
+        "assegnare dal registro ometti cardNumber, altrimenti passa il numero restituito da card_number_next. " +
+        "Non inventare un numero che il numeratore deve dare. " +
         "I servizi (catalogo) e le loro edizioni si leggono con services_list ed editions_list, si creano e modificano con " +
         "service_* ed edition_*. edition_delete archivia l'edizione (reversibile con edition_restore): con iscrizioni attive " +
         "serve cascade, che le annulla prima di archiviare. Le iscrizioni a un'edizione si gestiscono con participations_list e participation_add/update: " +
@@ -315,6 +324,9 @@ export function buildServer(env: Env, identity: McpIdentity): McpServer {
       description:
         "Registra una nuova tessera per un associato. I rinnovi si aggiungono come nuova tessera: " +
         "non modificare quella vecchia. Una tessera dello stesso tipo non può sovrapporsi a una già valida. " +
+        "Numerazione: chiama card_number_next per il tipo scelto. Se restituisce un numero, ometti cardNumber (lo assegna " +
+        "il registro e il numeratore avanza nella stessa transazione) oppure passa quel numero esatto; un numero diverso " +
+        "viene salvato così com'è e non tocca il numeratore. " +
         'Esempio: type "csen_member", cardNumber "2262905", issuedOn "15/05/2026", expiresOn "14/05/2027", amountCents 2500, feeCents 1000.',
       inputSchema: z.object({
         memberId: z.string().describe("Id dell'associato"),
@@ -332,6 +344,28 @@ export function buildServer(env: Env, identity: McpIdentity): McpServer {
       assertScope(identity, "members:write");
       const member = await store.addCard(memberId, card, actor);
       return json({ created: true, member });
+    },
+  );
+
+  server.registerTool(
+    "card_number_next",
+    {
+      title: "Prossimo numero tessera",
+      description:
+        "Restituisce il prossimo numero progressivo per un tipo di tessera, se per quel tipo esiste un numeratore attivo. " +
+        "Leggere il numero non lo consuma: avanza solo quando member_card_add crea la tessera. " +
+        "nextNumber null significa che non c'è un numeratore attivo: in quel caso chiedi il numero all'utente o lascia vuoto. " +
+        'Esempio: type "ama".',
+      inputSchema: z.object({
+        type: z
+          .enum(CARD_TYPES)
+          .describe("Tipo di tessera di cui serve il prossimo numero: ama, csen_member, csen_technician."),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ type }) => {
+      assertScope(identity, "members:read");
+      return json(await numbers.nextNumber(type));
     },
   );
 
