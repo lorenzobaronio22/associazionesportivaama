@@ -306,6 +306,8 @@ export default function MembersPage() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [showFormer, setShowFormer] = useState(false);
+  /** Empty means "every role". */
+  const [ruoloFilter, setRuoloFilter] = useState<Ruolo | "">("");
   const [searchParams, setSearchParams] = useSearchParams();
   // A shared link wins, then this browser's last choice, then the AMA card.
   const [cardTypeView, setCardTypeView] = useState<CardType>(() => {
@@ -330,6 +332,9 @@ export default function MembersPage() {
     params.set("tipo", type);
     setSearchParams(params, { replace: true });
   }
+
+  const visibleMembers =
+    ruoloFilter === "" ? members : members.filter((member) => member.ruolo === ruoloFilter);
 
   const [editing, setEditing] = useState<Member | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -517,7 +522,7 @@ export default function MembersPage() {
           <p className="text-sm text-muted-foreground">
             {loading
               ? "Caricamento…"
-              : `${members.length} ${members.length === 1 ? "associato" : "associati"}${showFormer ? " (inclusi cessati)" : ""}.`}
+              : `${visibleMembers.length} ${visibleMembers.length === 1 ? "associato" : "associati"}${showFormer ? " (inclusi cessati)" : ""}${ruoloFilter ? " · filtrato per ruolo" : ""}.`}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -567,6 +572,23 @@ export default function MembersPage() {
             </option>
           ))}
         </Select>
+        <Label htmlFor="ruolo-filter" className="ml-2 text-sm font-normal text-muted-foreground">
+          Ruolo
+        </Label>
+        <Select
+          id="ruolo-filter"
+          value={ruoloFilter}
+          onChange={(event) => setRuoloFilter(event.target.value as Ruolo | "")}
+          aria-label="Filtra gli associati per ruolo"
+          className="w-56"
+        >
+          <option value="">Tutti i ruoli</option>
+          {RUOLI.map((value) => (
+            <option key={value} value={value}>
+              {RUOLO_LABELS[value]}
+            </option>
+          ))}
+        </Select>
       </div>
 
       <Card className="gap-0 overflow-hidden py-0">
@@ -575,27 +597,42 @@ export default function MembersPage() {
             <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" /> Caricamento…
             </div>
-          ) : members.length === 0 ? (
+          ) : visibleMembers.length === 0 ? (
             <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
               <div className="grid size-10 place-items-center rounded-full bg-accent text-accent-foreground">
                 <UserRound className="size-5" />
               </div>
               <div>
                 <p className="font-medium">
-                  {query ? "Nessun associato trovato" : showFormer ? "Nessun cessato" : "Nessun associato registrato"}
+                  {members.length > 0
+                    ? "Nessun associato con questo ruolo"
+                    : query
+                      ? "Nessun associato trovato"
+                      : showFormer
+                        ? "Nessun cessato"
+                        : "Nessun associato registrato"}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  {query
-                    ? "Prova con un altro nome, email o codice fiscale."
-                    : showFormer
-                      ? "Gli associati archiviati compaiono qui e si possono ripristinare."
-                      : "Registra il primo associato per iniziare."}
+                  {members.length > 0
+                    ? "Scegli «Tutti i ruoli» per vedere l'elenco completo."
+                    : query
+                      ? "Prova con un altro nome, email o codice fiscale."
+                      : showFormer
+                        ? "Gli associati archiviati compaiono qui e si possono ripristinare."
+                        : "Registra il primo associato per iniziare."}
                 </p>
               </div>
-              {!query && !showFormer && (
-                <Button size="sm" onClick={openCreate}>
-                  <Plus className="size-4" /> Aggiungi associato
+              {members.length > 0 ? (
+                <Button size="sm" variant="outline" onClick={() => setRuoloFilter("")}>
+                  Azzera il filtro
                 </Button>
+              ) : (
+                !query &&
+                !showFormer && (
+                  <Button size="sm" onClick={openCreate}>
+                    <Plus className="size-4" /> Aggiungi associato
+                  </Button>
+                )
               )}
             </div>
           ) : (
@@ -612,7 +649,7 @@ export default function MembersPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {members.map((member) => (
+                    {visibleMembers.map((member) => (
                       <TableRow key={member.id}>
                         <TableCell className="pl-6 whitespace-normal">
                           <div className="flex flex-wrap items-center gap-2">
@@ -655,7 +692,7 @@ export default function MembersPage() {
               </div>
 
               <ul className="grid grid-cols-1 gap-3 p-4 md:hidden">
-                {members.map((member) => (
+                {visibleMembers.map((member) => (
                   <li key={member.id} className="min-w-0 rounded-xl border p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
