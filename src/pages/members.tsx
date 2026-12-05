@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -603,7 +603,7 @@ export default function MembersPage() {
         <Label htmlFor="card-type-view" className="text-sm font-normal text-muted-foreground">
           Calcola su
         </Label>
-        <Select
+        <NativeSelect
           id="card-type-view"
           value={cardTypeView}
           onChange={(event) => changeCardTypeView(event.target.value as CardType)}
@@ -615,11 +615,11 @@ export default function MembersPage() {
               {CARD_TYPE_LABELS[type]}
             </option>
           ))}
-        </Select>
+        </NativeSelect>
         <Label htmlFor="ruolo-filter" className="ml-2 text-sm font-normal text-muted-foreground">
           Ruolo
         </Label>
-        <Select
+        <NativeSelect
           id="ruolo-filter"
           value={ruoloFilter}
           onChange={(event) => setRuoloFilter(event.target.value as Ruolo | "")}
@@ -632,7 +632,7 @@ export default function MembersPage() {
               {RUOLO_LABELS[value]}
             </option>
           ))}
-        </Select>
+        </NativeSelect>
       </div>
 
       <Card className="gap-0 overflow-hidden py-0">
@@ -899,7 +899,7 @@ export default function MembersPage() {
               </h3>
 
               <Field label="Ruolo" htmlFor="member-ruolo">
-                <Select
+                <NativeSelect
                   id="member-ruolo"
                   value={form.ruolo}
                   onChange={(event) => update("ruolo", event.target.value as Ruolo)}
@@ -909,11 +909,11 @@ export default function MembersPage() {
                       {RUOLO_LABELS[value]}
                     </option>
                   ))}
-                </Select>
+                </NativeSelect>
               </Field>
 
               <Field label="Stato" htmlFor="member-status" hint="I cessati non compaiono nell'elenco">
-                <Select
+                <NativeSelect
                   id="member-status"
                   value={form.status}
                   onChange={(event) => update("status", event.target.value as MemberStatus)}
@@ -923,7 +923,7 @@ export default function MembersPage() {
                       {STATUS_LABELS[value]}
                     </option>
                   ))}
-                </Select>
+                </NativeSelect>
               </Field>
 
               <Field label="Iscritto il" htmlFor="member-joined" hint="Vuoto se non lo conosci">
@@ -1087,7 +1087,7 @@ export default function MembersPage() {
                   {cardDraft && (
                     <div className="grid gap-3 rounded-lg border bg-card p-3 sm:grid-cols-2">
                       <Field label="Tipo" htmlFor="card-type" className="sm:col-span-2">
-                        <Select
+                        <NativeSelect
                           id="card-type"
                           value={cardDraft.form.type}
                           onChange={(event) => updateCardDraft({ type: event.target.value as CardType })}
@@ -1097,12 +1097,12 @@ export default function MembersPage() {
                               {CARD_TYPE_LABELS[value]}
                             </option>
                           ))}
-                        </Select>
+                        </NativeSelect>
                       </Field>
 
                       {cardDraft.form.type === "ama" && (
                         <Field label="Livello" htmlFor="card-tier">
-                          <Select
+                          <NativeSelect
                             id="card-tier"
                             value={cardDraft.form.tier}
                             onChange={(event) => updateCardDraft({ tier: event.target.value as CardTier })}
@@ -1113,7 +1113,7 @@ export default function MembersPage() {
                                 {CARD_TIER_LABELS[value]}
                               </option>
                             ))}
-                          </Select>
+                          </NativeSelect>
                         </Field>
                       )}
 

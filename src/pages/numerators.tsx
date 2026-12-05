@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type CardNumerator } from "@/lib/api";
 import { CARD_TYPES, CARD_TYPE_LABELS, type CardType } from "@/lib/member-fields";
@@ -282,7 +282,7 @@ export default function NumeratorsPage() {
                 htmlFor="numerator-type"
                 hint={draft.id ? undefined : "Il nome del numeratore è il tipo di tessera."}
               >
-                <Select
+                <NativeSelect
                   id="numerator-type"
                   value={draft.type}
                   disabled={Boolean(draft.id)}
@@ -294,7 +294,7 @@ export default function NumeratorsPage() {
                       {!draft.id && activeTypes.has(type) ? " — già attivo" : ""}
                     </option>
                   ))}
-                </Select>
+                </NativeSelect>
               </Field>
 
               <Field

@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -739,7 +739,7 @@ export default function ServicesPage() {
                 />
               </Field>
               <Field label="Categoria" htmlFor="service-category">
-                <Select
+                <NativeSelect
                   id="service-category"
                   value={serviceDraft.category}
                   onChange={(event) =>
@@ -754,7 +754,7 @@ export default function ServicesPage() {
                       {SERVICE_CATEGORY_LABELS[category]}
                     </option>
                   ))}
-                </Select>
+                </NativeSelect>
               </Field>
               <Field label="Descrizione" htmlFor="service-description">
                 <Textarea
@@ -824,7 +824,7 @@ export default function ServicesPage() {
                 />
               </Field>
               <Field label="Ente di inquadramento" htmlFor="edition-issuer">
-                <Select
+                <NativeSelect
                   id="edition-issuer"
                   value={editionDraft.issuer}
                   onChange={(event) =>
@@ -837,7 +837,7 @@ export default function ServicesPage() {
                       {ISSUER_LABELS[issuer]}
                     </option>
                   ))}
-                </Select>
+                </NativeSelect>
               </Field>
               <Field label="Prezzo proposto (€)" htmlFor="edition-price" hint="L'importo effettivo va sull'iscrizione">
                 <Input
@@ -889,7 +889,7 @@ export default function ServicesPage() {
           <div className="grid max-h-[65svh] gap-4 overflow-y-auto pr-1">
             <div className="grid gap-3 rounded-xl border bg-muted/30 p-3 sm:grid-cols-2">
               <Field label="Associato" htmlFor="enrol-member" className="sm:col-span-2">
-                <Select
+                <NativeSelect
                   id="enrol-member"
                   value={enrol.memberId}
                   onChange={(event) => setEnrol({ ...enrol, memberId: event.target.value })}
@@ -902,10 +902,10 @@ export default function ServicesPage() {
                         {member.name}
                       </option>
                     ))}
-                </Select>
+                </NativeSelect>
               </Field>
               <Field label="Contribuzione" htmlFor="enrol-kind">
-                <Select
+                <NativeSelect
                   id="enrol-kind"
                   value={enrol.kind}
                   onChange={(event) =>
@@ -917,7 +917,7 @@ export default function ServicesPage() {
                       {CONTRIBUTION_KIND_LABELS[kind]}
                     </option>
                   ))}
-                </Select>
+                </NativeSelect>
               </Field>
               <Field label="Importo (€)" htmlFor="enrol-amount" hint="Vuoto se non ancora deciso">
                 <Input
@@ -1039,7 +1039,7 @@ export default function ServicesPage() {
                 </p>
               )}
               <Field label="Contribuzione" htmlFor="participation-kind">
-                <Select
+                <NativeSelect
                   id="participation-kind"
                   value={participationForm.kind}
                   disabled={participationForm.cancelled}
@@ -1055,7 +1055,7 @@ export default function ServicesPage() {
                       {CONTRIBUTION_KIND_LABELS[kind]}
                     </option>
                   ))}
-                </Select>
+                </NativeSelect>
               </Field>
               <Field label="Importo (€)" htmlFor="participation-amount" hint="Vuoto = non ancora deciso">
                 <Input
@@ -1088,7 +1088,7 @@ export default function ServicesPage() {
                   </p>
                 </div>
                 <Field label="Forza il regime" htmlFor="participation-vat" hint="Il motivo è obbligatorio e registrato">
-                  <Select
+                  <NativeSelect
                     id="participation-vat"
                     value={participationForm.vatRegime}
                     disabled={participationForm.cancelled}
@@ -1105,7 +1105,7 @@ export default function ServicesPage() {
                         {VAT_REGIME_LABELS[regime]}
                       </option>
                     ))}
-                  </Select>
+                  </NativeSelect>
                 </Field>
                 <Field label="Motivo" htmlFor="participation-vat-note">
                   <Input
