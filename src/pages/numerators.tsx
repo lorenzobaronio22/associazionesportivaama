@@ -2,6 +2,16 @@ import { Hash, Loader2, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -55,6 +65,7 @@ export default function NumeratorsPage() {
   const [loading, setLoading] = useState(true);
   const [showArchived, setShowArchived] = useState(false);
   const [draft, setDraft] = useState<NumeratorForm | null>(null);
+  const [archiving, setArchiving] = useState<CardNumerator | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -103,21 +114,18 @@ export default function NumeratorsPage() {
     }
   }
 
-  async function archive(numerator: CardNumerator) {
-    const label = CARD_TYPE_LABELS[numerator.cardType];
-    if (
-      !window.confirm(
-        `Archiviare il numeratore di ${label} (prossimo numero ${numerator.nextValue})? Il tipo resta libero per un nuovo numeratore e questo si può ripristinare.`,
-      )
-    ) {
-      return;
-    }
+  async function archive() {
+    if (!archiving) return;
+    setBusy(true);
     try {
-      await api.deleteNumerator(numerator.id);
+      await api.deleteNumerator(archiving.id);
       toast.success("Numeratore archiviato.");
+      setArchiving(null);
       await load();
     } catch (error) {
       toast.error(messageOf(error));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -242,7 +250,7 @@ export default function NumeratorsPage() {
                                 size="icon"
                                 aria-label={`Archivia il numeratore di ${CARD_TYPE_LABELS[numerator.cardType]}`}
                                 className="text-muted-foreground hover:text-destructive"
-                                onClick={() => void archive(numerator)}
+                                onClick={() => setArchiving(numerator)}
                               >
                                 <Trash2 className="size-4" />
                               </Button>
@@ -258,6 +266,34 @@ export default function NumeratorsPage() {
           </CardContent>
         </Card>
       )}
+
+      <AlertDialog
+        open={archiving !== null}
+        onOpenChange={(open) => !open && setArchiving(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Archiviare il numeratore?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {archiving &&
+                `Numeratore di ${CARD_TYPE_LABELS[archiving.cardType]} (prossimo numero ${archiving.nextValue}). Il tipo resta libero per un nuovo numeratore e questo si può ripristinare.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Annulla</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={busy}
+              onClick={(event) => {
+                event.preventDefault();
+                void archive();
+              }}
+            >
+              {busy && <Loader2 className="size-4 animate-spin" />} Archivia
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <p className="text-sm text-muted-foreground">
         Un solo numeratore attivo per tipo di tessera. Se ne archivi uno, il tipo torna libero per

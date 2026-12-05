@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  CircleAlert,
   Loader2,
   Pencil,
   Plus,
@@ -10,6 +11,17 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -183,6 +195,7 @@ export default function ServicesPage() {
   const [deleteDraft, setDeleteDraft] = useState<{ edition: EditionView; active: number } | null>(
     null,
   );
+  const [serviceToDelete, setServiceToDelete] = useState<Service | null>(null);
   const [showArchived, setShowArchived] = useState(false);
 
   const [busy, setBusy] = useState(false);
@@ -253,15 +266,19 @@ export default function ServicesPage() {
     }
   }
 
-  async function removeService(service: Service) {
-    if (!window.confirm(`Eliminare il servizio "${service.name}" dal catalogo?`)) return;
+  async function removeService() {
+    if (!serviceToDelete) return;
+    setBusy(true);
     try {
-      await api.deleteService(service.id);
+      await api.deleteService(serviceToDelete.id);
       toast.success("Servizio eliminato.");
+      setServiceToDelete(null);
       setSelectedId(null);
       await loadAll();
     } catch (error) {
       toast.error(messageOf(error));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -584,7 +601,7 @@ export default function ServicesPage() {
                         size="icon"
                         aria-label={`Elimina ${selected.name}`}
                         className="text-muted-foreground hover:text-destructive"
-                        onClick={() => void removeService(selected)}
+                        onClick={() => setServiceToDelete(selected)}
                       >
                         <Trash2 className="size-4" />
                       </Button>
@@ -1034,9 +1051,11 @@ export default function ServicesPage() {
           {participationForm && (
             <div className="grid max-h-[60svh] gap-3 overflow-y-auto pr-1">
               {participationForm.cancelled && (
-                <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
-                  L'iscrizione è annullata: ripristinala prima di modificarla.
-                </p>
+                <Alert variant="destructive">
+                  <CircleAlert className="size-4" />
+                  <AlertTitle>Iscrizione annullata</AlertTitle>
+                  <AlertDescription>Ripristinala prima di modificarla.</AlertDescription>
+                </Alert>
               )}
               <Field label="Contribuzione" htmlFor="participation-kind">
                 <NativeSelect
@@ -1153,6 +1172,37 @@ export default function ServicesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Deleting a service: the catalogue entry goes, but only when no edition is registered */}
+      <AlertDialog
+        open={serviceToDelete !== null}
+        onOpenChange={(open) => !open && setServiceToDelete(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Eliminare il servizio dal catalogo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {serviceToDelete &&
+                ((editionCounts.get(serviceToDelete.id) ?? 0) > 0
+                  ? `"${serviceToDelete.name}" ha edizioni registrate, anche archiviate: il servizio si elimina solo dopo aver eliminato quelle.`
+                  : `"${serviceToDelete.name}" sparirà dal catalogo.`)}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Annulla</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={busy}
+              onClick={(event) => {
+                event.preventDefault();
+                void removeService();
+              }}
+            >
+              {busy && <Loader2 className="size-4 animate-spin" />} Elimina servizio
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Second confirmation: archiving the edition cancels its active registrations */}
       <Dialog open={deleteDraft !== null} onOpenChange={(open) => !open && setDeleteDraft(null)}>

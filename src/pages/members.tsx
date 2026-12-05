@@ -15,6 +15,16 @@ import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 
 import { MemberServices } from "@/components/member-services";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -1055,30 +1065,34 @@ export default function MembersPage() {
                             </div>
                           </div>
 
-                          {removingCardId === card.id && (
-                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-2">
-                              <span className="text-xs">Rimuovere questa tessera?</span>
-                              <div className="flex gap-1">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => setRemovingCardId(null)}
-                                >
-                                  Annulla
-                                </Button>
-                                <Button
-                                  type="button"
+                          <AlertDialog
+                            open={removingCardId === card.id}
+                            onOpenChange={(open) => setRemovingCardId(open ? card.id : null)}
+                          >
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Rimuovere questa tessera?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  {`${CARD_TYPE_LABELS[card.type]}${
+                                    card.cardNumber ? ` N. ${card.cardNumber}` : ""
+                                  } sparisce dallo storico dell'associato. Nel registro resta la traccia dell'operazione.`}
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel disabled={savingCard}>Annulla</AlertDialogCancel>
+                                <AlertDialogAction
                                   variant="destructive"
-                                  size="sm"
                                   disabled={savingCard}
-                                  onClick={() => void removeCard(card)}
+                                  onClick={(event) => {
+                                    event.preventDefault();
+                                    void removeCard(card);
+                                  }}
                                 >
                                   {savingCard && <Loader2 className="size-4 animate-spin" />} Rimuovi
-                                </Button>
-                              </div>
-                            </div>
-                          )}
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
                         </li>
                       ))}
                     </ul>
