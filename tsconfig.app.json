@@ -25,6 +25,8 @@
     "worker/domain/catalog-fields.ts",
     "worker/domain/errors.ts",
     "worker/domain/member-fields.ts",
-    "worker/domain/member-rules.ts"
+    "worker/domain/member-rules.ts",
+    "worker/domain/numerator-rules.ts",
+    "worker/domain/password-rules.ts"
   ]
 }

@@ -12,6 +12,7 @@ import type {
   RenewalState,
   Ruolo,
 } from "@/lib/member-fields";
+import { normalizeCents } from "../../worker/domain/member-rules";
 
 export interface MemberCard {
   id: string;
@@ -368,4 +369,32 @@ export function formatDay(value: string | null | undefined): string {
 export function formatEuro(cents: number | null | undefined): string {
   if (cents === null || cents === undefined) return "—";
   return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(cents / 100);
+}
+
+/** A caught error as the message to show: the API's own, or a generic retry. */
+export function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : "Si è verificato un errore. Riprova.";
+}
+
+/** Cents back to the text of a euro field ("25,00"), the inverse of `readCents`. */
+export function centsToInput(cents: number | null): string {
+  return cents === null ? "" : (cents / 100).toFixed(2).replace(".", ",");
+}
+
+/**
+ * Reads a euro field ("25,00", "25.00" or "€ 25") as integer cents, checked with
+ * the rule the API applies, so the message under the input is the API's own:
+ * "Importo: importo non valido.", "… importo troppo alto." and so on.
+ */
+export function readCents(
+  text: string,
+  label: string,
+): { cents: number | null; error: string | null } {
+  const cleaned = text.replace(/[€\s]/g, "").replace(",", ".");
+  const cents = cleaned ? Math.round(Number(cleaned) * 100) : null;
+  try {
+    return { cents: normalizeCents(cents, label), error: null };
+  } catch (error) {
+    return { cents: null, error: error instanceof Error ? error.message : null };
+  }
 }

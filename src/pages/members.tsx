@@ -36,6 +36,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -43,8 +44,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import {
   api,
+  centsToInput,
   formatDay,
   formatEuro,
+  readCents,
   type CardInput,
   type CardNumerator,
   type Member,
@@ -67,7 +70,7 @@ import {
   type MemberStatus,
   type Ruolo,
 } from "@/lib/member-fields";
-import { renewalOf } from "@/lib/member-rules";
+import { normalizeName, renewalOf } from "@/lib/member-rules";
 
 /** Which card type drives the "Tessera …" column: stored per browser, AMA by default. */
 const CARD_TYPE_VIEW_KEY = "iam-app.cardTypeView";
@@ -186,17 +189,14 @@ function cardFormFrom(card: MemberCard): CardForm {
   };
 }
 
-function centsToInput(cents: number | null): string {
-  return cents === null ? "" : (cents / 100).toFixed(2).replace(".", ",");
-}
-
-/** Parses "25,00" / "25.00" into cents. NaN means the text is not a number. */
-function parseCents(value: string): number | null {
-  const text = value.replace(/[€\s]/g, "").replace(",", ".");
-  if (!text) return null;
-  const amount = Number(text);
-  if (!Number.isFinite(amount) || amount < 0) return Number.NaN;
-  return Math.round(amount * 100);
+/** The domain's own rule, so an empty name shows the API's message. */
+function nameErrorOf(name: string): string | null {
+  try {
+    normalizeName(name);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : null;
+  }
 }
 
 function contactLine(member: Member): string {
@@ -238,28 +238,6 @@ function MissingHint({ fields }: { fields: Member["missingFields"] }) {
       <AlertCircle className="size-3" />
       {fields.length === 1 ? "1 dato mancante" : `${fields.length} dati mancanti`}
     </span>
-  );
-}
-
-function Field({
-  label,
-  htmlFor,
-  hint,
-  className,
-  children,
-}: {
-  label: string;
-  htmlFor: string;
-  hint?: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={`grid gap-1.5 ${className ?? ""}`}>
-      <Label htmlFor={htmlFor}>{label}</Label>
-      {children}
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </div>
   );
 }
 
@@ -352,10 +330,14 @@ export default function MembersPage() {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<MemberForm>(emptyForm);
   const [saving, setSaving] = useState(false);
+  /** Field-level validation: the message stays under the control, not in a toast. */
+  const [nameError, setNameError] = useState<string | null>(null);
 
   const [cardDraft, setCardDraft] = useState<{ id: string | null; form: CardForm } | null>(null);
   const [removingCardId, setRemovingCardId] = useState<string | null>(null);
   const [savingCard, setSavingCard] = useState(false);
+  const [amountError, setAmountError] = useState<string | null>(null);
+  const [feeError, setFeeError] = useState<string | null>(null);
   /** Active numerators, so the card form only offers the number it can fill. */
   const [numerators, setNumerators] = useState<CardNumerator[]>([]);
   const [fillingNumber, setFillingNumber] = useState(false);
@@ -404,7 +386,10 @@ export default function MembersPage() {
   function openCreate() {
     setEditing(null);
     setForm(emptyForm());
+    setNameError(null);
     setCardDraft(null);
+    setAmountError(null);
+    setFeeError(null);
     setRemovingCardId(null);
     setShowForm(true);
   }
@@ -412,7 +397,10 @@ export default function MembersPage() {
   function openEdit(member: Member) {
     setEditing(member);
     setForm(formFrom(member));
+    setNameError(null);
     setCardDraft(null);
+    setAmountError(null);
+    setFeeError(null);
     setRemovingCardId(null);
     setShowForm(true);
   }
@@ -423,8 +411,9 @@ export default function MembersPage() {
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    if (!form.name.trim()) {
-      toast.error("Inserisci il nome dell'associato.");
+    const nameError = nameErrorOf(form.name);
+    if (nameError) {
+      setNameError(nameError);
       return;
     }
 
@@ -483,27 +472,32 @@ export default function MembersPage() {
 
   function startAddCard() {
     setRemovingCardId(null);
+    setAmountError(null);
+    setFeeError(null);
     setCardDraft({ id: null, form: emptyCardForm() });
   }
 
   function startEditCard(card: MemberCard) {
     setRemovingCardId(null);
+    setAmountError(null);
+    setFeeError(null);
     setCardDraft({ id: card.id, form: cardFormFrom(card) });
   }
 
   function updateCardDraft(patch: Partial<CardForm>) {
+    setAmountError(null);
+    setFeeError(null);
     setCardDraft((current) => (current ? { ...current, form: { ...current.form, ...patch } } : current));
   }
 
   async function saveCard() {
     if (!editing || !cardDraft) return;
 
-    const amountCents = parseCents(cardDraft.form.amount);
-    const feeCents = parseCents(cardDraft.form.fee);
-    if (Number.isNaN(amountCents ?? 0) || Number.isNaN(feeCents ?? 0)) {
-      toast.error("Importi non validi: usa cifre, per esempio 25,00.");
-      return;
-    }
+    const amount = readCents(cardDraft.form.amount, "Importo");
+    const fee = readCents(cardDraft.form.fee, "Mora");
+    setAmountError(amount.error);
+    setFeeError(fee.error);
+    if (amount.error || fee.error) return;
 
     const payload: CardInput = {
       type: cardDraft.form.type,
@@ -511,8 +505,8 @@ export default function MembersPage() {
       cardNumber: cardDraft.form.cardNumber.trim() || null,
       issuedOn: cardDraft.form.issuedOn || null,
       expiresOn: cardDraft.form.expiresOn || null,
-      amountCents,
-      feeCents,
+      amountCents: amount.cents,
+      feeCents: fee.cents,
     };
 
     setSavingCard(true);
@@ -813,24 +807,32 @@ export default function MembersPage() {
               </DialogDescription>
             </DialogHeader>
 
-            <div className="-mx-6 grid max-h-[60svh] gap-4 overflow-y-auto px-6 pb-1 sm:grid-cols-2">
+            <FieldGroup className="-mx-6 grid max-h-[60svh] gap-4 overflow-y-auto px-6 pb-1 sm:grid-cols-2">
               <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase sm:col-span-2">
                 Anagrafica
               </h3>
 
-              <Field label="Nome e cognome" htmlFor="member-name" className="sm:col-span-2">
+              <Field className="sm:col-span-2" data-invalid={nameError ? true : undefined}>
+                <FieldLabel htmlFor="member-name">Nome e cognome</FieldLabel>
                 <Input
                   id="member-name"
                   autoFocus
                   maxLength={80}
                   autoComplete="name"
+                  aria-invalid={nameError ? true : undefined}
+                  aria-describedby={nameError ? "member-name-error" : undefined}
                   value={form.name}
-                  onChange={(event) => update("name", event.target.value)}
+                  onChange={(event) => {
+                    setNameError(null);
+                    update("name", event.target.value);
+                  }}
                   placeholder="Marco Bianchi"
                 />
+                {nameError && <FieldDescription id="member-name-error">{nameError}</FieldDescription>}
               </Field>
 
-              <Field label="Data di nascita" htmlFor="member-birth">
+              <Field>
+                <FieldLabel htmlFor="member-birth">Data di nascita</FieldLabel>
                 <Input
                   id="member-birth"
                   type="date"
@@ -840,7 +842,8 @@ export default function MembersPage() {
                 />
               </Field>
 
-              <Field label="Luogo di nascita" htmlFor="member-birth-place">
+              <Field>
+                <FieldLabel htmlFor="member-birth-place">Luogo di nascita</FieldLabel>
                 <Input
                   id="member-birth-place"
                   maxLength={80}
@@ -850,7 +853,8 @@ export default function MembersPage() {
                 />
               </Field>
 
-              <Field label="Provincia" htmlFor="member-birth-province" hint="Solo per l'Italia">
+              <Field>
+                <FieldLabel htmlFor="member-birth-province">Provincia</FieldLabel>
                 <Input
                   id="member-birth-province"
                   maxLength={2}
@@ -859,9 +863,11 @@ export default function MembersPage() {
                   onChange={(event) => update("birthProvince", event.target.value)}
                   placeholder="VA"
                 />
+                <FieldDescription>Solo per l&apos;Italia</FieldDescription>
               </Field>
 
-              <Field label="Paese" htmlFor="member-birth-country" hint="Sigla o nome, anche estero">
+              <Field>
+                <FieldLabel htmlFor="member-birth-country">Paese</FieldLabel>
                 <Input
                   id="member-birth-country"
                   maxLength={40}
@@ -869,9 +875,11 @@ export default function MembersPage() {
                   onChange={(event) => update("birthCountry", event.target.value)}
                   placeholder="IT"
                 />
+                <FieldDescription>Sigla o nome, anche estero</FieldDescription>
               </Field>
 
-              <Field label="Codice fiscale" htmlFor="member-fiscal" hint="16 caratteri" className="sm:col-span-2">
+              <Field className="sm:col-span-2">
+                <FieldLabel htmlFor="member-fiscal">Codice fiscale</FieldLabel>
                 <Input
                   id="member-fiscal"
                   maxLength={16}
@@ -880,9 +888,11 @@ export default function MembersPage() {
                   onChange={(event) => update("codiceFiscale", event.target.value)}
                   placeholder="RSSMRA90D12F205X"
                 />
+                <FieldDescription>16 caratteri</FieldDescription>
               </Field>
 
-              <Field label="Email" htmlFor="member-email">
+              <Field>
+                <FieldLabel htmlFor="member-email">Email</FieldLabel>
                 <Input
                   id="member-email"
                   type="email"
@@ -893,7 +903,8 @@ export default function MembersPage() {
                 />
               </Field>
 
-              <Field label="Telefono" htmlFor="member-phone">
+              <Field>
+                <FieldLabel htmlFor="member-phone">Telefono</FieldLabel>
                 <Input
                   id="member-phone"
                   type="tel"
@@ -908,7 +919,8 @@ export default function MembersPage() {
                 Associazione
               </h3>
 
-              <Field label="Ruolo" htmlFor="member-ruolo">
+              <Field>
+                <FieldLabel htmlFor="member-ruolo">Ruolo</FieldLabel>
                 <NativeSelect
                   id="member-ruolo"
                   value={form.ruolo}
@@ -922,7 +934,8 @@ export default function MembersPage() {
                 </NativeSelect>
               </Field>
 
-              <Field label="Stato" htmlFor="member-status" hint="I cessati non compaiono nell'elenco">
+              <Field>
+                <FieldLabel htmlFor="member-status">Stato</FieldLabel>
                 <NativeSelect
                   id="member-status"
                   value={form.status}
@@ -934,27 +947,33 @@ export default function MembersPage() {
                     </option>
                   ))}
                 </NativeSelect>
+                <FieldDescription>I cessati non compaiono nell&apos;elenco</FieldDescription>
               </Field>
 
-              <Field label="Iscritto il" htmlFor="member-joined" hint="Vuoto se non lo conosci">
+              <Field>
+                <FieldLabel htmlFor="member-joined">Iscritto il</FieldLabel>
                 <Input
                   id="member-joined"
                   type="date"
                   value={form.joinedAt}
                   onChange={(event) => update("joinedAt", event.target.value)}
                 />
+                <FieldDescription>Vuoto se non lo conosci</FieldDescription>
               </Field>
 
-              <Field label="Email di benvenuto" htmlFor="member-welcome" hint="Vuoto se non ancora inviata">
+              <Field>
+                <FieldLabel htmlFor="member-welcome">Email di benvenuto</FieldLabel>
                 <Input
                   id="member-welcome"
                   type="date"
                   value={form.welcomeEmailSentAt}
                   onChange={(event) => update("welcomeEmailSentAt", event.target.value)}
                 />
+                <FieldDescription>Vuoto se non ancora inviata</FieldDescription>
               </Field>
 
-              <Field label="Gruppo WhatsApp" htmlFor="member-whatsapp" className="sm:col-span-2">
+              <Field className="sm:col-span-2">
+                <FieldLabel htmlFor="member-whatsapp">Gruppo WhatsApp</FieldLabel>
                 <label
                   htmlFor="member-whatsapp"
                   className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input px-3 text-sm"
@@ -974,12 +993,8 @@ export default function MembersPage() {
                 Note
               </h3>
 
-              <Field
-                label="Note"
-                htmlFor="member-notes"
-                className="sm:col-span-2"
-                hint="Non inserire dati sanitari o altre informazioni sensibili (GDPR)."
-              >
+              <Field className="sm:col-span-2">
+                <FieldLabel htmlFor="member-notes">Note</FieldLabel>
                 <Textarea
                   id="member-notes"
                   maxLength={500}
@@ -988,6 +1003,9 @@ export default function MembersPage() {
                   onChange={(event) => update("notes", event.target.value)}
                   placeholder="Informazioni utili, per esempio il gruppo di allenamento."
                 />
+                <FieldDescription>
+                  Non inserire dati sanitari o altre informazioni sensibili (GDPR).
+                </FieldDescription>
               </Field>
 
               {editing && (
@@ -1099,8 +1117,9 @@ export default function MembersPage() {
                   )}
 
                   {cardDraft && (
-                    <div className="grid gap-3 rounded-lg border bg-card p-3 sm:grid-cols-2">
-                      <Field label="Tipo" htmlFor="card-type" className="sm:col-span-2">
+                    <FieldGroup className="grid gap-3 rounded-lg border bg-card p-3 sm:grid-cols-2">
+                      <Field className="sm:col-span-2">
+                        <FieldLabel htmlFor="card-type">Tipo</FieldLabel>
                         <NativeSelect
                           id="card-type"
                           value={cardDraft.form.type}
@@ -1115,7 +1134,8 @@ export default function MembersPage() {
                       </Field>
 
                       {cardDraft.form.type === "ama" && (
-                        <Field label="Livello" htmlFor="card-tier">
+                        <Field>
+                          <FieldLabel htmlFor="card-tier">Livello</FieldLabel>
                           <NativeSelect
                             id="card-tier"
                             value={cardDraft.form.tier}
@@ -1131,16 +1151,8 @@ export default function MembersPage() {
                         </Field>
                       )}
 
-                      <Field
-                        label="Numero tessera"
-                        htmlFor="card-number"
-                        className="sm:col-span-2"
-                        hint={
-                          hasActiveNumerator(cardDraft.form.type)
-                            ? "Il numeratore assegna il prossimo numero e avanza con la creazione della tessera."
-                            : undefined
-                        }
-                      >
+                      <Field className="sm:col-span-2">
+                        <FieldLabel htmlFor="card-number">Numero tessera</FieldLabel>
                         <div className="flex flex-wrap items-center gap-2">
                           <Input
                             id="card-number"
@@ -1170,9 +1182,15 @@ export default function MembersPage() {
                             </Button>
                           )}
                         </div>
+                        {hasActiveNumerator(cardDraft.form.type) && (
+                          <FieldDescription>
+                            Il numeratore assegna il prossimo numero e avanza con la creazione della tessera.
+                          </FieldDescription>
+                        )}
                       </Field>
 
-                      <Field label="Data di rilascio" htmlFor="card-issued">
+                      <Field>
+                        <FieldLabel htmlFor="card-issued">Data di rilascio</FieldLabel>
                         <Input
                           id="card-issued"
                           type="date"
@@ -1181,33 +1199,49 @@ export default function MembersPage() {
                         />
                       </Field>
 
-                      <Field label="Data di scadenza" htmlFor="card-expires" hint="Se vuota: 365 anni dal rilascio">
+                      <Field>
+                        <FieldLabel htmlFor="card-expires">Data di scadenza</FieldLabel>
                         <Input
                           id="card-expires"
                           type="date"
                           value={cardDraft.form.expiresOn}
                           onChange={(event) => updateCardDraft({ expiresOn: event.target.value })}
                         />
+                        <FieldDescription>Se vuota: 365 anni dal rilascio</FieldDescription>
                       </Field>
 
-                      <Field label="Importo (€)" htmlFor="card-amount">
+                      <Field data-invalid={amountError ? true : undefined}>
+                        <FieldLabel htmlFor="card-amount">Importo (€)</FieldLabel>
                         <Input
                           id="card-amount"
                           inputMode="decimal"
+                          aria-invalid={amountError ? true : undefined}
+                          aria-describedby={amountError ? "card-amount-error" : undefined}
                           value={cardDraft.form.amount}
                           onChange={(event) => updateCardDraft({ amount: event.target.value })}
                           placeholder="25,00"
                         />
+                        {amountError && (
+                          <FieldDescription id="card-amount-error">{amountError}</FieldDescription>
+                        )}
                       </Field>
 
-                      <Field label="Mora (€)" htmlFor="card-fee" hint="Al massimo una per rinnovo">
+                      <Field data-invalid={feeError ? true : undefined}>
+                        <FieldLabel htmlFor="card-fee">Mora (€)</FieldLabel>
                         <Input
                           id="card-fee"
                           inputMode="decimal"
+                          aria-invalid={feeError ? true : undefined}
+                          aria-describedby={feeError ? "card-fee-error" : undefined}
                           value={cardDraft.form.fee}
                           onChange={(event) => updateCardDraft({ fee: event.target.value })}
                           placeholder="10,00"
                         />
+                        {feeError ? (
+                          <FieldDescription id="card-fee-error">{feeError}</FieldDescription>
+                        ) : (
+                          <FieldDescription>Al massimo una per rinnovo</FieldDescription>
+                        )}
                       </Field>
 
                       <div className="flex flex-wrap justify-end gap-2 pt-1 sm:col-span-2">
@@ -1219,13 +1253,13 @@ export default function MembersPage() {
                           {cardDraft.id ? "Aggiorna tessera" : "Salva tessera"}
                         </Button>
                       </div>
-                    </div>
+                    </FieldGroup>
                   )}
                 </section>
               )}
 
               {editing && <MemberServices memberId={editing.id} />}
-            </div>
+            </FieldGroup>
 
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>

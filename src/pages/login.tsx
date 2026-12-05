@@ -5,9 +5,25 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
+import { normalizeEmail } from "../../worker/domain/member-rules";
+import {
+  isPasswordLongEnough,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_TOO_SHORT,
+} from "../../worker/domain/password-rules";
+
+/** The domain's own email rule, so the message under the input is the API's. */
+function emailErrorOf(value: string): string | null {
+  try {
+    normalizeEmail(value);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : null;
+  }
+}
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -18,10 +34,25 @@ export default function LoginPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+
+    const missingEmail = email.trim() ? null : "Inserisci la tua email.";
+    const emailProblem = missingEmail ?? emailErrorOf(email);
+    const passwordProblem = !password
+      ? "Inserisci la password."
+      : mode === "signup" && !isPasswordLongEnough(password)
+        ? PASSWORD_TOO_SHORT
+        : null;
+
+    setEmailError(emailProblem);
+    setPasswordError(passwordProblem);
+    if (emailProblem || passwordProblem) return;
+
     setPending(true);
 
     const result =
@@ -32,11 +63,18 @@ export default function LoginPage() {
     setPending(false);
 
     if (result.error) {
+      // What only the server can know (wrong password, unlisted address) stays a toast.
       toast.error(result.error.message ?? "Accesso non riuscito.");
       return;
     }
 
     navigate(next, { replace: true });
+  }
+
+  function switchMode(next: "signin" | "signup") {
+    setEmailError(null);
+    setPasswordError(null);
+    setMode(next);
   }
 
   return (
@@ -62,73 +100,91 @@ export default function LoginPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form className="grid gap-4" onSubmit={handleSubmit}>
-              {mode === "signup" && (
-                <div className="grid gap-2">
-                  <Label htmlFor="name">Nome</Label>
+            <form onSubmit={handleSubmit} noValidate>
+              <FieldGroup className="gap-4">
+                {mode === "signup" && (
+                  <Field>
+                    <FieldLabel htmlFor="name">Nome</FieldLabel>
+                    <Input
+                      id="name"
+                      autoComplete="name"
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      placeholder="Nome e cognome"
+                    />
+                  </Field>
+                )}
+
+                <Field data-invalid={emailError ? true : undefined}>
+                  <FieldLabel htmlFor="email">Email</FieldLabel>
                   <Input
-                    id="name"
-                    autoComplete="name"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    placeholder="Nome e cognome"
+                    id="email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    aria-invalid={emailError ? true : undefined}
+                    aria-describedby={emailError ? "login-email-error" : undefined}
+                    value={email}
+                    onChange={(event) => {
+                      setEmailError(null);
+                      setEmail(event.target.value);
+                    }}
+                    placeholder="nome@esempio.it"
                   />
-                </div>
-              )}
+                  {emailError && (
+                    <FieldDescription id="login-email-error">{emailError}</FieldDescription>
+                  )}
+                </Field>
 
-              <div className="grid gap-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="nome@esempio.it"
-                />
-              </div>
+                <Field data-invalid={passwordError ? true : undefined}>
+                  <FieldLabel htmlFor="password">Password</FieldLabel>
+                  <Input
+                    id="password"
+                    type="password"
+                    required
+                    minLength={PASSWORD_MIN_LENGTH}
+                    autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                    aria-invalid={passwordError ? true : undefined}
+                    aria-describedby={passwordError ? "login-password-error" : undefined}
+                    value={password}
+                    onChange={(event) => {
+                      setPasswordError(null);
+                      setPassword(event.target.value);
+                    }}
+                    placeholder={`Almeno ${PASSWORD_MIN_LENGTH} caratteri`}
+                  />
+                  {passwordError && (
+                    <FieldDescription id="login-password-error">{passwordError}</FieldDescription>
+                  )}
+                </Field>
 
-              <div className="grid gap-2">
-                <Label htmlFor="password">Password</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  required
-                  minLength={8}
-                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder="Almeno 8 caratteri"
-                />
-              </div>
+                {mode === "signin" && (
+                  <div className="-mt-1 flex justify-end">
+                    <Link to="/password-dimenticata" className="text-sm font-medium text-primary hover:underline">
+                      Password dimenticata?
+                    </Link>
+                  </div>
+                )}
 
-              {mode === "signin" && (
-                <div className="-mt-1 flex justify-end">
-                  <Link to="/password-dimenticata" className="text-sm font-medium text-primary hover:underline">
-                    Password dimenticata?
-                  </Link>
-                </div>
-              )}
-
-              <Button type="submit" disabled={pending} className="mt-2">
-                {pending && <Loader2 className="size-4 animate-spin" />}
-                {mode === "signin" ? "Accedi" : "Registrati"}
-              </Button>
+                <Button type="submit" disabled={pending} className="mt-2">
+                  {pending && <Loader2 className="size-4 animate-spin" />}
+                  {mode === "signin" ? "Accedi" : "Registrati"}
+                </Button>
+              </FieldGroup>
             </form>
 
             <p className="mt-6 text-center text-sm text-muted-foreground">
               {mode === "signin" ? (
                 <>
                   Prima volta qui?{" "}
-                  <button type="button" className="font-medium text-primary hover:underline" onClick={() => setMode("signup")}>
+                  <button type="button" className="font-medium text-primary hover:underline" onClick={() => switchMode("signup")}>
                     Crea un account
                   </button>
                 </>
               ) : (
                 <>
                   Hai già un account?{" "}
-                  <button type="button" className="font-medium text-primary hover:underline" onClick={() => setMode("signin")}>
+                  <button type="button" className="font-medium text-primary hover:underline" onClick={() => switchMode("signin")}>
                     Accedi
                   </button>
                 </>

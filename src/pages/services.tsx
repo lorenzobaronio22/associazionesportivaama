@@ -25,23 +25,19 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import {
   api,
+  centsToInput,
   formatDay,
   formatEuro,
+  messageOf,
+  readCents,
   type EditionInput,
   type EditionView,
   type Member,
@@ -65,45 +61,6 @@ import {
   type ServiceCategory,
   type VatRegime,
 } from "@/lib/catalog-fields";
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : "Si è verificato un errore. Riprova.";
-}
-
-/** Parses "45,00" / "45.00" into cents. NaN means the text is not a number. */
-function parseCents(value: string): number | null {
-  const text = value.replace(/[€\s]/g, "").replace(",", ".");
-  if (!text) return null;
-  const amount = Number(text);
-  if (!Number.isFinite(amount) || amount < 0) return Number.NaN;
-  return Math.round(amount * 100);
-}
-
-function centsToInput(cents: number | null): string {
-  return cents === null ? "" : (cents / 100).toFixed(2).replace(".", ",");
-}
-
-function Field({
-  label,
-  htmlFor,
-  hint,
-  className,
-  children,
-}: {
-  label: string;
-  htmlFor: string;
-  hint?: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={`grid gap-1.5 ${className ?? ""}`}>
-      <Label htmlFor={htmlFor}>{label}</Label>
-      {children}
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </div>
-  );
-}
 
 /** The regime is a frozen decision, so the badge carries its reason. */
 function VatBadge({ regime, basis }: { regime: VatRegime | null; basis: string | null }) {
@@ -185,13 +142,19 @@ export default function ServicesPage() {
 
   const [serviceDraft, setServiceDraft] = useState<ServiceForm | null>(null);
   const [editionDraft, setEditionDraft] = useState<EditionForm | null>(null);
+  /** Field-level validation: the message stays under the control, not in a toast. */
+  const [editionPriceError, setEditionPriceError] = useState<string | null>(null);
 
   const [roster, setRoster] = useState<EditionView | null>(null);
   const [participations, setParticipations] = useState<ParticipationView[]>([]);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [members, setMembers] = useState<Member[] | null>(null);
   const [enrol, setEnrol] = useState<EnrolForm>(emptyEnrol());
+  const [enrolMemberError, setEnrolMemberError] = useState<string | null>(null);
+  const [enrolAmountError, setEnrolAmountError] = useState<string | null>(null);
   const [participationForm, setParticipationForm] = useState<ParticipationForm | null>(null);
+  const [participationAmountError, setParticipationAmountError] = useState<string | null>(null);
+  const [participationVatError, setParticipationVatError] = useState<string | null>(null);
   const [deleteDraft, setDeleteDraft] = useState<{ edition: EditionView; active: number } | null>(
     null,
   );
@@ -284,11 +247,9 @@ export default function ServicesPage() {
 
   async function saveEdition() {
     if (!editionDraft) return;
-    const priceCents = parseCents(editionDraft.price);
-    if (Number.isNaN(priceCents)) {
-      toast.error("Prezzo non valido.");
-      return;
-    }
+    const price = readCents(editionDraft.price, "Prezzo");
+    setEditionPriceError(price.error);
+    if (price.error) return;
 
     setBusy(true);
     try {
@@ -298,7 +259,7 @@ export default function ServicesPage() {
         endsOn: editionDraft.endsOn || null,
         location: editionDraft.location.trim() || null,
         issuer: editionDraft.issuer || null,
-        priceCents,
+        priceCents: price.cents,
         notes: editionDraft.notes.trim() || null,
       };
       if (editionDraft.id) await api.updateEdition(editionDraft.id, payload);
@@ -373,6 +334,8 @@ export default function ServicesPage() {
   async function openRoster(edition: EditionView) {
     setRoster(edition);
     setEnrol(emptyEnrol());
+    setEnrolMemberError(null);
+    setEnrolAmountError(null);
     setRosterLoading(true);
     try {
       const [list, memberList] = await Promise.all([
@@ -392,22 +355,18 @@ export default function ServicesPage() {
 
   async function addParticipation() {
     if (!roster) return;
-    if (!enrol.memberId) {
-      toast.error("Scegli l'associato da iscrivere.");
-      return;
-    }
-    const amountCents = parseCents(enrol.amount);
-    if (Number.isNaN(amountCents)) {
-      toast.error("Importo non valido.");
-      return;
-    }
+    const amount = readCents(enrol.amount, "Importo");
+    const memberError = enrol.memberId ? null : "Scegli l'associato da iscrivere.";
+    setEnrolMemberError(memberError);
+    setEnrolAmountError(amount.error);
+    if (memberError || amount.error) return;
 
     setBusy(true);
     try {
       await api.addParticipation(roster.id, {
         memberId: enrol.memberId,
         contributionKind: enrol.kind,
-        amountCents,
+        amountCents: amount.cents,
         notes: enrol.notes.trim() || null,
       });
       toast.success("Associato iscritto.");
@@ -431,6 +390,8 @@ export default function ServicesPage() {
   }
 
   function openParticipation(participation: ParticipationView) {
+    setParticipationAmountError(null);
+    setParticipationVatError(null);
     setParticipationForm({
       id: participation.id,
       name: participation.member.name,
@@ -446,17 +407,15 @@ export default function ServicesPage() {
 
   async function saveParticipation() {
     if (!participationForm) return;
-    const amountCents = parseCents(participationForm.amount);
-    if (Number.isNaN(amountCents)) {
-      toast.error("Importo non valido.");
-      return;
-    }
+    const amount = readCents(participationForm.amount, "Importo");
+    setParticipationAmountError(amount.error);
+    if (amount.error) return;
 
     setBusy(true);
     try {
       await api.updateParticipation(participationForm.id, {
         contributionKind: participationForm.kind,
-        amountCents,
+        amountCents: amount.cents,
         notes: participationForm.notes.trim() || null,
       });
       toast.success("Iscrizione aggiornata.");
@@ -472,7 +431,7 @@ export default function ServicesPage() {
   async function decideVat(recompute: boolean) {
     if (!participationForm) return;
     if (!recompute && !participationForm.vatRegime) {
-      toast.error("Scegli il regime IVA da applicare.");
+      setParticipationVatError("Scegli il regime IVA da applicare.");
       return;
     }
 
@@ -627,7 +586,10 @@ export default function ServicesPage() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => setEditionDraft(emptyEditionForm(selected.id))}
+                        onClick={() => {
+                          setEditionPriceError(null);
+                          setEditionDraft(emptyEditionForm(selected.id));
+                        }}
                       >
                         <Plus className="size-4" /> Nuova edizione
                       </Button>
@@ -701,7 +663,10 @@ export default function ServicesPage() {
                                           variant="ghost"
                                           size="icon"
                                           aria-label={`Modifica edizione del ${formatDay(edition.startsOn)}`}
-                                          onClick={() => setEditionDraft(editionFormFrom(edition))}
+                                          onClick={() => {
+                                            setEditionPriceError(null);
+                                            setEditionDraft(editionFormFrom(edition));
+                                          }}
                                         >
                                           <Pencil className="size-4" />
                                         </Button>
@@ -742,8 +707,9 @@ export default function ServicesPage() {
             </DialogDescription>
           </DialogHeader>
           {serviceDraft && (
-            <div className="grid gap-3">
-              <Field label="Nome" htmlFor="service-name">
+            <FieldGroup className="grid gap-3">
+              <Field>
+                <FieldLabel htmlFor="service-name">Nome</FieldLabel>
                 <Input
                   id="service-name"
                   autoFocus
@@ -755,7 +721,8 @@ export default function ServicesPage() {
                   placeholder="Retreat sul Lago Maggiore"
                 />
               </Field>
-              <Field label="Categoria" htmlFor="service-category">
+              <Field>
+                <FieldLabel htmlFor="service-category">Categoria</FieldLabel>
                 <NativeSelect
                   id="service-category"
                   value={serviceDraft.category}
@@ -773,7 +740,8 @@ export default function ServicesPage() {
                   ))}
                 </NativeSelect>
               </Field>
-              <Field label="Descrizione" htmlFor="service-description">
+              <Field>
+                <FieldLabel htmlFor="service-description">Descrizione</FieldLabel>
                 <Textarea
                   id="service-description"
                   rows={3}
@@ -785,7 +753,7 @@ export default function ServicesPage() {
                   placeholder="A chi è rivolto, cosa comprende…"
                 />
               </Field>
-            </div>
+            </FieldGroup>
           )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setServiceDraft(null)}>
@@ -808,8 +776,9 @@ export default function ServicesPage() {
             </DialogDescription>
           </DialogHeader>
           {editionDraft && (
-            <div className="grid max-h-[60svh] gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
-              <Field label="Primo giorno" htmlFor="edition-start">
+            <FieldGroup className="grid max-h-[60svh] gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="edition-start">Primo giorno</FieldLabel>
                 <Input
                   id="edition-start"
                   type="date"
@@ -819,7 +788,8 @@ export default function ServicesPage() {
                   }
                 />
               </Field>
-              <Field label="Ultimo giorno" htmlFor="edition-end" hint="Vuoto se dura un giorno">
+              <Field>
+                <FieldLabel htmlFor="edition-end">Ultimo giorno</FieldLabel>
                 <Input
                   id="edition-end"
                   type="date"
@@ -828,8 +798,10 @@ export default function ServicesPage() {
                     setEditionDraft({ ...editionDraft, endsOn: event.target.value })
                   }
                 />
+                <FieldDescription>Vuoto se dura un giorno</FieldDescription>
               </Field>
-              <Field label="Luogo" htmlFor="edition-location" className="sm:col-span-2">
+              <Field className="sm:col-span-2">
+                <FieldLabel htmlFor="edition-location">Luogo</FieldLabel>
                 <Input
                   id="edition-location"
                   maxLength={80}
@@ -840,7 +812,8 @@ export default function ServicesPage() {
                   placeholder="Lago di Monate"
                 />
               </Field>
-              <Field label="Ente di inquadramento" htmlFor="edition-issuer">
+              <Field>
+                <FieldLabel htmlFor="edition-issuer">Ente di inquadramento</FieldLabel>
                 <NativeSelect
                   id="edition-issuer"
                   value={editionDraft.issuer}
@@ -856,18 +829,28 @@ export default function ServicesPage() {
                   ))}
                 </NativeSelect>
               </Field>
-              <Field label="Prezzo proposto (€)" htmlFor="edition-price" hint="L'importo effettivo va sull'iscrizione">
+              <Field data-invalid={editionPriceError ? true : undefined}>
+                <FieldLabel htmlFor="edition-price">Prezzo proposto (€)</FieldLabel>
                 <Input
                   id="edition-price"
                   inputMode="decimal"
+                  aria-invalid={editionPriceError ? true : undefined}
+                  aria-describedby={editionPriceError ? "edition-price-error" : undefined}
                   value={editionDraft.price}
-                  onChange={(event) =>
-                    setEditionDraft({ ...editionDraft, price: event.target.value })
-                  }
+                  onChange={(event) => {
+                    setEditionPriceError(null);
+                    setEditionDraft({ ...editionDraft, price: event.target.value });
+                  }}
                   placeholder="45,00"
                 />
+                {editionPriceError ? (
+                  <FieldDescription id="edition-price-error">{editionPriceError}</FieldDescription>
+                ) : (
+                  <FieldDescription>L&apos;importo effettivo va sull&apos;iscrizione</FieldDescription>
+                )}
               </Field>
-              <Field label="Note" htmlFor="edition-notes" className="sm:col-span-2">
+              <Field className="sm:col-span-2">
+                <FieldLabel htmlFor="edition-notes">Note</FieldLabel>
                 <Textarea
                   id="edition-notes"
                   rows={2}
@@ -878,7 +861,7 @@ export default function ServicesPage() {
                   }
                 />
               </Field>
-            </div>
+            </FieldGroup>
           )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setEditionDraft(null)}>
@@ -904,12 +887,18 @@ export default function ServicesPage() {
           </DialogHeader>
 
           <div className="grid max-h-[65svh] gap-4 overflow-y-auto pr-1">
-            <div className="grid gap-3 rounded-xl border bg-muted/30 p-3 sm:grid-cols-2">
-              <Field label="Associato" htmlFor="enrol-member" className="sm:col-span-2">
+            <FieldGroup className="grid gap-3 rounded-xl border bg-muted/30 p-3 sm:grid-cols-2">
+              <Field className="sm:col-span-2" data-invalid={enrolMemberError ? true : undefined}>
+                <FieldLabel htmlFor="enrol-member">Associato</FieldLabel>
                 <NativeSelect
                   id="enrol-member"
                   value={enrol.memberId}
-                  onChange={(event) => setEnrol({ ...enrol, memberId: event.target.value })}
+                  aria-invalid={enrolMemberError ? true : undefined}
+                  aria-describedby={enrolMemberError ? "enrol-member-error" : undefined}
+                  onChange={(event) => {
+                    setEnrolMemberError(null);
+                    setEnrol({ ...enrol, memberId: event.target.value });
+                  }}
                 >
                   <option value="">Scegli…</option>
                   {(members ?? [])
@@ -920,8 +909,12 @@ export default function ServicesPage() {
                       </option>
                     ))}
                 </NativeSelect>
+                {enrolMemberError && (
+                  <FieldDescription id="enrol-member-error">{enrolMemberError}</FieldDescription>
+                )}
               </Field>
-              <Field label="Contribuzione" htmlFor="enrol-kind">
+              <Field>
+                <FieldLabel htmlFor="enrol-kind">Contribuzione</FieldLabel>
                 <NativeSelect
                   id="enrol-kind"
                   value={enrol.kind}
@@ -936,16 +929,28 @@ export default function ServicesPage() {
                   ))}
                 </NativeSelect>
               </Field>
-              <Field label="Importo (€)" htmlFor="enrol-amount" hint="Vuoto se non ancora deciso">
+              <Field data-invalid={enrolAmountError ? true : undefined}>
+                <FieldLabel htmlFor="enrol-amount">Importo (€)</FieldLabel>
                 <Input
                   id="enrol-amount"
                   inputMode="decimal"
+                  aria-invalid={enrolAmountError ? true : undefined}
+                  aria-describedby={enrolAmountError ? "enrol-amount-error" : undefined}
                   value={enrol.amount}
-                  onChange={(event) => setEnrol({ ...enrol, amount: event.target.value })}
+                  onChange={(event) => {
+                    setEnrolAmountError(null);
+                    setEnrol({ ...enrol, amount: event.target.value });
+                  }}
                   placeholder="45,00"
                 />
+                {enrolAmountError ? (
+                  <FieldDescription id="enrol-amount-error">{enrolAmountError}</FieldDescription>
+                ) : (
+                  <FieldDescription>Vuoto se non ancora deciso</FieldDescription>
+                )}
               </Field>
-              <Field label="Note" htmlFor="enrol-notes" className="sm:col-span-2">
+              <Field className="sm:col-span-2">
+                <FieldLabel htmlFor="enrol-notes">Note</FieldLabel>
                 <Input
                   id="enrol-notes"
                   maxLength={500}
@@ -959,7 +964,7 @@ export default function ServicesPage() {
                   Iscrivi
                 </Button>
               </div>
-            </div>
+            </FieldGroup>
 
             {rosterLoading ? (
               <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
@@ -1049,7 +1054,7 @@ export default function ServicesPage() {
           </DialogHeader>
 
           {participationForm && (
-            <div className="grid max-h-[60svh] gap-3 overflow-y-auto pr-1">
+            <FieldGroup className="grid max-h-[60svh] gap-3 overflow-y-auto pr-1">
               {participationForm.cancelled && (
                 <Alert variant="destructive">
                   <CircleAlert className="size-4" />
@@ -1057,7 +1062,8 @@ export default function ServicesPage() {
                   <AlertDescription>Ripristinala prima di modificarla.</AlertDescription>
                 </Alert>
               )}
-              <Field label="Contribuzione" htmlFor="participation-kind">
+              <Field>
+                <FieldLabel htmlFor="participation-kind">Contribuzione</FieldLabel>
                 <NativeSelect
                   id="participation-kind"
                   value={participationForm.kind}
@@ -1076,18 +1082,32 @@ export default function ServicesPage() {
                   ))}
                 </NativeSelect>
               </Field>
-              <Field label="Importo (€)" htmlFor="participation-amount" hint="Vuoto = non ancora deciso">
+              <Field data-invalid={participationAmountError ? true : undefined}>
+                <FieldLabel htmlFor="participation-amount">Importo (€)</FieldLabel>
                 <Input
                   id="participation-amount"
                   inputMode="decimal"
                   disabled={participationForm.cancelled}
-                  value={participationForm.amount}
-                  onChange={(event) =>
-                    setParticipationForm({ ...participationForm, amount: event.target.value })
+                  aria-invalid={participationAmountError ? true : undefined}
+                  aria-describedby={
+                    participationAmountError ? "participation-amount-error" : undefined
                   }
+                  value={participationForm.amount}
+                  onChange={(event) => {
+                    setParticipationAmountError(null);
+                    setParticipationForm({ ...participationForm, amount: event.target.value });
+                  }}
                 />
+                {participationAmountError ? (
+                  <FieldDescription id="participation-amount-error">
+                    {participationAmountError}
+                  </FieldDescription>
+                ) : (
+                  <FieldDescription>Vuoto = non ancora deciso</FieldDescription>
+                )}
               </Field>
-              <Field label="Note" htmlFor="participation-notes">
+              <Field>
+                <FieldLabel htmlFor="participation-notes">Note</FieldLabel>
                 <Input
                   id="participation-notes"
                   maxLength={500}
@@ -1106,17 +1126,23 @@ export default function ServicesPage() {
                     {participationForm.basis ?? VAT_UNDETERMINED_LABEL}
                   </p>
                 </div>
-                <Field label="Forza il regime" htmlFor="participation-vat" hint="Il motivo è obbligatorio e registrato">
+                <Field data-invalid={participationVatError ? true : undefined}>
+                  <FieldLabel htmlFor="participation-vat">Forza il regime</FieldLabel>
                   <NativeSelect
                     id="participation-vat"
                     value={participationForm.vatRegime}
                     disabled={participationForm.cancelled}
-                    onChange={(event) =>
+                    aria-invalid={participationVatError ? true : undefined}
+                    aria-describedby={
+                      participationVatError ? "participation-vat-error" : undefined
+                    }
+                    onChange={(event) => {
+                      setParticipationVatError(null);
                       setParticipationForm({
                         ...participationForm,
                         vatRegime: event.target.value as VatRegime | "",
-                      })
-                    }
+                      });
+                    }}
                   >
                     <option value="">Nessuna forzatura</option>
                     {VAT_REGIMES.map((regime) => (
@@ -1125,8 +1151,16 @@ export default function ServicesPage() {
                       </option>
                     ))}
                   </NativeSelect>
+                  {participationVatError ? (
+                    <FieldDescription id="participation-vat-error">
+                      {participationVatError}
+                    </FieldDescription>
+                  ) : (
+                    <FieldDescription>Il motivo è obbligatorio e registrato</FieldDescription>
+                  )}
                 </Field>
-                <Field label="Motivo" htmlFor="participation-vat-note">
+                <Field>
+                  <FieldLabel htmlFor="participation-vat-note">Motivo</FieldLabel>
                   <Input
                     id="participation-vat-note"
                     maxLength={200}
@@ -1149,14 +1183,14 @@ export default function ServicesPage() {
                   </Button>
                   <Button
                     size="sm"
-                    disabled={busy || participationForm.cancelled || !participationForm.vatRegime}
+                    disabled={busy || participationForm.cancelled}
                     onClick={() => void decideVat(false)}
                   >
                     Applica regime
                   </Button>
                 </div>
               </div>
-            </div>
+            </FieldGroup>
           )}
 
           <DialogFooter>

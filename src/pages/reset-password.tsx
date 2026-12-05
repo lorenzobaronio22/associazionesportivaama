@@ -5,9 +5,14 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
+import {
+  isPasswordLongEnough,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_TOO_SHORT,
+} from "../../worker/domain/password-rules";
 
 /**
  * Landing page of the emailed link. Better Auth validates the token on
@@ -23,6 +28,8 @@ export default function ResetPasswordPage() {
 
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [confirmationError, setConfirmationError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
 
@@ -35,20 +42,19 @@ export default function ResetPasswordPage() {
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
 
-    if (password.length < 8) {
-      toast.error("La password deve avere almeno 8 caratteri.");
-      return;
-    }
-    if (password !== confirmation) {
-      toast.error("Le due password non coincidono.");
-      return;
-    }
+    const tooShort = isPasswordLongEnough(password) ? null : PASSWORD_TOO_SHORT;
+    const mismatch =
+      tooShort || password === confirmation ? null : "Le due password non coincidono.";
+    setPasswordError(tooShort);
+    setConfirmationError(mismatch);
+    if (tooShort || mismatch) return;
 
     setPending(true);
     const { error } = await authClient.resetPassword({ newPassword: password, token: token ?? "" });
     setPending(false);
 
     if (error) {
+      // Only the server knows whether the link is spent: that stays a toast.
       toast.error(
         error.status === 400
           ? "Il link è scaduto o è già stato usato. Richiedine uno nuovo."
@@ -112,42 +118,64 @@ export default function ResetPasswordPage() {
             <>
               <CardHeader>
                 <CardTitle>Scegli una nuova password</CardTitle>
-                <CardDescription>Almeno 8 caratteri. Dopo il cambio dovrai accedere di nuovo.</CardDescription>
+                <CardDescription>
+                  Almeno {PASSWORD_MIN_LENGTH} caratteri. Dopo il cambio dovrai accedere di nuovo.
+                </CardDescription>
               </CardHeader>
               <CardContent>
-                <form className="grid gap-4" onSubmit={handleSubmit}>
-                  <div className="grid gap-2">
-                    <Label htmlFor="password">Nuova password</Label>
-                    <Input
-                      id="password"
-                      type="password"
-                      required
-                      minLength={8}
-                      autoComplete="new-password"
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      placeholder="Almeno 8 caratteri"
-                    />
-                  </div>
+                <form onSubmit={handleSubmit} noValidate>
+                  <FieldGroup className="gap-4">
+                    <Field data-invalid={passwordError ? true : undefined}>
+                      <FieldLabel htmlFor="password">Nuova password</FieldLabel>
+                      <Input
+                        id="password"
+                        type="password"
+                        required
+                        minLength={PASSWORD_MIN_LENGTH}
+                        autoComplete="new-password"
+                        aria-invalid={passwordError ? true : undefined}
+                        aria-describedby={passwordError ? "reset-password-error" : undefined}
+                        value={password}
+                        onChange={(event) => {
+                          setPasswordError(null);
+                          setPassword(event.target.value);
+                        }}
+                        placeholder={`Almeno ${PASSWORD_MIN_LENGTH} caratteri`}
+                      />
+                      {passwordError && (
+                        <FieldDescription id="reset-password-error">{passwordError}</FieldDescription>
+                      )}
+                    </Field>
 
-                  <div className="grid gap-2">
-                    <Label htmlFor="confirmation">Ripeti la password</Label>
-                    <Input
-                      id="confirmation"
-                      type="password"
-                      required
-                      minLength={8}
-                      autoComplete="new-password"
-                      value={confirmation}
-                      onChange={(event) => setConfirmation(event.target.value)}
-                      placeholder="Ripeti la password"
-                    />
-                  </div>
+                    <Field data-invalid={confirmationError ? true : undefined}>
+                      <FieldLabel htmlFor="confirmation">Ripeti la password</FieldLabel>
+                      <Input
+                        id="confirmation"
+                        type="password"
+                        required
+                        minLength={PASSWORD_MIN_LENGTH}
+                        autoComplete="new-password"
+                        aria-invalid={confirmationError ? true : undefined}
+                        aria-describedby={confirmationError ? "reset-confirmation-error" : undefined}
+                        value={confirmation}
+                        onChange={(event) => {
+                          setConfirmationError(null);
+                          setConfirmation(event.target.value);
+                        }}
+                        placeholder="Ripeti la password"
+                      />
+                      {confirmationError && (
+                        <FieldDescription id="reset-confirmation-error">
+                          {confirmationError}
+                        </FieldDescription>
+                      )}
+                    </Field>
 
-                  <Button type="submit" disabled={pending} className="mt-2">
-                    {pending && <Loader2 className="size-4 animate-spin" />}
-                    Imposta la password
-                  </Button>
+                    <Button type="submit" disabled={pending} className="mt-2">
+                      {pending && <Loader2 className="size-4 animate-spin" />}
+                      Imposta la password
+                    </Button>
+                  </FieldGroup>
                 </form>
 
                 <p className="mt-6 text-center text-sm text-muted-foreground">

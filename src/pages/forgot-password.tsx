@@ -5,8 +5,8 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 
 /**
@@ -83,24 +83,26 @@ export default function ForgotPasswordPage() {
                 <CardDescription>Ti inviamo un link per scegliere una nuova password.</CardDescription>
               </CardHeader>
               <CardContent>
-                <form className="grid gap-4" onSubmit={handleSubmit}>
-                  <div className="grid gap-2">
-                    <Label htmlFor="email">Email</Label>
-                    <Input
-                      id="email"
-                      type="email"
-                      required
-                      autoComplete="email"
-                      value={email}
-                      onChange={(event) => setEmail(event.target.value)}
-                      placeholder="nome@esempio.it"
-                    />
-                  </div>
+                <form onSubmit={handleSubmit}>
+                  <FieldGroup className="gap-4">
+                    <Field>
+                      <FieldLabel htmlFor="email">Email</FieldLabel>
+                      <Input
+                        id="email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={email}
+                        onChange={(event) => setEmail(event.target.value)}
+                        placeholder="nome@esempio.it"
+                      />
+                    </Field>
 
-                  <Button type="submit" disabled={pending} className="mt-2">
-                    {pending && <Loader2 className="size-4 animate-spin" />}
-                    Invia il link
-                  </Button>
+                    <Button type="submit" disabled={pending} className="mt-2">
+                      {pending && <Loader2 className="size-4 animate-spin" />}
+                      Invia il link
+                    </Button>
+                  </FieldGroup>
                 </form>
 
                 <p className="mt-6 text-center text-sm text-muted-foreground">

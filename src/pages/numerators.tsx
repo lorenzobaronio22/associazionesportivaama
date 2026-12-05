@@ -23,35 +23,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, type CardNumerator } from "@/lib/api";
+import { api, messageOf, type CardNumerator } from "@/lib/api";
 import { CARD_TYPES, CARD_TYPE_LABELS, type CardType } from "@/lib/member-fields";
+import { normalizeNumeratorValue } from "../../worker/domain/numerator-rules";
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : "Si è verificato un errore. Riprova.";
-}
-
-function Field({
-  label,
-  htmlFor,
-  hint,
-  children,
-}: {
-  label: string;
-  htmlFor: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={htmlFor}>{label}</Label>
-      {children}
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </div>
-  );
+/** The same rule the API applies, so the message appears under the input. */
+function valueErrorOf(value: string): string | null {
+  try {
+    normalizeNumeratorValue(value);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : null;
+  }
 }
 
 interface NumeratorForm {
@@ -65,6 +52,7 @@ export default function NumeratorsPage() {
   const [loading, setLoading] = useState(true);
   const [showArchived, setShowArchived] = useState(false);
   const [draft, setDraft] = useState<NumeratorForm | null>(null);
+  const [valueError, setValueError] = useState<string | null>(null);
   const [archiving, setArchiving] = useState<CardNumerator | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -94,15 +82,28 @@ export default function NumeratorsPage() {
     [numerators, showArchived],
   );
 
+  function open(draft: NumeratorForm) {
+    setValueError(null);
+    setDraft(draft);
+  }
+
   async function save() {
     if (!draft) return;
+    const value = draft.value.trim();
+    const error = valueErrorOf(value);
+    if (error) {
+      setValueError(error);
+      return;
+    }
+    setValueError(null);
+
     setBusy(true);
     try {
       if (draft.id) {
-        await api.updateNumerator(draft.id, { value: draft.value.trim() });
+        await api.updateNumerator(draft.id, { value });
         toast.success("Numeratore aggiornato.");
       } else {
-        await api.createNumerator({ type: draft.type, value: draft.value.trim() });
+        await api.createNumerator({ type: draft.type, value });
         toast.success("Numeratore creato.");
       }
       setDraft(null);
@@ -159,7 +160,7 @@ export default function NumeratorsPage() {
           <Button
             onClick={() => {
               const free = CARD_TYPES.find((type) => !activeTypes.has(type)) ?? "ama";
-              setDraft({ type: free, value: "1" });
+              open({ type: free, value: "1" });
             }}
             disabled={CARD_TYPES.every((type) => activeTypes.has(type))}
             title={
@@ -236,7 +237,7 @@ export default function NumeratorsPage() {
                                 size="icon"
                                 aria-label={`Modifica il numeratore di ${CARD_TYPE_LABELS[numerator.cardType]}`}
                                 onClick={() =>
-                                  setDraft({
+                                  open({
                                     id: numerator.id,
                                     type: numerator.cardType,
                                     value: String(numerator.nextValue),
@@ -312,12 +313,9 @@ export default function NumeratorsPage() {
           </DialogHeader>
 
           {draft && (
-            <div className="grid gap-3">
-              <Field
-                label="Tipo di tessera"
-                htmlFor="numerator-type"
-                hint={draft.id ? undefined : "Il nome del numeratore è il tipo di tessera."}
-              >
+            <FieldGroup className="grid gap-3">
+              <Field>
+                <FieldLabel htmlFor="numerator-type">Tipo di tessera</FieldLabel>
                 <NativeSelect
                   id="numerator-type"
                   value={draft.type}
@@ -331,22 +329,36 @@ export default function NumeratorsPage() {
                     </option>
                   ))}
                 </NativeSelect>
+                {!draft.id && (
+                  <FieldDescription>Il nome del numeratore è il tipo di tessera.</FieldDescription>
+                )}
               </Field>
 
-              <Field
-                label={draft.id ? "Prossimo numero" : "Valore di partenza"}
-                htmlFor="numerator-value"
-                hint="Il numero che riceverà la prossima tessera; poi avanza di uno a ogni creazione."
-              >
+              <Field data-invalid={valueError ? true : undefined}>
+                <FieldLabel htmlFor="numerator-value">
+                  {draft.id ? "Prossimo numero" : "Valore di partenza"}
+                </FieldLabel>
                 <Input
                   id="numerator-value"
                   inputMode="numeric"
                   autoFocus
+                  aria-invalid={valueError ? true : undefined}
+                  aria-describedby={valueError ? "numerator-value-error" : undefined}
                   value={draft.value}
-                  onChange={(event) => setDraft({ ...draft, value: event.target.value })}
+                  onChange={(event) => {
+                    setValueError(null);
+                    setDraft({ ...draft, value: event.target.value });
+                  }}
                 />
+                {valueError ? (
+                  <FieldDescription id="numerator-value-error">{valueError}</FieldDescription>
+                ) : (
+                  <FieldDescription>
+                    Il numero che riceverà la prossima tessera; poi avanza di uno a ogni creazione.
+                  </FieldDescription>
+                )}
               </Field>
-            </div>
+            </FieldGroup>
           )}
 
           <DialogFooter>
