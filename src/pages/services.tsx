@@ -880,7 +880,7 @@ export default function ServicesPage() {
             </DialogDescription>
           </DialogHeader>
           {editionDraft && (
-            <FieldGroup className="grid max-h-[60svh] gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
+            <FieldGroup className="grid gap-3 sm:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="edition-start">Primo giorno</FieldLabel>
                 <Input
@@ -1002,7 +1002,7 @@ export default function ServicesPage() {
               <TabsTrigger value="iscrivi">Iscrivi</TabsTrigger>
             </TabsList>
 
-            <TabsContent value="iscrivi" className="max-h-[55svh] overflow-y-auto pr-1">
+            <TabsContent value="iscrivi">
               <FieldGroup className="grid gap-3 rounded-xl border bg-muted/30 p-3 sm:grid-cols-2">
                 <Field className="sm:col-span-2" data-invalid={enrolMemberError ? true : undefined}>
                   <FieldLabel htmlFor="enrol-member">Associato</FieldLabel>
@@ -1080,7 +1080,7 @@ export default function ServicesPage() {
               </FieldGroup>
             </TabsContent>
 
-            <TabsContent value="iscritti" className="max-h-[55svh] overflow-y-auto pr-1">
+            <TabsContent value="iscritti">
               <ParticipationList
                 participations={participations}
                 loading={rosterLoading}
@@ -1107,7 +1107,7 @@ export default function ServicesPage() {
           </DialogHeader>
 
           {participationForm && (
-            <FieldGroup className="grid max-h-[60svh] gap-3 overflow-y-auto pr-1">
+            <FieldGroup className="grid gap-3">
               {participationForm.cancelled && (
                 <Alert variant="destructive">
                   <CircleAlert className="size-4" />

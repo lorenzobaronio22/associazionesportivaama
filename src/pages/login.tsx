@@ -1,8 +1,8 @@
-import { Users } from "lucide-react";
+import { CircleAlert, Users } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { toast } from "sonner";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -37,6 +37,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  /** What only the server can refuse (wrong password, unlisted address). */
+  const [authError, setAuthError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   async function handleSubmit(event: React.FormEvent) {
@@ -52,6 +54,7 @@ export default function LoginPage() {
 
     setEmailError(emailProblem);
     setPasswordError(passwordProblem);
+    setAuthError(null);
     if (emailProblem || passwordProblem) return;
 
     setPending(true);
@@ -64,8 +67,8 @@ export default function LoginPage() {
     setPending(false);
 
     if (result.error) {
-      // What only the server can know (wrong password, unlisted address) stays a toast.
-      toast.error(result.error.message ?? "Accesso non riuscito.");
+      // Next to the fields, not in a corner: the user is looking at the form.
+      setAuthError(result.error.message ?? "Controlla email e password e riprova.");
       return;
     }
 
@@ -75,6 +78,7 @@ export default function LoginPage() {
   function switchMode(next: "signin" | "signup") {
     setEmailError(null);
     setPasswordError(null);
+    setAuthError(null);
     setMode(next);
   }
 
@@ -102,6 +106,15 @@ export default function LoginPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} noValidate>
+              {authError && (
+                <Alert variant="destructive" className="mb-4">
+                  <CircleAlert />
+                  <AlertTitle>
+                    {mode === "signin" ? "Accesso non riuscito" : "Registrazione non riuscita"}
+                  </AlertTitle>
+                  <AlertDescription>{authError}</AlertDescription>
+                </Alert>
+              )}
               <FieldGroup className="gap-4">
                 {mode === "signup" && (
                   <Field>
@@ -128,6 +141,7 @@ export default function LoginPage() {
                     value={email}
                     onChange={(event) => {
                       setEmailError(null);
+                      setAuthError(null);
                       setEmail(event.target.value);
                     }}
                     placeholder="nome@esempio.it"
@@ -150,6 +164,7 @@ export default function LoginPage() {
                     value={password}
                     onChange={(event) => {
                       setPasswordError(null);
+                      setAuthError(null);
                       setPassword(event.target.value);
                     }}
                     placeholder={`Almeno ${PASSWORD_MIN_LENGTH} caratteri`}

@@ -219,21 +219,11 @@ function RenewalCell({ member, type }: { member: Member; type: CardType }) {
   const renewal = renewalOf(member.cards, type);
   const variant =
     renewal.renewalState === "valid" ? "secondary" : renewal.renewalState === "expiring" ? "default" : "outline";
-  const label = CARD_TYPE_LABELS[type];
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Badge variant={variant} className="font-normal">
-            {RENEWAL_STATE_LABELS[renewal.renewalState]}
-          </Badge>
-        </TooltipTrigger>
-        <TooltipContent>
-          {renewal.validUntil
-            ? `${label}: scade il ${formatDay(renewal.validUntil)}`
-            : `${label}: nessuna tessera registrata`}
-        </TooltipContent>
-      </Tooltip>
+      <Badge variant={variant} className="font-normal">
+        {RENEWAL_STATE_LABELS[renewal.renewalState]}
+      </Badge>
       {renewal.validUntil && (
         <span className="text-xs text-muted-foreground">fino al {formatDay(renewal.validUntil)}</span>
       )}
@@ -244,16 +234,13 @@ function RenewalCell({ member, type }: { member: Member; type: CardType }) {
 function MissingHint({ fields }: { fields: Member["missingFields"] }) {
   if (fields.length === 0) return null;
   const labels = fields.map((field) => COMPLETION_FIELD_LABELS[field]).join(", ");
+  // Spelled out, not a tooltip: a phone cannot hover, and the list is the
+  // whole point of the hint.
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span tabIndex={0} className="inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground">
-          <AlertCircle className="size-3" />
-          {fields.length === 1 ? "1 dato mancante" : `${fields.length} dati mancanti`}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>Manca: {labels}</TooltipContent>
-    </Tooltip>
+    <span className="text-xs text-muted-foreground">
+      <AlertCircle className="mr-1 inline size-3 align-text-bottom" />
+      {fields.length === 1 ? "1 dato mancante" : `${fields.length} dati mancanti`}: {labels}
+    </span>
   );
 }
 
@@ -277,7 +264,7 @@ function MemberActions({
           type="button"
           variant="outline"
           size="sm"
-          className="px-2.5 sm:px-3"
+          className="h-11 px-2.5 sm:px-3 md:h-8"
           aria-label={`Ripristina ${member.name}`}
           disabled={restoring}
           onClick={onRestore}
@@ -291,14 +278,20 @@ function MemberActions({
 
   return (
     <div className="flex shrink-0 items-center justify-end">
-      <Button variant="ghost" size="icon" aria-label={`Modifica ${member.name}`} onClick={onEdit}>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-11 md:size-9"
+        aria-label={`Modifica ${member.name}`}
+        onClick={onEdit}
+      >
         <Pencil className="size-4" />
       </Button>
       <Button
         variant="ghost"
         size="icon"
         aria-label={`Archivia ${member.name}`}
-        className="text-muted-foreground hover:text-destructive"
+        className="size-11 text-muted-foreground hover:text-destructive md:size-9"
         onClick={onDelete}
       >
         <Trash2 className="size-4" />
@@ -611,7 +604,7 @@ export default function MembersPage() {
                 variant={showFormer ? "secondary" : "outline"}
                 aria-pressed={showFormer}
                 aria-label={showFormer ? "Nascondi i cessati" : "Mostra i cessati"}
-                className="shrink-0 px-2.5 sm:px-3"
+                className="h-11 shrink-0 px-2.5 sm:px-3 md:h-9"
                 onClick={() => setShowFormer((value) => !value)}
               >
                 <History className="size-4" />
@@ -622,7 +615,7 @@ export default function MembersPage() {
               {showFormer ? "Nascondi cessati e archiviati" : "Mostra cessati e archiviati"}
             </TooltipContent>
           </Tooltip>
-          <Button onClick={openCreate} className="shrink-0" aria-label="Aggiungi associato">
+          <Button onClick={openCreate} className="h-11 shrink-0 md:h-9" aria-label="Aggiungi associato">
             <Plus className="size-4" />
             <span className="hidden sm:inline">Aggiungi</span>
           </Button>
@@ -637,40 +630,47 @@ export default function MembersPage() {
         </Alert>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Label htmlFor="card-type-view" className="text-sm font-normal text-muted-foreground">
-          Calcola su
-        </Label>
-        <NativeSelect
-          id="card-type-view"
-          value={cardTypeView}
-          onChange={(event) => changeCardTypeView(event.target.value as CardType)}
-          aria-label="Tipo di tessera su cui calcolare lo stato"
-          className="w-56"
-        >
-          {CARD_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {CARD_TYPE_LABELS[type]}
-            </option>
-          ))}
-        </NativeSelect>
-        <Label htmlFor="ruolo-filter" className="ml-2 text-sm font-normal text-muted-foreground">
-          Ruolo
-        </Label>
-        <NativeSelect
-          id="ruolo-filter"
-          value={ruoloFilter}
-          onChange={(event) => setRuoloFilter(event.target.value as Ruolo | "")}
-          aria-label="Filtra gli associati per ruolo"
-          className="w-56"
-        >
-          <option value="">Tutti i ruoli</option>
-          {RUOLI.map((value) => (
-            <option key={value} value={value}>
-              {RUOLO_LABELS[value]}
-            </option>
-          ))}
-        </NativeSelect>
+      {/* Each label travels with its own control: on a narrow screen the two
+          take a full row each, instead of leaving «Ruolo» orphaned above its
+          select on the previous line. */}
+      <div className="flex flex-wrap gap-3">
+        <div className="grid w-full gap-1.5 sm:w-56">
+          <Label htmlFor="card-type-view" className="text-sm font-normal text-muted-foreground">
+            Calcola su
+          </Label>
+          <NativeSelect
+            id="card-type-view"
+            value={cardTypeView}
+            onChange={(event) => changeCardTypeView(event.target.value as CardType)}
+            aria-label="Tipo di tessera su cui calcolare lo stato"
+            className="w-full"
+          >
+            {CARD_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {CARD_TYPE_LABELS[type]}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+        <div className="grid w-full gap-1.5 sm:w-56">
+          <Label htmlFor="ruolo-filter" className="text-sm font-normal text-muted-foreground">
+            Ruolo
+          </Label>
+          <NativeSelect
+            id="ruolo-filter"
+            value={ruoloFilter}
+            onChange={(event) => setRuoloFilter(event.target.value as Ruolo | "")}
+            aria-label="Filtra gli associati per ruolo"
+            className="w-full"
+          >
+            <option value="">Tutti i ruoli</option>
+            {RUOLI.map((value) => (
+              <option key={value} value={value}>
+                {RUOLO_LABELS[value]}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
       </div>
 
       <Card className="gap-0 overflow-hidden py-0">
@@ -848,7 +848,7 @@ export default function MembersPage() {
               </DialogDescription>
             </DialogHeader>
 
-            <FieldGroup className="-mx-6 grid max-h-[60svh] gap-4 overflow-y-auto px-6 pb-1 sm:grid-cols-2">
+            <FieldGroup className="grid gap-4 sm:grid-cols-2">
               <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase sm:col-span-2">
                 Anagrafica
               </h3>
