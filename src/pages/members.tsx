@@ -2,7 +2,6 @@ import {
   AlertCircle,
   Hash,
   History,
-  Loader2,
   Pencil,
   Plus,
   RotateCcw,
@@ -15,6 +14,7 @@ import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 
 import { MemberServices } from "@/components/member-services";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,6 +28,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -36,12 +37,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   api,
   centsToInput,
@@ -216,13 +222,18 @@ function RenewalCell({ member, type }: { member: Member; type: CardType }) {
   const label = CARD_TYPE_LABELS[type];
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <Badge
-        variant={variant}
-        className="font-normal"
-        title={renewal.validUntil ? `${label}: scade il ${formatDay(renewal.validUntil)}` : `${label}: nessuna tessera registrata`}
-      >
-        {RENEWAL_STATE_LABELS[renewal.renewalState]}
-      </Badge>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Badge variant={variant} className="font-normal">
+            {RENEWAL_STATE_LABELS[renewal.renewalState]}
+          </Badge>
+        </TooltipTrigger>
+        <TooltipContent>
+          {renewal.validUntil
+            ? `${label}: scade il ${formatDay(renewal.validUntil)}`
+            : `${label}: nessuna tessera registrata`}
+        </TooltipContent>
+      </Tooltip>
       {renewal.validUntil && (
         <span className="text-xs text-muted-foreground">fino al {formatDay(renewal.validUntil)}</span>
       )}
@@ -234,10 +245,15 @@ function MissingHint({ fields }: { fields: Member["missingFields"] }) {
   if (fields.length === 0) return null;
   const labels = fields.map((field) => COMPLETION_FIELD_LABELS[field]).join(", ");
   return (
-    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title={`Manca: ${labels}`}>
-      <AlertCircle className="size-3" />
-      {fields.length === 1 ? "1 dato mancante" : `${fields.length} dati mancanti`}
-    </span>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} className="inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground">
+          <AlertCircle className="size-3" />
+          {fields.length === 1 ? "1 dato mancante" : `${fields.length} dati mancanti`}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>Manca: {labels}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -266,7 +282,7 @@ function MemberActions({
           disabled={restoring}
           onClick={onRestore}
         >
-          {restoring ? <Loader2 className="size-4 animate-spin" /> : <RotateCcw className="size-4" />}
+          {restoring ? <Spinner /> : <RotateCcw className="size-4" />}
           <span className="hidden sm:inline">Ripristina</span>
         </Button>
       </div>
@@ -294,6 +310,7 @@ function MemberActions({
 export default function MembersPage() {
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [showFormer, setShowFormer] = useState(false);
   /** Empty means "every role". */
@@ -349,8 +366,10 @@ export default function MembersPage() {
     try {
       const { members: list } = await api.listMembers(search, includeFormer);
       setMembers(list);
+      setLoadError(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Impossibile caricare gli associati.");
+      // The table keeps the last list it had; the alert says it may be stale.
+      setLoadError(error instanceof Error ? error.message : "Impossibile caricare gli associati.");
     } finally {
       setLoading(false);
     }
@@ -574,34 +593,49 @@ export default function MembersPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="relative min-w-0 flex-1 sm:flex-none">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              className="w-full pl-8 sm:w-64"
+          <InputGroup className="min-w-0 flex-1 sm:w-64 sm:flex-none">
+            <InputGroupAddon>
+              <Search />
+            </InputGroupAddon>
+            <InputGroupInput
               placeholder="Nome, email o codice fiscale"
               aria-label="Cerca associati"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
-          </div>
-          <Button
-            type="button"
-            variant={showFormer ? "secondary" : "outline"}
-            aria-pressed={showFormer}
-            aria-label={showFormer ? "Nascondi i cessati" : "Mostra i cessati"}
-            title={showFormer ? "Nascondi cessati e archiviati" : "Mostra cessati e archiviati"}
-            className="shrink-0 px-2.5 sm:px-3"
-            onClick={() => setShowFormer((value) => !value)}
-          >
-            <History className="size-4" />
-            <span className="hidden sm:inline">Cessati</span>
-          </Button>
+          </InputGroup>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant={showFormer ? "secondary" : "outline"}
+                aria-pressed={showFormer}
+                aria-label={showFormer ? "Nascondi i cessati" : "Mostra i cessati"}
+                className="shrink-0 px-2.5 sm:px-3"
+                onClick={() => setShowFormer((value) => !value)}
+              >
+                <History className="size-4" />
+                <span className="hidden sm:inline">Cessati</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {showFormer ? "Nascondi cessati e archiviati" : "Mostra cessati e archiviati"}
+            </TooltipContent>
+          </Tooltip>
           <Button onClick={openCreate} className="shrink-0" aria-label="Aggiungi associato">
             <Plus className="size-4" />
             <span className="hidden sm:inline">Aggiungi</span>
           </Button>
         </div>
       </div>
+
+      {loadError && (
+        <Alert variant="destructive">
+          <AlertCircle />
+          <AlertTitle>Elenco non aggiornato</AlertTitle>
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <Label htmlFor="card-type-view" className="text-sm font-normal text-muted-foreground">
@@ -642,16 +676,19 @@ export default function MembersPage() {
       <Card className="gap-0 overflow-hidden py-0">
         <CardContent className="px-0">
           {loading ? (
-            <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" /> Caricamento…
+            <div className="grid gap-2 p-4">
+              <span className="sr-only">Caricamento…</span>
+              {Array.from({ length: 6 }).map((_, index) => (
+                <Skeleton key={index} className="h-12 w-full" />
+              ))}
             </div>
           ) : visibleMembers.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
-              <div className="grid size-10 place-items-center rounded-full bg-accent text-accent-foreground">
-                <UserRound className="size-5" />
-              </div>
-              <div>
-                <p className="font-medium">
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <UserRound />
+                </EmptyMedia>
+                <EmptyTitle>
                   {members.length > 0
                     ? "Nessun associato con questo ruolo"
                     : query
@@ -659,8 +696,8 @@ export default function MembersPage() {
                       : showFormer
                         ? "Nessun cessato"
                         : "Nessun associato registrato"}
-                </p>
-                <p className="text-sm text-muted-foreground">
+                </EmptyTitle>
+                <EmptyDescription>
                   {members.length > 0
                     ? "Scegli «Tutti i ruoli» per vedere l'elenco completo."
                     : query
@@ -668,21 +705,25 @@ export default function MembersPage() {
                       : showFormer
                         ? "Gli associati archiviati compaiono qui e si possono ripristinare."
                         : "Registra il primo associato per iniziare."}
-                </p>
-              </div>
+                </EmptyDescription>
+              </EmptyHeader>
               {members.length > 0 ? (
-                <Button size="sm" variant="outline" onClick={() => setRuoloFilter("")}>
-                  Azzera il filtro
-                </Button>
+                <EmptyContent>
+                  <Button size="sm" variant="outline" onClick={() => setRuoloFilter("")}>
+                    Azzera il filtro
+                  </Button>
+                </EmptyContent>
               ) : (
                 !query &&
                 !showFormer && (
-                  <Button size="sm" onClick={openCreate}>
-                    <Plus className="size-4" /> Aggiungi associato
-                  </Button>
+                  <EmptyContent>
+                    <Button size="sm" onClick={openCreate}>
+                      <Plus className="size-4" /> Aggiungi associato
+                    </Button>
+                  </EmptyContent>
                 )
               )}
-            </div>
+            </Empty>
           ) : (
             <>
               <div className="hidden md:block">
@@ -828,7 +869,7 @@ export default function MembersPage() {
                   }}
                   placeholder="Marco Bianchi"
                 />
-                {nameError && <FieldDescription id="member-name-error">{nameError}</FieldDescription>}
+                {nameError && <FieldError id="member-name-error">{nameError}</FieldError>}
               </Field>
 
               <Field>
@@ -976,14 +1017,12 @@ export default function MembersPage() {
                 <FieldLabel htmlFor="member-whatsapp">Gruppo WhatsApp</FieldLabel>
                 <label
                   htmlFor="member-whatsapp"
-                  className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input px-3 text-sm"
+                  className="flex h-9 w-fit cursor-pointer items-center gap-2 rounded-md border border-input px-3 text-sm transition-colors hover:bg-accent/40"
                 >
-                  <input
+                  <Checkbox
                     id="member-whatsapp"
-                    type="checkbox"
-                    className="size-4 accent-primary"
                     checked={form.whatsappGroup}
-                    onChange={(event) => update("whatsappGroup", event.target.checked)}
+                    onCheckedChange={(checked) => update("whatsappGroup", checked === true)}
                   />
                   <span>{form.whatsappGroup ? "Aggiunto al gruppo" : "Non ancora aggiunto"}</span>
                 </label>
@@ -1025,7 +1064,11 @@ export default function MembersPage() {
                   </div>
 
                   {editing.cards.length === 0 && !cardDraft ? (
-                    <p className="text-sm text-muted-foreground">Nessuna tessera registrata.</p>
+                    <Empty className="p-4 md:p-6">
+                      <EmptyHeader>
+                        <EmptyTitle className="text-sm">Nessuna tessera registrata.</EmptyTitle>
+                      </EmptyHeader>
+                    </Empty>
                   ) : (
                     <ul className="grid gap-2">
                       {editing.cards.map((card) => (
@@ -1106,7 +1149,7 @@ export default function MembersPage() {
                                     void removeCard(card);
                                   }}
                                 >
-                                  {savingCard && <Loader2 className="size-4 animate-spin" />} Rimuovi
+                                  {savingCard && <Spinner />} Rimuovi
                                 </AlertDialogAction>
                               </AlertDialogFooter>
                             </AlertDialogContent>
@@ -1173,11 +1216,7 @@ export default function MembersPage() {
                               disabled={fillingNumber}
                               onClick={() => void fillNextNumber()}
                             >
-                              {fillingNumber ? (
-                                <Loader2 className="size-4 animate-spin" />
-                              ) : (
-                                <Hash className="size-4" />
-                              )}
+                              {fillingNumber ? <Spinner /> : <Hash className="size-4" />}
                               Prossimo numero
                             </Button>
                           )}
@@ -1221,9 +1260,7 @@ export default function MembersPage() {
                           onChange={(event) => updateCardDraft({ amount: event.target.value })}
                           placeholder="25,00"
                         />
-                        {amountError && (
-                          <FieldDescription id="card-amount-error">{amountError}</FieldDescription>
-                        )}
+                        {amountError && <FieldError id="card-amount-error">{amountError}</FieldError>}
                       </Field>
 
                       <Field data-invalid={feeError ? true : undefined}>
@@ -1238,7 +1275,7 @@ export default function MembersPage() {
                           placeholder="10,00"
                         />
                         {feeError ? (
-                          <FieldDescription id="card-fee-error">{feeError}</FieldDescription>
+                          <FieldError id="card-fee-error">{feeError}</FieldError>
                         ) : (
                           <FieldDescription>Al massimo una per rinnovo</FieldDescription>
                         )}
@@ -1249,7 +1286,7 @@ export default function MembersPage() {
                           Annulla
                         </Button>
                         <Button type="button" onClick={() => void saveCard()} disabled={savingCard}>
-                          {savingCard && <Loader2 className="size-4 animate-spin" />}
+                          {savingCard && <Spinner />}
                           {cardDraft.id ? "Aggiorna tessera" : "Salva tessera"}
                         </Button>
                       </div>
@@ -1266,7 +1303,7 @@ export default function MembersPage() {
                 Annulla
               </Button>
               <Button type="submit" disabled={saving}>
-                {saving && <Loader2 className="size-4 animate-spin" />}
+                {saving && <Spinner />}
                 {editing ? "Salva" : "Registra"}
               </Button>
             </DialogFooter>

@@ -10,6 +10,25 @@ The contract for every change to this repository, human or agent.
 - Auth is Better Auth; npm is the package manager and `package-lock.json` is
   committed. Italian is the UI and API-message language; code is English.
 
+## UI components
+
+`src/components/ui` holds shadcn/ui primitives as **adapted** copies: trimmed to
+what this app uses, with comments where they differ from the registry. Keep them
+that way, and keep the comments.
+
+- Never run `shadcn add --overwrite` on a file that already exists here; it
+discards the adaptation. When a component needs the registry's newer markup,
+open `add <name> --diff` and port the part that matters.
+- The CLI's diff output is not what would be written: it imports `cn` from
+  `"cn"` and Radix from the `radix-ui` umbrella package. This project uses
+  `@/lib/utils` and the individual `@radix-ui/react-*` packages, so re-point
+  those imports before saving a pasted component.
+- Icons take their size explicitly (`className="size-4"`, `size-3` in a badge).
+`data-icon` is not wired into `button.tsx`, so it is not a convention here.
+- Field validation is `data-invalid` on `Field`, `aria-invalid` on the control,
+`aria-describedby` pointing at `FieldError`. Hints stay `FieldDescription`,
+which never turns red.
+
 ## Commands
 
 | Command | What it does |

@@ -1,4 +1,4 @@
-import { ArrowLeft, Loader2, MailCheck, Users } from "lucide-react";
+import { ArrowLeft, MailCheck, Users } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import { authClient } from "@/lib/auth-client";
 
 /**
@@ -99,7 +100,7 @@ export default function ForgotPasswordPage() {
                     </Field>
 
                     <Button type="submit" disabled={pending} className="mt-2">
-                      {pending && <Loader2 className="size-4 animate-spin" />}
+                      {pending && <Spinner />}
                       Invia il link
                     </Button>
                   </FieldGroup>

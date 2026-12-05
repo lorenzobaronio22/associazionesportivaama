@@ -1,7 +1,11 @@
-import { Loader2 } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Spinner } from "@/components/ui/spinner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, formatDay, formatEuro, type ParticipationView } from "@/lib/api";
 import { CONTRIBUTION_KIND_LABELS, vatRegimeLabel } from "@/lib/catalog-fields";
 
@@ -46,12 +50,22 @@ export function MemberServices({ memberId }: { memberId: string }) {
 
       {loading ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Caricamento…
+          <Spinner /> Caricamento…
         </p>
       ) : failed ? (
-        <p className="text-sm text-destructive">Non è stato possibile leggere lo storico servizi.</p>
+        <Alert>
+          <CircleAlert />
+          <AlertTitle>Storico non disponibile</AlertTitle>
+          <AlertDescription>
+            Non è stato possibile leggere lo storico servizi. Chiudi e riapri la scheda per riprovare.
+          </AlertDescription>
+        </Alert>
       ) : items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nessun servizio registrato.</p>
+        <Empty className="p-4 md:p-6">
+          <EmptyHeader>
+            <EmptyTitle className="text-sm">Nessun servizio registrato.</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <ul className="grid gap-2">
           {items.map((item) => (
@@ -64,13 +78,14 @@ export function MemberServices({ memberId }: { memberId: string }) {
                 <Badge variant="secondary" className="font-normal">
                   {CONTRIBUTION_KIND_LABELS[item.contributionKind]}
                 </Badge>
-                <Badge
-                  variant={item.vatRegime === null ? "outline" : "secondary"}
-                  className="font-normal"
-                  title={item.vatBasis ?? undefined}
-                >
-                  {vatRegimeLabel(item.vatRegime)}
-                </Badge>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Badge variant={item.vatRegime === null ? "outline" : "secondary"} className="font-normal">
+                      {vatRegimeLabel(item.vatRegime)}
+                    </Badge>
+                  </TooltipTrigger>
+                  <TooltipContent>{item.vatBasis ?? "Regime IVA non determinato."}</TooltipContent>
+                </Tooltip>
                 {item.cancelledAt && <Badge variant="outline">Annullata</Badge>}
               </div>
               <p className="mt-1 text-xs text-muted-foreground">

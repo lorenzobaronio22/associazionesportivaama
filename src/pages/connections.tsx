@@ -1,11 +1,12 @@
-import { Bot, Check, Copy, Loader2, Sparkles } from "lucide-react";
+import { Bot, Check, Copy, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, formatDate, type Activity } from "@/lib/api";
 
@@ -50,13 +51,21 @@ export default function ConnectionsPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
-          <div className="flex items-center gap-2 rounded-lg border bg-muted/40 p-2 pl-3">
-            <code className="flex-1 truncate text-sm">{endpoint}</code>
-            <Button size="sm" variant="secondary" onClick={copyEndpoint}>
-              {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-              {copied ? "Copiato" : "Copia"}
-            </Button>
-          </div>
+          <InputGroup>
+            <InputGroupInput
+              readOnly
+              value={endpoint}
+              aria-label="Indirizzo del server MCP"
+              className="font-mono text-sm"
+              onFocus={(event) => event.currentTarget.select()}
+            />
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton variant="secondary" onClick={copyEndpoint}>
+                {copied ? <Check /> : <Copy />}
+                {copied ? "Copiato" : "Copia"}
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
 
           <Separator />
 
@@ -105,8 +114,11 @@ export default function ConnectionsPage() {
         </CardHeader>
         <CardContent className="px-0">
           {loading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" /> Caricamento…
+            <div className="grid gap-2 px-6 pb-6">
+              <span className="sr-only">Caricamento…</span>
+              {Array.from({ length: 4 }).map((_, index) => (
+                <Skeleton key={index} className="h-10 w-full" />
+              ))}
             </div>
           ) : activity.length === 0 ? (
             <p className="px-6 pb-6 text-sm text-muted-foreground">Nessuna attività registrata.</p>

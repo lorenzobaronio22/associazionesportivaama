@@ -13,20 +13,17 @@ function FieldGroup({ className, ...props }: React.ComponentProps<"div">) {
 /**
  * A labelled form field.
  *
- * `data-invalid` marks the field itself, so the label and the description turn
- * destructive with the control; the control still needs `aria-invalid`, which is
- * what its own styles and assistive technology read. Point it at the message
- * with `aria-describedby` so the message is announced.
+ * `data-invalid` marks the field itself, so the label turns destructive with the
+ * control; the control still needs `aria-invalid`, which is what its own styles
+ * and assistive technology read. Point it at the message with
+ * `aria-describedby` so the message is announced.
  */
 function Field({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="field"
       role="group"
-      className={cn(
-        "group/field flex flex-col gap-3 data-[invalid=true]:text-destructive",
-        className,
-      )}
+      className={cn("group/field flex flex-col gap-3 data-[invalid=true]:text-destructive", className)}
       {...props}
     />
   );
@@ -36,18 +33,33 @@ function FieldLabel(props: React.ComponentProps<typeof Label>) {
   return <Label data-slot="field-label" {...props} />;
 }
 
-/** A hint, or the field's message: an invalid field makes it destructive. */
+/** A hint that stays muted, even when the field is invalid. */
 function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
   return (
     <p
       data-slot="field-description"
-      className={cn(
-        "text-xs leading-normal text-muted-foreground group-data-[invalid=true]/field:text-destructive",
-        className,
-      )}
+      className={cn("text-xs leading-normal text-muted-foreground", className)}
       {...props}
     />
   );
 }
 
-export { Field, FieldDescription, FieldGroup, FieldLabel };
+/**
+ * The field's message. It is announced (`role="alert"`) and reads as an error,
+ * which a hint never should; the matching `Field` carries `data-invalid`.
+ */
+function FieldError({ className, children, ...props }: React.ComponentProps<"p">) {
+  if (!children) return null;
+  return (
+    <p
+      data-slot="field-error"
+      role="alert"
+      className={cn("text-xs leading-normal font-normal text-destructive", className)}
+      {...props}
+    >
+      {children}
+    </p>
+  );
+}
+
+export { Field, FieldDescription, FieldError, FieldGroup, FieldLabel };

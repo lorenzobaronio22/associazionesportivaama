@@ -1,4 +1,4 @@
-import { Hash, Loader2, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Hash, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -23,9 +23,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, messageOf, type CardNumerator } from "@/lib/api";
 import { CARD_TYPES, CARD_TYPE_LABELS, type CardType } from "@/lib/member-fields";
@@ -176,22 +178,20 @@ export default function NumeratorsPage() {
 
       {loading ? (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Caricamento…
+          <Spinner /> Caricamento…
         </div>
       ) : visible.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-3 px-6 py-16 text-center">
-            <div className="grid size-10 place-items-center rounded-full bg-accent text-accent-foreground">
-              <Hash className="size-5" />
-            </div>
-            <div>
-              <p className="font-medium">Nessun numeratore attivo</p>
-              <p className="text-sm text-muted-foreground">
-                Creane uno per far assegnare il numero progressivo alle nuove tessere di quel tipo.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+        <Empty className="border bg-card">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Hash />
+            </EmptyMedia>
+            <EmptyTitle>Nessun numeratore attivo</EmptyTitle>
+            <EmptyDescription>
+              Creane uno per far assegnare il numero progressivo alle nuove tessere di quel tipo.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <Card className="gap-0 overflow-hidden py-0">
           <CardContent className="px-0">
@@ -290,7 +290,7 @@ export default function NumeratorsPage() {
                 void archive();
               }}
             >
-              {busy && <Loader2 className="size-4 animate-spin" />} Archivia
+              {busy && <Spinner />} Archivia
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -351,7 +351,7 @@ export default function NumeratorsPage() {
                   }}
                 />
                 {valueError ? (
-                  <FieldDescription id="numerator-value-error">{valueError}</FieldDescription>
+                  <FieldError id="numerator-value-error">{valueError}</FieldError>
                 ) : (
                   <FieldDescription>
                     Il numero che riceverà la prossima tessera; poi avanza di uno a ogni creazione.
@@ -366,7 +366,7 @@ export default function NumeratorsPage() {
               Annulla
             </Button>
             <Button onClick={() => void save()} disabled={busy}>
-              {busy && <Loader2 className="size-4 animate-spin" />} Salva
+              {busy && <Spinner />} Salva
             </Button>
           </DialogFooter>
         </DialogContent>

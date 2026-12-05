@@ -1,13 +1,4 @@
-import {
-  CalendarDays,
-  CircleAlert,
-  Loader2,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Trash2,
-  X,
-} from "lucide-react";
+import { CalendarDays, CircleAlert, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -25,12 +16,17 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Combobox } from "@/components/ui/combobox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   api,
   centsToInput,
@@ -66,9 +62,14 @@ import {
 function VatBadge({ regime, basis }: { regime: VatRegime | null; basis: string | null }) {
   const variant = regime === null ? "outline" : regime === "taxable" ? "destructive" : "secondary";
   return (
-    <Badge variant={variant} className="font-normal" title={basis ?? VAT_UNDETERMINED_LABEL}>
-      {vatRegimeLabel(regime)}
-    </Badge>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Badge variant={variant} className="font-normal">
+          {vatRegimeLabel(regime)}
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent>{basis ?? VAT_UNDETERMINED_LABEL}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -134,6 +135,177 @@ interface ParticipationForm {
   cancelled: boolean;
 }
 
+interface EditionTableProps {
+  editions: EditionView[];
+  emptyText: string;
+  onRoster: (edition: EditionView) => void;
+  onEdit: (edition: EditionView) => void;
+  onDelete: (edition: EditionView) => void;
+  onRestore: (edition: EditionView) => void;
+}
+
+/** One table for both tabs: an archived row only offers to come back. */
+function EditionTable({ editions, emptyText, onRoster, onEdit, onDelete, onRestore }: EditionTableProps) {
+  if (editions.length === 0) {
+    return <p className="px-4 py-10 text-center text-sm text-muted-foreground">{emptyText}</p>;
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <Table>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="pl-4">Data</TableHead>
+            <TableHead>Luogo</TableHead>
+            <TableHead>Ente</TableHead>
+            <TableHead>Prezzo</TableHead>
+            <TableHead className="pr-4 text-right">Azioni</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {editions.map((edition) => (
+            <TableRow key={edition.id} className={edition.deletedAt ? "opacity-60" : undefined}>
+              <TableCell className="pl-4 whitespace-nowrap">
+                {formatDay(edition.startsOn)}
+                {edition.endsOn && edition.endsOn !== edition.startsOn && (
+                  <span className="text-muted-foreground">
+                    {" – "}
+                    {formatDay(edition.endsOn)}
+                  </span>
+                )}
+                {edition.deletedAt && (
+                  <Badge variant="outline" className="ml-2">
+                    Archiviata
+                  </Badge>
+                )}
+              </TableCell>
+              <TableCell className="whitespace-normal">{edition.location || "—"}</TableCell>
+              <TableCell>{edition.issuer ? ISSUER_LABELS[edition.issuer] : "—"}</TableCell>
+              <TableCell>{formatEuro(edition.priceCents)}</TableCell>
+              <TableCell className="pr-4">
+                <div className="flex items-center justify-end gap-1">
+                  {edition.deletedAt ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-label={`Ripristina edizione del ${formatDay(edition.startsOn)}`}
+                      onClick={() => onRestore(edition)}
+                    >
+                      <RotateCcw className="size-4" /> Ripristina
+                    </Button>
+                  ) : (
+                    <>
+                      <Button size="sm" variant="outline" onClick={() => onRoster(edition)}>
+                        Iscritti
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Modifica edizione del ${formatDay(edition.startsOn)}`}
+                        onClick={() => onEdit(edition)}
+                      >
+                        <Pencil className="size-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Elimina edizione del ${formatDay(edition.startsOn)}`}
+                        className="text-muted-foreground hover:text-destructive"
+                        onClick={() => onDelete(edition)}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+interface ParticipationListProps {
+  participations: ParticipationView[];
+  loading: boolean;
+  onEdit: (participation: ParticipationView) => void;
+  onToggle: (participation: ParticipationView) => void;
+}
+
+/** The roster of one edition: a cancelled row stays listed, muted. */
+function ParticipationList({ participations, loading, onEdit, onToggle }: ParticipationListProps) {
+  if (loading) {
+    return (
+      <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+        <Spinner /> Caricamento…
+      </p>
+    );
+  }
+
+  if (participations.length === 0) {
+    return (
+      <Empty className="p-4 md:p-6">
+        <EmptyHeader>
+          <EmptyTitle className="text-sm">Nessun iscritto a questa edizione.</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
+
+  return (
+    <ul className="grid gap-2">
+      {participations.map((participation) => (
+        <li
+          key={participation.id}
+          className={`rounded-lg border bg-card p-3 ${participation.cancelledAt ? "opacity-60" : ""}`}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-medium break-words">{participation.member.name}</p>
+                {participation.cancelledAt && <Badge variant="outline">Annullata</Badge>}
+                <Badge variant="secondary" className="font-normal">
+                  {CONTRIBUTION_KIND_LABELS[participation.contributionKind]}
+                </Badge>
+                <VatBadge regime={participation.vatRegime} basis={participation.vatBasis} />
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {formatEuro(participation.amountCents)} ·{" "}
+                {participation.vatBasis ?? VAT_UNDETERMINED_LABEL}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Modifica iscrizione di ${participation.member.name}`}
+                onClick={() => onEdit(participation)}
+              >
+                <Pencil className="size-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={
+                  participation.cancelledAt
+                    ? `Ripristina iscrizione di ${participation.member.name}`
+                    : `Annulla iscrizione di ${participation.member.name}`
+                }
+                className="text-muted-foreground hover:text-destructive"
+                onClick={() => onToggle(participation)}
+              >
+                {participation.cancelledAt ? <RotateCcw className="size-4" /> : <X className="size-4" />}
+              </Button>
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function ServicesPage() {
   const [services, setServices] = useState<Service[]>([]);
   const [editions, setEditions] = useState<EditionView[]>([]);
@@ -159,7 +331,8 @@ export default function ServicesPage() {
     null,
   );
   const [serviceToDelete, setServiceToDelete] = useState<Service | null>(null);
-  const [showArchived, setShowArchived] = useState(false);
+  const [detailTab, setDetailTab] = useState<"edizioni" | "archiviate">("edizioni");
+  const [rosterTab, setRosterTab] = useState<"iscritti" | "iscrivi">("iscritti");
 
   const [busy, setBusy] = useState(false);
 
@@ -192,12 +365,13 @@ export default function ServicesPage() {
     () => editions.filter((edition) => edition.serviceId === selectedId && edition.deletedAt),
     [editions, selectedId],
   );
-  const visibleEditions = useMemo(
-    () =>
-      (showArchived ? [...serviceEditions, ...archivedEditions] : serviceEditions).sort((a, b) =>
-        a.startsOn.localeCompare(b.startsOn),
-      ),
-    [showArchived, serviceEditions, archivedEditions],
+  const sortedEditions = useMemo(
+    () => [...serviceEditions].sort((a, b) => a.startsOn.localeCompare(b.startsOn)),
+    [serviceEditions],
+  );
+  const sortedArchivedEditions = useMemo(
+    () => [...archivedEditions].sort((a, b) => a.startsOn.localeCompare(b.startsOn)),
+    [archivedEditions],
   );
   const editionCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -326,6 +500,16 @@ export default function ServicesPage() {
     }
   }
 
+  function openNewEdition(serviceId: string) {
+    setEditionPriceError(null);
+    setEditionDraft(emptyEditionForm(serviceId));
+  }
+
+  function openEditionForm(edition: EditionView) {
+    setEditionPriceError(null);
+    setEditionDraft(editionFormFrom(edition));
+  }
+
   const refreshRoster = useCallback(async (editionId: string) => {
     const result = await api.listEditionParticipations(editionId);
     setParticipations(result.participations);
@@ -333,6 +517,7 @@ export default function ServicesPage() {
 
   async function openRoster(edition: EditionView) {
     setRoster(edition);
+    setRosterTab("iscritti");
     setEnrol(emptyEnrol());
     setEnrolMemberError(null);
     setEnrolAmountError(null);
@@ -372,6 +557,7 @@ export default function ServicesPage() {
       toast.success("Associato iscritto.");
       setEnrol(emptyEnrol());
       await refreshRoster(roster.id);
+      setRosterTab("iscritti");
     } catch (error) {
       toast.error(messageOf(error));
     } finally {
@@ -473,25 +659,25 @@ export default function ServicesPage() {
 
       {loading ? (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Caricamento…
+          <Spinner /> Caricamento…
         </div>
       ) : services.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-3 px-6 py-16 text-center">
-            <div className="grid size-10 place-items-center rounded-full bg-accent text-accent-foreground">
-              <CalendarDays className="size-5" />
-            </div>
-            <div>
-              <p className="font-medium">Nessun servizio a catalogo</p>
-              <p className="text-sm text-muted-foreground">
-                Crea la prima voce (un evento, un retreat, una formazione) e poi le sue edizioni.
-              </p>
-            </div>
+        <Empty className="border bg-card">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <CalendarDays />
+            </EmptyMedia>
+            <EmptyTitle>Nessun servizio a catalogo</EmptyTitle>
+            <EmptyDescription>
+              Crea la prima voce (un evento, un retreat, una formazione) e poi le sue edizioni.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
             <Button size="sm" onClick={() => setServiceDraft(emptyServiceForm())}>
               <Plus className="size-4" /> Nuovo servizio
             </Button>
-          </CardContent>
-        </Card>
+          </EmptyContent>
+        </Empty>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[20rem_1fr]">
           <ul className="grid content-start gap-2">
@@ -569,127 +755,45 @@ export default function ServicesPage() {
                 </Card>
 
                 <Card className="gap-0 overflow-hidden py-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-                    <p className="text-sm font-medium">Edizioni</p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {archivedEditions.length > 0 && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setShowArchived((value) => !value)}
-                        >
-                          {showArchived
-                            ? "Nascondi archiviate"
-                            : `Mostra archiviate (${archivedEditions.length})`}
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setEditionPriceError(null);
-                          setEditionDraft(emptyEditionForm(selected.id));
-                        }}
-                      >
+                  <Tabs
+                    value={detailTab}
+                    onValueChange={(value) => setDetailTab(value as "edizioni" | "archiviate")}
+                    className="gap-0"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+                      <TabsList>
+                        <TabsTrigger value="edizioni">Edizioni</TabsTrigger>
+                        <TabsTrigger value="archiviate">
+                          Archiviate{archivedEditions.length > 0 ? ` (${archivedEditions.length})` : ""}
+                        </TabsTrigger>
+                      </TabsList>
+                      <Button size="sm" variant="outline" onClick={() => openNewEdition(selected.id)}>
                         <Plus className="size-4" /> Nuova edizione
                       </Button>
                     </div>
-                  </div>
-                  <CardContent className="px-0">
-                    {visibleEditions.length === 0 ? (
-                      <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-                        Nessuna edizione: aggiungi quando e dove si tiene.
-                      </p>
-                    ) : (
-                      <div className="overflow-x-auto">
-                        <Table>
-                          <TableHeader>
-                            <TableRow className="hover:bg-transparent">
-                              <TableHead className="pl-4">Data</TableHead>
-                              <TableHead>Luogo</TableHead>
-                              <TableHead>Ente</TableHead>
-                              <TableHead>Prezzo</TableHead>
-                              <TableHead className="pr-4 text-right">Azioni</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {visibleEditions.map((edition) => (
-                              <TableRow
-                                key={edition.id}
-                                className={edition.deletedAt ? "opacity-60" : undefined}
-                              >
-                                <TableCell className="pl-4 whitespace-nowrap">
-                                  {formatDay(edition.startsOn)}
-                                  {edition.endsOn && edition.endsOn !== edition.startsOn && (
-                                    <span className="text-muted-foreground">
-                                      {" – "}
-                                      {formatDay(edition.endsOn)}
-                                    </span>
-                                  )}
-                                  {edition.deletedAt && (
-                                    <Badge variant="outline" className="ml-2">
-                                      Archiviata
-                                    </Badge>
-                                  )}
-                                </TableCell>
-                                <TableCell className="whitespace-normal">
-                                  {edition.location || "—"}
-                                </TableCell>
-                                <TableCell>
-                                  {edition.issuer ? ISSUER_LABELS[edition.issuer] : "—"}
-                                </TableCell>
-                                <TableCell>{formatEuro(edition.priceCents)}</TableCell>
-                                <TableCell className="pr-4">
-                                  <div className="flex items-center justify-end gap-1">
-                                    {edition.deletedAt ? (
-                                      <Button
-                                        size="sm"
-                                        variant="outline"
-                                        aria-label={`Ripristina edizione del ${formatDay(edition.startsOn)}`}
-                                        onClick={() => void restoreEdition(edition)}
-                                      >
-                                        <RotateCcw className="size-4" /> Ripristina
-                                      </Button>
-                                    ) : (
-                                      <>
-                                        <Button
-                                          size="sm"
-                                          variant="outline"
-                                          onClick={() => void openRoster(edition)}
-                                        >
-                                          Iscritti
-                                        </Button>
-                                        <Button
-                                          variant="ghost"
-                                          size="icon"
-                                          aria-label={`Modifica edizione del ${formatDay(edition.startsOn)}`}
-                                          onClick={() => {
-                                            setEditionPriceError(null);
-                                            setEditionDraft(editionFormFrom(edition));
-                                          }}
-                                        >
-                                          <Pencil className="size-4" />
-                                        </Button>
-                                        <Button
-                                          variant="ghost"
-                                          size="icon"
-                                          aria-label={`Elimina edizione del ${formatDay(edition.startsOn)}`}
-                                          className="text-muted-foreground hover:text-destructive"
-                                          onClick={() => void removeEdition(edition)}
-                                        >
-                                          <Trash2 className="size-4" />
-                                        </Button>
-                                      </>
-                                    )}
-                                  </div>
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </div>
-                    )}
-                  </CardContent>
+                    <CardContent className="px-0">
+                      <TabsContent value="edizioni">
+                        <EditionTable
+                          editions={sortedEditions}
+                          emptyText="Nessuna edizione: aggiungi quando e dove si tiene."
+                          onRoster={(edition) => void openRoster(edition)}
+                          onEdit={openEditionForm}
+                          onDelete={(edition) => void removeEdition(edition)}
+                          onRestore={(edition) => void restoreEdition(edition)}
+                        />
+                      </TabsContent>
+                      <TabsContent value="archiviate">
+                        <EditionTable
+                          editions={sortedArchivedEditions}
+                          emptyText="Nessuna edizione archiviata."
+                          onRoster={(edition) => void openRoster(edition)}
+                          onEdit={openEditionForm}
+                          onDelete={(edition) => void removeEdition(edition)}
+                          onRestore={(edition) => void restoreEdition(edition)}
+                        />
+                      </TabsContent>
+                    </CardContent>
+                  </Tabs>
                 </Card>
               </>
             )}
@@ -760,7 +864,7 @@ export default function ServicesPage() {
               Annulla
             </Button>
             <Button onClick={() => void saveService()} disabled={busy}>
-              {busy && <Loader2 className="size-4 animate-spin" />} Salva
+              {busy && <Spinner />} Salva
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -844,7 +948,7 @@ export default function ServicesPage() {
                   placeholder="45,00"
                 />
                 {editionPriceError ? (
-                  <FieldDescription id="edition-price-error">{editionPriceError}</FieldDescription>
+                  <FieldError id="edition-price-error">{editionPriceError}</FieldError>
                 ) : (
                   <FieldDescription>L&apos;importo effettivo va sull&apos;iscrizione</FieldDescription>
                 )}
@@ -868,7 +972,7 @@ export default function ServicesPage() {
               Annulla
             </Button>
             <Button onClick={() => void saveEdition()} disabled={busy}>
-              {busy && <Loader2 className="size-4 animate-spin" />} Salva
+              {busy && <Spinner />} Salva
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -886,156 +990,105 @@ export default function ServicesPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid max-h-[65svh] gap-4 overflow-y-auto pr-1">
-            <FieldGroup className="grid gap-3 rounded-xl border bg-muted/30 p-3 sm:grid-cols-2">
-              <Field className="sm:col-span-2" data-invalid={enrolMemberError ? true : undefined}>
-                <FieldLabel htmlFor="enrol-member">Associato</FieldLabel>
-                <NativeSelect
-                  id="enrol-member"
-                  value={enrol.memberId}
-                  aria-invalid={enrolMemberError ? true : undefined}
-                  aria-describedby={enrolMemberError ? "enrol-member-error" : undefined}
-                  onChange={(event) => {
-                    setEnrolMemberError(null);
-                    setEnrol({ ...enrol, memberId: event.target.value });
-                  }}
-                >
-                  <option value="">Scegli…</option>
-                  {(members ?? [])
-                    .filter((member) => !member.deletedAt)
-                    .map((member) => (
-                      <option key={member.id} value={member.id}>
-                        {member.name}
+          <Tabs
+            value={rosterTab}
+            onValueChange={(value) => setRosterTab(value as "iscritti" | "iscrivi")}
+            className="gap-4"
+          >
+            <TabsList className="w-full sm:w-auto">
+              <TabsTrigger value="iscritti">
+                Iscritti{participations.length > 0 ? ` (${participations.length})` : ""}
+              </TabsTrigger>
+              <TabsTrigger value="iscrivi">Iscrivi</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="iscrivi" className="max-h-[55svh] overflow-y-auto pr-1">
+              <FieldGroup className="grid gap-3 rounded-xl border bg-muted/30 p-3 sm:grid-cols-2">
+                <Field className="sm:col-span-2" data-invalid={enrolMemberError ? true : undefined}>
+                  <FieldLabel htmlFor="enrol-member">Associato</FieldLabel>
+                  <Combobox
+                    id="enrol-member"
+                    options={(members ?? [])
+                      .filter((member) => !member.deletedAt)
+                      .map((member) => ({ value: member.id, label: member.name }))}
+                    value={enrol.memberId}
+                    onValueChange={(memberId) => {
+                      setEnrolMemberError(null);
+                      setEnrol({ ...enrol, memberId });
+                    }}
+                    placeholder="Scegli…"
+                    searchPlaceholder="Cerca per nome…"
+                    emptyText="Nessun associato trovato."
+                    aria-invalid={enrolMemberError ? true : undefined}
+                    aria-describedby={enrolMemberError ? "enrol-member-error" : undefined}
+                  />
+                  {enrolMemberError && (
+                    <FieldError id="enrol-member-error">{enrolMemberError}</FieldError>
+                  )}
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="enrol-kind">Contribuzione</FieldLabel>
+                  <NativeSelect
+                    id="enrol-kind"
+                    value={enrol.kind}
+                    onChange={(event) =>
+                      setEnrol({ ...enrol, kind: event.target.value as ContributionKind })
+                    }
+                  >
+                    {CONTRIBUTION_KINDS.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {CONTRIBUTION_KIND_LABELS[kind]}
                       </option>
                     ))}
-                </NativeSelect>
-                {enrolMemberError && (
-                  <FieldDescription id="enrol-member-error">{enrolMemberError}</FieldDescription>
-                )}
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="enrol-kind">Contribuzione</FieldLabel>
-                <NativeSelect
-                  id="enrol-kind"
-                  value={enrol.kind}
-                  onChange={(event) =>
-                    setEnrol({ ...enrol, kind: event.target.value as ContributionKind })
-                  }
-                >
-                  {CONTRIBUTION_KINDS.map((kind) => (
-                    <option key={kind} value={kind}>
-                      {CONTRIBUTION_KIND_LABELS[kind]}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-              <Field data-invalid={enrolAmountError ? true : undefined}>
-                <FieldLabel htmlFor="enrol-amount">Importo (€)</FieldLabel>
-                <Input
-                  id="enrol-amount"
-                  inputMode="decimal"
-                  aria-invalid={enrolAmountError ? true : undefined}
-                  aria-describedby={enrolAmountError ? "enrol-amount-error" : undefined}
-                  value={enrol.amount}
-                  onChange={(event) => {
-                    setEnrolAmountError(null);
-                    setEnrol({ ...enrol, amount: event.target.value });
-                  }}
-                  placeholder="45,00"
-                />
-                {enrolAmountError ? (
-                  <FieldDescription id="enrol-amount-error">{enrolAmountError}</FieldDescription>
-                ) : (
-                  <FieldDescription>Vuoto se non ancora deciso</FieldDescription>
-                )}
-              </Field>
-              <Field className="sm:col-span-2">
-                <FieldLabel htmlFor="enrol-notes">Note</FieldLabel>
-                <Input
-                  id="enrol-notes"
-                  maxLength={500}
-                  value={enrol.notes}
-                  onChange={(event) => setEnrol({ ...enrol, notes: event.target.value })}
-                />
-              </Field>
-              <div className="flex justify-end sm:col-span-2">
-                <Button onClick={() => void addParticipation()} disabled={busy}>
-                  {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-                  Iscrivi
-                </Button>
-              </div>
-            </FieldGroup>
+                  </NativeSelect>
+                </Field>
+                <Field data-invalid={enrolAmountError ? true : undefined}>
+                  <FieldLabel htmlFor="enrol-amount">Importo (€)</FieldLabel>
+                  <Input
+                    id="enrol-amount"
+                    inputMode="decimal"
+                    aria-invalid={enrolAmountError ? true : undefined}
+                    aria-describedby={enrolAmountError ? "enrol-amount-error" : undefined}
+                    value={enrol.amount}
+                    onChange={(event) => {
+                      setEnrolAmountError(null);
+                      setEnrol({ ...enrol, amount: event.target.value });
+                    }}
+                    placeholder="45,00"
+                  />
+                  {enrolAmountError ? (
+                    <FieldError id="enrol-amount-error">{enrolAmountError}</FieldError>
+                  ) : (
+                    <FieldDescription>Vuoto se non ancora deciso</FieldDescription>
+                  )}
+                </Field>
+                <Field className="sm:col-span-2">
+                  <FieldLabel htmlFor="enrol-notes">Note</FieldLabel>
+                  <Input
+                    id="enrol-notes"
+                    maxLength={500}
+                    value={enrol.notes}
+                    onChange={(event) => setEnrol({ ...enrol, notes: event.target.value })}
+                  />
+                </Field>
+                <div className="flex justify-end sm:col-span-2">
+                  <Button onClick={() => void addParticipation()} disabled={busy}>
+                    {busy ? <Spinner /> : <Plus className="size-4" />}
+                    Iscrivi
+                  </Button>
+                </div>
+              </FieldGroup>
+            </TabsContent>
 
-            {rosterLoading ? (
-              <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" /> Caricamento…
-              </p>
-            ) : participations.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                Nessun iscritto a questa edizione.
-              </p>
-            ) : (
-              <ul className="grid gap-2">
-                {participations.map((participation) => (
-                  <li
-                    key={participation.id}
-                    className={`rounded-lg border bg-card p-3 ${
-                      participation.cancelledAt ? "opacity-60" : ""
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-medium break-words">
-                            {participation.member.name}
-                          </p>
-                          {participation.cancelledAt && <Badge variant="outline">Annullata</Badge>}
-                          <Badge variant="secondary" className="font-normal">
-                            {CONTRIBUTION_KIND_LABELS[participation.contributionKind]}
-                          </Badge>
-                          <VatBadge
-                            regime={participation.vatRegime}
-                            basis={participation.vatBasis}
-                          />
-                        </div>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {formatEuro(participation.amountCents)} ·{" "}
-                          {participation.vatBasis ?? VAT_UNDETERMINED_LABEL}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Modifica iscrizione di ${participation.member.name}`}
-                          onClick={() => openParticipation(participation)}
-                        >
-                          <Pencil className="size-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={
-                            participation.cancelledAt
-                              ? `Ripristina iscrizione di ${participation.member.name}`
-                              : `Annulla iscrizione di ${participation.member.name}`
-                          }
-                          className="text-muted-foreground hover:text-destructive"
-                          onClick={() => void toggleCancelled(participation)}
-                        >
-                          {participation.cancelledAt ? (
-                            <RotateCcw className="size-4" />
-                          ) : (
-                            <X className="size-4" />
-                          )}
-                        </Button>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+            <TabsContent value="iscritti" className="max-h-[55svh] overflow-y-auto pr-1">
+              <ParticipationList
+                participations={participations}
+                loading={rosterLoading}
+                onEdit={openParticipation}
+                onToggle={(participation) => void toggleCancelled(participation)}
+              />
+            </TabsContent>
+          </Tabs>
         </DialogContent>
       </Dialog>
 
@@ -1099,9 +1152,7 @@ export default function ServicesPage() {
                   }}
                 />
                 {participationAmountError ? (
-                  <FieldDescription id="participation-amount-error">
-                    {participationAmountError}
-                  </FieldDescription>
+                  <FieldError id="participation-amount-error">{participationAmountError}</FieldError>
                 ) : (
                   <FieldDescription>Vuoto = non ancora deciso</FieldDescription>
                 )}
@@ -1152,9 +1203,7 @@ export default function ServicesPage() {
                     ))}
                   </NativeSelect>
                   {participationVatError ? (
-                    <FieldDescription id="participation-vat-error">
-                      {participationVatError}
-                    </FieldDescription>
+                    <FieldError id="participation-vat-error">{participationVatError}</FieldError>
                   ) : (
                     <FieldDescription>Il motivo è obbligatorio e registrato</FieldDescription>
                   )}
@@ -1201,7 +1250,7 @@ export default function ServicesPage() {
               onClick={() => void saveParticipation()}
               disabled={busy || participationForm?.cancelled}
             >
-              {busy && <Loader2 className="size-4 animate-spin" />} Salva
+              {busy && <Spinner />} Salva
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1232,7 +1281,7 @@ export default function ServicesPage() {
                 void removeService();
               }}
             >
-              {busy && <Loader2 className="size-4 animate-spin" />} Elimina servizio
+              {busy && <Spinner />} Elimina servizio
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1259,7 +1308,7 @@ export default function ServicesPage() {
               onClick={() => void confirmRemoveEdition()}
               disabled={busy}
             >
-              {busy && <Loader2 className="size-4 animate-spin" />} Annulla iscrizioni ed elimina
+              {busy && <Spinner />} Annulla iscrizioni ed elimina
             </Button>
           </DialogFooter>
         </DialogContent>

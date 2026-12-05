@@ -1,12 +1,13 @@
-import { ArrowRight, KeyRound, Loader2, TriangleAlert, Users } from "lucide-react";
+import { ArrowRight, KeyRound, TriangleAlert, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import { authClient } from "@/lib/auth-client";
 import {
   isPasswordLongEnough,
@@ -143,7 +144,7 @@ export default function ResetPasswordPage() {
                         placeholder={`Almeno ${PASSWORD_MIN_LENGTH} caratteri`}
                       />
                       {passwordError && (
-                        <FieldDescription id="reset-password-error">{passwordError}</FieldDescription>
+                        <FieldError id="reset-password-error">{passwordError}</FieldError>
                       )}
                     </Field>
 
@@ -165,14 +166,12 @@ export default function ResetPasswordPage() {
                         placeholder="Ripeti la password"
                       />
                       {confirmationError && (
-                        <FieldDescription id="reset-confirmation-error">
-                          {confirmationError}
-                        </FieldDescription>
+                        <FieldError id="reset-confirmation-error">{confirmationError}</FieldError>
                       )}
                     </Field>
 
                     <Button type="submit" disabled={pending} className="mt-2">
-                      {pending && <Loader2 className="size-4 animate-spin" />}
+                      {pending && <Spinner />}
                       Imposta la password
                     </Button>
                   </FieldGroup>

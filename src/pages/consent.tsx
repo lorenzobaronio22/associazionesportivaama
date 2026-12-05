@@ -1,4 +1,4 @@
-import { Loader2, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { Spinner } from "@/components/ui/spinner";
 
 const SCOPE_LABELS: Record<string, string> = {
   openid: "Identificare il tuo account",
@@ -84,11 +85,11 @@ export default function ConsentPage() {
 
           <div className="grid gap-2">
             <Button onClick={() => decide(true)} disabled={pending !== null}>
-              {pending === "accept" && <Loader2 className="size-4 animate-spin" />}
+              {pending === "accept" && <Spinner />}
               Autorizza
             </Button>
             <Button variant="ghost" onClick={() => decide(false)} disabled={pending !== null}>
-              {pending === "deny" && <Loader2 className="size-4 animate-spin" />}
+              {pending === "deny" && <Spinner />}
               Nega accesso
             </Button>
           </div>

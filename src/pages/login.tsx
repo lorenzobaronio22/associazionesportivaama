@@ -1,12 +1,13 @@
-import { Loader2, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import { authClient } from "@/lib/auth-client";
 import { normalizeEmail } from "../../worker/domain/member-rules";
 import {
@@ -132,7 +133,7 @@ export default function LoginPage() {
                     placeholder="nome@esempio.it"
                   />
                   {emailError && (
-                    <FieldDescription id="login-email-error">{emailError}</FieldDescription>
+                    <FieldError id="login-email-error">{emailError}</FieldError>
                   )}
                 </Field>
 
@@ -154,7 +155,7 @@ export default function LoginPage() {
                     placeholder={`Almeno ${PASSWORD_MIN_LENGTH} caratteri`}
                   />
                   {passwordError && (
-                    <FieldDescription id="login-password-error">{passwordError}</FieldDescription>
+                    <FieldError id="login-password-error">{passwordError}</FieldError>
                   )}
                 </Field>
 
@@ -167,7 +168,7 @@ export default function LoginPage() {
                 )}
 
                 <Button type="submit" disabled={pending} className="mt-2">
-                  {pending && <Loader2 className="size-4 animate-spin" />}
+                  {pending && <Spinner />}
                   {mode === "signin" ? "Accedi" : "Registrati"}
                 </Button>
               </FieldGroup>

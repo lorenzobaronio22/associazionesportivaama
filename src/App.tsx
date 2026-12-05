@@ -1,78 +1,118 @@
-import { CalendarDays, Hash, Loader2, Link2, LogOut, Users } from "lucide-react";
+import { CalendarDays, ChevronDownIcon, Hash, Link2, LogOut, Users } from "lucide-react";
+import { lazy, Suspense, useEffect } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation } from "react-router";
-import { Toaster } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+  useSidebar,
+} from "@/components/ui/sidebar";
+import { Toaster } from "@/components/ui/sonner";
+import { Spinner } from "@/components/ui/spinner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { authClient } from "@/lib/auth-client";
-import { cn } from "@/lib/utils";
-import ConnectionsPage from "@/pages/connections";
-import ConsentPage from "@/pages/consent";
-import ForgotPasswordPage from "@/pages/forgot-password";
-import LoginPage from "@/pages/login";
-import MembersPage from "@/pages/members";
-import NumeratorsPage from "@/pages/numerators";
-import ResetPasswordPage from "@/pages/reset-password";
-import ServicesPage from "@/pages/services";
+
+// Each page is its own chunk: the login screen should not carry the members table.
+const ConnectionsPage = lazy(() => import("@/pages/connections"));
+const ConsentPage = lazy(() => import("@/pages/consent"));
+const ForgotPasswordPage = lazy(() => import("@/pages/forgot-password"));
+const LoginPage = lazy(() => import("@/pages/login"));
+const MembersPage = lazy(() => import("@/pages/members"));
+const NumeratorsPage = lazy(() => import("@/pages/numerators"));
+const ResetPasswordPage = lazy(() => import("@/pages/reset-password"));
+const ServicesPage = lazy(() => import("@/pages/services"));
+
+const NAV_ITEMS = [
+  { to: "/", label: "Associati", icon: Users },
+  { to: "/servizi", label: "Servizi", icon: CalendarDays },
+  { to: "/numeratori", label: "Numeratori", icon: Hash },
+  { to: "/connessioni", label: "Connessioni AI", icon: Link2 },
+];
+
+function PageFallback() {
+  return (
+    <div className="flex min-h-svh items-center justify-center gap-2 text-sm text-muted-foreground">
+      <Spinner />
+      Caricamento…
+    </div>
+  );
+}
 
 export default function App() {
   return (
-    <>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/password-dimenticata" element={<ForgotPasswordPage />} />
-        <Route path="/reimposta-password" element={<ResetPasswordPage />} />
-        <Route
-          path="/consent"
-          element={
-            <RequireSession>
-              <ConsentPage />
-            </RequireSession>
-          }
-        />
-        <Route
-          path="/"
-          element={
-            <RequireSession>
-              <AppShell>
-                <MembersPage />
-              </AppShell>
-            </RequireSession>
-          }
-        />
-        <Route
-          path="/servizi"
-          element={
-            <RequireSession>
-              <AppShell>
-                <ServicesPage />
-              </AppShell>
-            </RequireSession>
-          }
-        />
-        <Route
-          path="/numeratori"
-          element={
-            <RequireSession>
-              <AppShell>
-                <NumeratorsPage />
-              </AppShell>
-            </RequireSession>
-          }
-        />
-        <Route
-          path="/connessioni"
-          element={
-            <RequireSession>
-              <AppShell>
-                <ConnectionsPage />
-              </AppShell>
-            </RequireSession>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-      <Toaster position="top-right" richColors />
-    </>
+    <TooltipProvider>
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/password-dimenticata" element={<ForgotPasswordPage />} />
+          <Route path="/reimposta-password" element={<ResetPasswordPage />} />
+          <Route
+            path="/consent"
+            element={
+              <RequireSession>
+                <ConsentPage />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/"
+            element={
+              <RequireSession>
+                <AppShell>
+                  <MembersPage />
+                </AppShell>
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/servizi"
+            element={
+              <RequireSession>
+                <AppShell>
+                  <ServicesPage />
+                </AppShell>
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/numeratori"
+            element={
+              <RequireSession>
+                <AppShell>
+                  <NumeratorsPage />
+                </AppShell>
+              </RequireSession>
+            }
+          />
+          <Route
+            path="/connessioni"
+            element={
+              <RequireSession>
+                <AppShell>
+                  <ConnectionsPage />
+                </AppShell>
+              </RequireSession>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+      <Toaster position="top-right" />
+    </TooltipProvider>
   );
 }
 
@@ -82,8 +122,9 @@ function RequireSession({ children }: { children: React.ReactNode }) {
 
   if (isPending) {
     return (
-      <div className="flex min-h-svh items-center justify-center text-muted-foreground">
-        <Loader2 className="mr-2 size-4 animate-spin" /> Caricamento…
+      <div className="flex min-h-svh items-center justify-center gap-2 text-muted-foreground">
+        <Spinner />
+        Caricamento…
       </div>
     );
   }
@@ -97,64 +138,87 @@ function RequireSession({ children }: { children: React.ReactNode }) {
 }
 
 function AppShell({ children }: { children: React.ReactNode }) {
-  const { data: session } = authClient.useSession();
-
   return (
-    <div className="min-h-svh bg-background">
-      <header className="border-b bg-card/60 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2.5 sm:h-16 sm:px-6 sm:py-0">
-          <div className="flex items-center gap-3 sm:gap-6">
-            <div className="flex items-center gap-2">
-              <div className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
-                <Users className="size-4" />
-              </div>
-              <span className="font-semibold tracking-tight">IAM</span>
-            </div>
-            <nav className="flex items-center gap-1 text-sm">
-              <NavItem to="/">Associati</NavItem>
-              <NavItem to="/servizi">
-                <CalendarDays className="size-4" /> Servizi
-              </NavItem>
-              <NavItem to="/numeratori">
-                <Hash className="size-4" /> Numeratori
-              </NavItem>
-              <NavItem to="/connessioni">
-                <Link2 className="size-4" /> Connessioni AI
-              </NavItem>
-            </nav>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="hidden text-sm text-muted-foreground sm:inline">{session?.user.email}</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                void authClient.signOut();
-              }}
-            >
-              <LogOut className="size-4" /> Esci
-            </Button>
-          </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">{children}</main>
-    </div>
+    <SidebarProvider>
+      <AppSidebar />
+      <main className="flex min-w-0 flex-1 flex-col bg-background">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-4 sm:px-6">
+          <SidebarTrigger />
+          <AccountMenu />
+        </header>
+        <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">{children}</div>
+      </main>
+    </SidebarProvider>
   );
 }
 
-function NavItem({ to, children }: { to: string; children: React.ReactNode }) {
+/** Navigation lives in the sidebar, so the pages keep the full width for tables. */
+function AppSidebar() {
+  const location = useLocation();
+  const { setOpenMobile } = useSidebar();
+
+  // Following a link from the mobile sheet should reveal the page it opened.
+  useEffect(() => {
+    setOpenMobile(false);
+  }, [location.pathname, setOpenMobile]);
+
   return (
-    <NavLink
-      to={to}
-      end={to === "/"}
-      className={({ isActive }) =>
-        cn(
-          "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-          isActive ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground",
-        )
-      }
-    >
-      {children}
-    </NavLink>
+    <Sidebar>
+      <div className="flex shrink-0 items-center gap-2 p-2">
+        <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
+          <Users className="size-4" />
+        </div>
+        <span className="truncate font-semibold tracking-tight group-data-[collapsible=icon]:hidden">IAM</span>
+      </div>
+      <SidebarContent>
+        <SidebarMenu>
+          {NAV_ITEMS.map((item) => (
+            <SidebarMenuItem key={item.to}>
+              <SidebarMenuButton asChild isActive={location.pathname === item.to} tooltip={item.label}>
+                <NavLink to={item.to} end>
+                  <item.icon />
+                  <span>{item.label}</span>
+                </NavLink>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarContent>
+    </Sidebar>
+  );
+}
+
+function AccountMenu() {
+  const { data: session } = authClient.useSession();
+  const email = session?.user.email ?? "";
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="sm" className="gap-2 px-2">
+          <span className="grid size-7 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+            {email.slice(0, 2).toUpperCase()}
+          </span>
+          <span className="hidden max-w-48 truncate font-normal sm:inline">{email}</span>
+          <ChevronDownIcon className="size-4 opacity-60" />
+          <span className="sr-only">Apri il menu dell&apos;account</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        <DropdownMenuLabel className="font-normal">
+          <span className="block text-xs text-muted-foreground">Accesso effettuato come</span>
+          <span className="block truncate text-sm font-medium">{email}</span>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          variant="destructive"
+          onSelect={() => {
+            void authClient.signOut();
+          }}
+        >
+          <LogOut className="size-4" /> Esci
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
