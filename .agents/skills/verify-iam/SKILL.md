@@ -43,9 +43,12 @@ echo $!    # record this PID; it is the only process cleanup may kill
   not pass `--bypass-lock` to get a second instance: two writers sharing
   `.wrangler/state` is exactly the corruption this rule prevents.
 - Data is local D1 in `.wrangler/state/v3/d1`. A usable instance means the
-  schema is applied; on an instance **you** created, the documented empty-state
-  path is `rm -rf .wrangler/state && npm run db:migrate:local`. That deletes
-  local dev data: never run it against the person's instance — ask first.
+  schema is applied. On a **fresh checkout** (no `.wrangler/state`, e.g. a
+  scheduled runner) apply it once with `npm run db:migrate:local` before
+  `npm run dev`; it creates the schema and seeds nothing, which is the state a
+  journey starts from. On an instance you created you may reset with
+  `rm -rf .wrangler/state && npm run db:migrate:local`. That deletes local dev
+  data: never run it against the person's instance — ask first.
 - `.dev.vars` supplies `APP_URL`, `ALLOWED_EMAILS` and the auth secret. With a
   `localhost`/`127.0.0.1` `APP_URL`, `worker/domain/access.ts` allows **any**
   email to sign up, so verification never needs an allowlist edit or a real
