@@ -6,7 +6,9 @@ The contract for every change to this repository, human or agent.
 
 - A Cloudflare Worker (Hono) that serves `/api`, `/mcp` and the Vite/React SPA.
 - Data lives in D1 through Drizzle. `worker/domain/members.ts` (`memberStore`) is
-  the single write path for members and their cards: REST and MCP both call it.
+  the single write path for members and their cards: REST and MCP both call it,
+  and the import zones in `eslint.config.js` fail the build on a route that
+  queries Drizzle itself.
 - Auth is Better Auth; npm is the package manager and `package-lock.json` is
   committed. Italian is the UI and API-message language; code is English.
 
@@ -24,10 +26,10 @@ open `add <name> --diff` and port the part that matters.
   `@/lib/utils` and the individual `@radix-ui/react-*` packages, so re-point
   those imports before saving a pasted component.
 - Icons take their size explicitly (`className="size-4"`, `size-3` in a badge).
-`data-icon` is not wired into `button.tsx`, so it is not a convention here.
+  `data-icon` is not wired into `button.tsx`, so it is not a convention here.
 - Field validation is `data-invalid` on `Field`, `aria-invalid` on the control,
-`aria-describedby` pointing at `FieldError`. Hints stay `FieldDescription`,
-which never turns red.
+  `aria-describedby` pointing at `FieldError`. Hints stay `FieldDescription`,
+  which never turns red.
 
 ## Commands
 
@@ -36,6 +38,7 @@ which never turns red.
 | `npm run dev` | Vite dev server (Worker + SPA) on 127.0.0.1 |
 | `npm run build` | `tsc -b` then the Vite build |
 | `npm run typecheck` | `tsc -b`, incremental |
+| `npm run lint` | ESLint over `worker` and `src`, including the import zones |
 | `npm test` | Vitest, one non-interactive run |
 | `npm run test:watch` | Vitest in watch mode |
 | `npm run types` | Regenerate `worker-configuration.d.ts` (commit the result) |
@@ -46,6 +49,7 @@ which never turns red.
 | `npm run verify:typecheck` | `tsc -b --force`, ignoring cached build info |
 | `npm run verify:generated` | Fail if `worker-configuration.d.ts` is stale |
 | `npm run verify:db` | Fail if migrations do not rebuild, match the journal, or cover `schema.ts` |
+| `npm run verify:size` | Fail if a source file grew past its cap, or an exception line went stale |
 | `npm run verify:test` | Vitest, dot reporter |
 | `npm run deploy` | Build and `wrangler deploy` |
 | `npm run db:generate` | Drizzle migration from `worker/db/schema.ts` |
@@ -67,6 +71,33 @@ with `verify stopped at: <stage>`.
 Every new check goes into `npm run verify`. Nothing enforces it automatically
 yet: there is no CI provider, no hook and no `pre-push`, so it is a habit until
 one exists. Do not describe it as CI.
+
+## Structural checks
+
+Two stages hold a shape that prose alone used to promise.
+
+`lint` carries `no-restricted-imports` zones in `eslint.config.js`. Their
+messages name the rule and the fix, so a failure is a correction, not a puzzle.
+
+- Routes, MCP tools and `worker/index.ts` may not import `drizzle-orm`,
+  `worker/db/schema`, `worker/db/auth-schema`, or the `schema` re-export of
+  `worker/db` (it holds every table). `createDb` stays legal: hand it to a store.
+  The store in `worker/domain` is the single write path; add a method to it
+  instead.
+- `worker/domain/**` may not import `worker/routes/**`, `../index`,
+  `worker/mcp/**` or `../auth`: those load Hono, better-auth and the bindings,
+  and the pure rules here must stay unit-testable in node. `../env` and
+  `../types` stay allowed — `access.ts` reads config values, type-only.
+- `src/**` may not import `worker/**` except `member-fields`, `member-rules`,
+  `catalog-fields`, `numerator-rules` and `password-rules`, through their
+  `src/lib/*` re-exports. Those five are exactly what `tsconfig.app.json`
+  compiles. Sharing anything else with the browser is a new entry in the zone,
+  which is a deliberate edit — not a new import.
+
+`size` runs `scripts/check-file-size.mjs`: no source file over 400 lines. The
+files already over it are listed there with their reason, and the list only
+shrinks — a file that is gone or back under the cap fails until its line is
+deleted. Tests are exempt: they grow with behaviour by design.
 
 ## Generated files
 
@@ -124,6 +155,8 @@ not a warning.
 | an HTTP status mapping or an error message | `worker/routes/http.test.ts` |
 | `wrangler.jsonc` vars, bindings or `compatibility_date` | `npm run types`, then commit `worker-configuration.d.ts` |
 | `drizzle/migrations` or `worker/db/schema.ts` | `npm run verify:db` |
+| an import that crosses a zone (route → Drizzle, SPA → `worker/**`, domain → routes) | `eslint.config.js`: the failure names the zone, nothing else will notice |
+| a source file crossing 400 lines | `scripts/check-file-size.mjs` — split the file, do not raise the cap |
 | a user-facing route, label, aria-label/id or precondition (env var, table, allowlist entry) | the matching file in `.agents/skills/verify-iam/features/` |
 
 Covered today: the pure domain rules, the vocabulary and the `/api` error
