@@ -151,7 +151,15 @@ app.use("/api/*", async (c, next) => {
 });
 
 // Better Auth: sessions for the web UI, OAuth 2.1 for MCP clients.
-app.on(["GET", "POST"], "/api/auth/*", (c) => getAuth(c.env, c.req.raw).handler(c.req.raw));
+app.on(["GET", "POST"], "/api/auth/*", async (c) => {
+  const response = await getAuth(c.env, c.req.raw).handler(c.req.raw);
+  // Better Auth answers an unknown auth path with an empty 404; every `/api`
+  // failure answers JSON `{ message }`, this one included.
+  if (response.status === 404 && response.headers.get("content-type") === null) {
+    return c.json({ message: NOT_FOUND_MESSAGE }, 404);
+  }
+  return response;
+});
 
 app.route("/api/members", membersRoutes);
 app.route("/api/card-numerators", numeratorRoutes);

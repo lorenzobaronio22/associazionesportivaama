@@ -44,7 +44,7 @@ export default function ConsentPage() {
         throw new Error(data?.message ?? "Autorizzazione non riuscita.");
       }
 
-      window.location.href = data.url;
+      window.location.assign(data.url);
     } catch (error) {
       setPending(null);
       toast.error(messageOf(error));

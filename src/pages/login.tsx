@@ -72,7 +72,7 @@ export default function LoginPage() {
       return;
     }
 
-    navigate(next, { replace: true });
+    void navigate(next, { replace: true });
   }
 
   function switchMode(next: "signin" | "signup") {

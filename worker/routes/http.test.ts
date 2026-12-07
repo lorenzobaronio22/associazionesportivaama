@@ -194,15 +194,13 @@ describe("routing", () => {
     expect(await response.text()).toBe("asset");
   });
 
-  it("pins Better Auth's own 404 for an unknown /api/auth path", async () => {
-    // FIXME: Better Auth answers an unknown /api/auth path with a bare 404 and
-    // no content type, so this one API response is not JSON `{ message }`.
-    // Fixing it means rewriting an OAuth library's response and needs its own
-    // decision; this test pins today's behavior instead.
+  it("keeps the JSON 404 contract for an unknown /api/auth path", async () => {
+    // Better Auth answers the unknown path with an empty 404, which the Worker
+    // turns into the same JSON body every other API failure uses.
     const response = await app.request("/api/auth/nope", {}, testEnv());
 
     expect(response.status).toBe(404);
-    expect(response.headers.get("content-type")).toBeNull();
-    expect(await response.text()).toBe("");
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(await response.json()).toEqual({ message: "Risorsa non trovata." });
   });
 });

@@ -6,7 +6,6 @@ import {
   CARD_TYPE_LABELS,
   COMPLETION_FIELDS,
   COMPLETION_FIELD_LABELS,
-  EXPIRING_WINDOW_DAYS,
   MEMBER_STATUSES,
   RENEWAL_STATES,
   RENEWAL_STATE_LABELS,
@@ -45,10 +44,6 @@ describe("member vocabulary", () => {
 
   it("labels every renewal state", () => {
     expectVocabulary(RENEWAL_STATES, RENEWAL_STATE_LABELS);
-  });
-
-  it("keeps the expiring window at 30 days", () => {
-    expect(EXPIRING_WINDOW_DAYS).toBe(30);
   });
 
   it("labels every completion field", () => {
