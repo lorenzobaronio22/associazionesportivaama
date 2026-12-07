@@ -39,8 +39,9 @@ never an edit of the old one.
    `scade il <date>` far in the future, `Importo 25,00 €`.
 7. Close the dialog and assert the member row changed from **Senza tessera** to
    **In corso** with `fino al <date>`.
-8. Prove in D1: `audit_log` has `members.card_add` (read `worker/domain/members.ts`
-   for the exact action string if this fails) with the actor email.
+8. Prove in D1: `audit_log` has `members.cards.create`, the actor email, and a
+   `detail` starting `Aggiunta: Tessera AMA Gold …`. Editing a card writes
+   `members.cards.update`; removing one writes `members.cards.delete`.
 
 ## Gotchas
 
@@ -57,4 +58,5 @@ never an edit of the old one.
 - **Prossimo numero** creates nothing: it only fills the input. The counter
   advances when the card is created.
 - Removing a card is a hard delete of that row (the operation stays in
-  `audit_log`); renewing means adding a new card, not editing.
+  `audit_log` as `members.cards.delete`); renewing means adding a new card, not
+  editing.

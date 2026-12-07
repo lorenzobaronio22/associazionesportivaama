@@ -15,6 +15,11 @@ file changes in the same commit (see the `AGENTS.md` table).
 Prerequisites for every feature: Launch + Doctor from `../SKILL.md`, and a
 session (sign-up on a local origin accepts any address).
 
+`.last-reviewed` holds `<sha> <date>`: the code revision this map was last
+confirmed against. It names the revision that was reviewed, not the commit that
+contains the file, so it can be written before committing. Advance it only when
+every file here matched the code at that revision.
+
 Not covered by a UI journey today: the `/mcp` tool surface (needs an external
 MCP client), `/api/auth/*` password reset (the link is printed to the dev log;
 see `connessioni-ai.md` for the note), and the SPA's mobile-only layout beyond

@@ -41,11 +41,14 @@ levels: service → edition → participation.
    `#service-category` = `event` → **Salva**. Assert the left column lists it
    with `0 edizioni`.
 3. Select it, click **Nuova edizione**, set `#edition-start` to a date and
-   `#edition-price` to `45,00` → **Salva**. Assert the row shows the date and
-   `0 iscritti`.
+   `#edition-price` to `45,00` → **Salva**. Assert the row carries the date in
+   the **Data** column, `—` in **Luogo**/**Ente** where empty, `45,00 €` in
+   **Prezzo**, and an **Iscritti** button. The edition row has no registrant
+   count — the count lives in the roster dialog's tab.
 4. Click **Iscritti** on that edition → tab **Iscrivi** → choose a member in
    `#enrol-member` (type to filter), keep `standard`, amount `45,00` →
-   **Iscritti** count becomes 1 and the roster lists the name.
+   **Iscrivi** → the dialog's tab now reads `Iscritti (1)` and the roster lists
+   the name.
 5. Assert the VAT cell: `Not subject` (the domain's `not_subject`) when the
    member has a valid card on that date, **Da determinare** otherwise. Do not
    accept a guess.

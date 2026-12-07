@@ -44,7 +44,9 @@ This is the primary surface of the app and the first thing a session sees.
 8. Prove the write in D1: `audit_log` has `members.create`, `source = web`,
    `actor_label` = the signed-in email, `detail` = `Creato: <nome> (Socio)`.
 9. Cleanup: **Archivia <nome>** → **Archivia**, then assert the row is gone from
-   the default list and present with **Mostra i cessati** pressed.
+   the default list and present with **Mostra i cessati** pressed. The archive
+   writes `members.delete` (a soft delete, `detail` starting `Archiviato: …`);
+   **Ripristina <nome>** writes `members.restore`.
 
 ## Gotchas
 
