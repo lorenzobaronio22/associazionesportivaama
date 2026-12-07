@@ -13,10 +13,16 @@ import {
   type ContributionKind,
   type VatRegime,
 } from "./catalog-fields";
-import { hasField } from "./catalog-rules";
 import { DomainError } from "./errors";
 import type { CardTier, CardType, MemberStatus } from "./member-fields";
-import { cardLabel, formatItDate, normalizeCents, normalizeNotes, normalizeText } from "./member-rules";
+import {
+  cardLabel,
+  formatItDate,
+  hasField,
+  normalizeCents,
+  normalizeNotes,
+  normalizeText,
+} from "./member-rules";
 
 export class ParticipationError extends DomainError {}
 

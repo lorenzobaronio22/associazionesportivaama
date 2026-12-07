@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { createDb } from "../db";
+import { normalizeCardType } from "../domain/member-rules";
 import type { NumeratorInput } from "../domain/numerator-rules";
-import { normalizeNumeratorType } from "../domain/numerator-rules";
 import { numeratorStore } from "../domain/numerators";
 import type { AppContext } from "../types";
 import { readBody, requireActor, toHttpError } from "./http";
@@ -23,7 +23,7 @@ numeratorRoutes.get("/", async (c) => {
 numeratorRoutes.get("/next", async (c) => {
   await requireActor(c);
   try {
-    const type = normalizeNumeratorType(c.req.query("type"));
+    const type = normalizeCardType(c.req.query("type"));
     return c.json(await numeratorStore(createDb(c.env)).nextNumber(type));
   } catch (error) {
     toHttpError(error);

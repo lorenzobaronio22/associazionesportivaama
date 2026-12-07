@@ -7,7 +7,7 @@ import {
   formatChanges,
   formatEuro,
   formatItDate,
-  has,
+  hasField,
   missingFieldsOf,
   normalizeCardNumber,
   normalizeCardTier,
@@ -492,12 +492,13 @@ describe("cardLabel / cardSummary", () => {
   });
 });
 
-describe("has", () => {
+describe("hasField", () => {
   it("distinguishes untouched from explicitly cleared", () => {
     const cleared: MemberInput = { name: null };
-    expect(has({}, "name")).toBe(false);
-    expect(has({ name: undefined }, "name")).toBe(false);
-    expect(has(cleared, "name")).toBe(true);
+    const empty: MemberInput = {};
+    expect(hasField(empty, "name")).toBe(false);
+    expect(hasField({ name: undefined }, "name")).toBe(false);
+    expect(hasField(cleared, "name")).toBe(true);
   });
 });
 

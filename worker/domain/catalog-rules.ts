@@ -22,11 +22,6 @@ export class CatalogError extends DomainError {}
 export const SERVICE_NAME_MAX = 80;
 export const EDITION_LOCATION_MAX = 80;
 
-/** True when the caller sent the key at all, `null` included. */
-export function hasField<T extends object>(input: T, key: keyof T): boolean {
-  return (input as Record<string, unknown>)[key as string] !== undefined;
-}
-
 export interface ServiceInput {
   name?: string | null;
   category?: string | null;
@@ -68,6 +63,11 @@ export function normalizeIssuer(value: string | null | undefined): Issuer | null
 
 export function normalizeServiceDescription(value: string | null | undefined): string | null {
   return normalizeNotes(value);
+}
+
+/** A location is a short label, not free-form notes: it keeps its own limit. */
+export function normalizeEditionLocation(value: string | null | undefined): string | null {
+  return normalizeText(value, EDITION_LOCATION_MAX, "Luogo");
 }
 
 /** Editions are dated in the future by nature, so future dates are expected. */

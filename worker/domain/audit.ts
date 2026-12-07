@@ -17,7 +17,7 @@ export async function recordAudit(
   db: AppDb,
   actor: Actor,
   action: string,
-  memberId: string | null,
+  entityId: string | null,
   detail: string,
 ): Promise<void> {
   await db.insert(auditLog).values({
@@ -26,7 +26,7 @@ export async function recordAudit(
     actorLabel: actor.label,
     source: actor.source,
     action,
-    memberId,
+    memberId: entityId,
     detail,
   });
 }

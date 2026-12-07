@@ -14,8 +14,8 @@ import {
   assertEditionDeletable,
   assertEditionEditable,
   assertEditionOrder,
-  hasField,
   normalizeEditionDate,
+  normalizeEditionLocation,
   normalizeEditionPrice,
   normalizeIssuer,
   normalizeServiceCategory,
@@ -26,7 +26,14 @@ import {
   type ServiceInput,
 } from "./catalog-rules";
 import { NotFoundError } from "./errors";
-import { formatChanges, formatItDate, todayIso, type FieldChange } from "./member-rules";
+import {
+  formatChanges,
+  formatEuro,
+  formatItDate,
+  hasField,
+  todayIso,
+  type FieldChange,
+} from "./member-rules";
 
 export const SERVICE_NOT_FOUND = "Servizio non trovato.";
 export const EDITION_NOT_FOUND = "Edizione non trovata.";
@@ -258,7 +265,7 @@ export function catalogStore(db: AppDb) {
       const endsOn = normalizeEditionDate(input.endsOn, "Fine dell'edizione");
       assertEditionOrder(startsOn, endsOn);
 
-      const location = normalizeServiceDescription(input.location);
+      const location = normalizeEditionLocation(input.location);
       const issuer = normalizeIssuer(input.issuer);
       const priceCents = normalizeEditionPrice(input.priceCents);
       const notes = normalizeServiceDescription(input.notes);
@@ -331,7 +338,7 @@ export function catalogStore(db: AppDb) {
       patch.endsOn = endsOn;
 
       if (hasField(input, "location")) {
-        const location = normalizeServiceDescription(input.location);
+        const location = normalizeEditionLocation(input.location);
         diff("Luogo", existing.location, location);
         patch.location = location;
       }
@@ -348,7 +355,7 @@ export function catalogStore(db: AppDb) {
 
       if (hasField(input, "priceCents")) {
         const priceCents = normalizeEditionPrice(input.priceCents);
-        diff("Prezzo", formatCents(existing.priceCents), formatCents(priceCents));
+        diff("Prezzo", formatEuro(existing.priceCents), formatEuro(priceCents));
         patch.priceCents = priceCents;
       }
 
@@ -434,10 +441,6 @@ export function catalogStore(db: AppDb) {
       return (await readEdition(id)) ?? existing;
     },
   };
-}
-
-function formatCents(cents: number | null): string | null {
-  return cents === null ? null : `${(cents / 100).toFixed(2).replace(".", ",")} €`;
 }
 
 export type CatalogStore = ReturnType<typeof catalogStore>;

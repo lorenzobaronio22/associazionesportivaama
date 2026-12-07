@@ -293,8 +293,9 @@ export function formatEuro(cents: number | null): string | null {
   return `${(cents / 100).toFixed(2).replace(".", ",")} €`;
 }
 
-export function has(input: MemberInput, key: keyof MemberInput): boolean {
-  return (input as Record<string, unknown>)[key] !== undefined;
+/** True when the caller sent the key at all, `null` included. */
+export function hasField<T extends object>(input: T, key: keyof T): boolean {
+  return (input as Record<string, unknown>)[key as string] !== undefined;
 }
 
 export function cardLabel(type: CardType, tier: CardTier | null): string {

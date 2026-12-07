@@ -8,7 +8,6 @@
  */
 import { DomainError } from "./errors";
 import { CARD_TYPE_LABELS, type CardType } from "./member-fields";
-import { normalizeCardType } from "./member-rules";
 
 /** A rule about the counter itself, not about a field of it. */
 export class NumeratorError extends DomainError {}
@@ -35,10 +34,6 @@ export interface NumeratorInput {
   value?: number | string | null;
 }
 
-export function normalizeNumeratorType(value: string | null | undefined): CardType {
-  return normalizeCardType(value);
-}
-
 /**
  * The value is the number the *next* card will get. Accepts what a form sends
  * (a string) and what the API sends (a number); anything that is not a whole
@@ -50,9 +45,7 @@ export function normalizeNumeratorValue(value: number | string | null | undefine
   }
 
   const parsed = typeof value === "number" ? value : Number(String(value).trim().replace(",", "."));
-  if (!Number.isFinite(parsed)) {
-    throw new NumeratorError("Il valore del numeratore deve essere un numero intero.");
-  }
+  // `Number.isInteger` also rejects NaN and Infinity, so one check is enough.
   if (!Number.isInteger(parsed)) {
     throw new NumeratorError("Il valore del numeratore deve essere un numero intero.");
   }

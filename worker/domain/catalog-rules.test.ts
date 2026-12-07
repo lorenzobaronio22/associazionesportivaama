@@ -5,8 +5,8 @@ import {
   assertEditionDeletable,
   assertEditionEditable,
   assertEditionOrder,
-  hasField,
   normalizeEditionDate,
+  normalizeEditionLocation,
   normalizeEditionPrice,
   normalizeIssuer,
   normalizeServiceCategory,
@@ -143,6 +143,17 @@ describe("normalizeServiceDescription", () => {
   });
 });
 
+describe("normalizeEditionLocation", () => {
+  it("treats whitespace as absent", () => {
+    expect(normalizeEditionLocation("   ")).toBeNull();
+  });
+
+  it("accepts 80 characters and rejects 81", () => {
+    expect(normalizeEditionLocation("a".repeat(80))).toHaveLength(80);
+    expectError(() => normalizeEditionLocation("a".repeat(81)), "Luogo: massimo 80 caratteri.");
+  });
+});
+
 describe("assertEditionEditable", () => {
   it("allows a live edition", () => {
     expect(() => assertEditionEditable(null)).not.toThrow();
@@ -181,14 +192,5 @@ describe("assertEditionArchived", () => {
 
   it("accepts an archived edition", () => {
     expect(() => assertEditionArchived("2026-05-01T10:00:00.000Z")).not.toThrow();
-  });
-});
-
-describe("hasField", () => {
-  it("distinguishes untouched from explicitly cleared", () => {
-    const empty: { name?: string | null } = {};
-    expect(hasField(empty, "name")).toBe(false);
-    expect(hasField({ name: undefined }, "name")).toBe(false);
-    expect(hasField({ name: null }, "name")).toBe(true);
   });
 });

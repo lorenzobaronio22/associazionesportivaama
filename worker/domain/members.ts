@@ -27,7 +27,7 @@ import {
   formatChanges,
   formatEuro,
   formatItDate,
-  has,
+  hasField,
   missingFieldsOf,
   normalizeBoolean,
   normalizeCardNumber,
@@ -288,50 +288,50 @@ export function memberStore(db: AppDb) {
         if ((before ?? "") !== (after ?? "")) changes.push({ label, before, after });
       };
 
-      if (has(input, "name")) {
+      if (hasField(input, "name")) {
         if (typeof input.name !== "string") throw new MemberError("Il nome non può essere vuoto.");
         const name = normalizeName(input.name);
         diff("Nome", existing.name, name);
         patch.name = name;
       }
 
-      if (has(input, "birthDate")) {
+      if (hasField(input, "birthDate")) {
         const birthDate = normalizeDate(input.birthDate, "Data di nascita");
         diff("Data di nascita", existing.birthDate, birthDate);
         patch.birthDate = birthDate;
       }
 
-      if (has(input, "birthPlace")) {
+      if (hasField(input, "birthPlace")) {
         const birthPlace = normalizeText(input.birthPlace, PLACE_MAX, "Luogo di nascita");
         diff("Luogo di nascita", existing.birthPlace, birthPlace);
         patch.birthPlace = birthPlace;
       }
 
-      if (has(input, "birthProvince")) {
+      if (hasField(input, "birthProvince")) {
         const birthProvince = normalizeProvince(input.birthProvince);
         diff("Provincia di nascita", existing.birthProvince, birthProvince);
         patch.birthProvince = birthProvince;
       }
 
-      if (has(input, "birthCountry")) {
+      if (hasField(input, "birthCountry")) {
         const birthCountry = normalizeText(input.birthCountry, COUNTRY_MAX, "Paese di nascita");
         diff("Paese di nascita", existing.birthCountry, birthCountry);
         patch.birthCountry = birthCountry;
       }
 
-      if (has(input, "email")) {
+      if (hasField(input, "email")) {
         const email = normalizeEmail(input.email);
         diff("Email", existing.email, email);
         patch.email = email;
       }
 
-      if (has(input, "phone")) {
+      if (hasField(input, "phone")) {
         const phone = normalizePhone(input.phone);
         diff("Telefono", existing.phone, phone);
         patch.phone = phone;
       }
 
-      if (has(input, "codiceFiscale")) {
+      if (hasField(input, "codiceFiscale")) {
         const codiceFiscale = normalizeCodiceFiscale(input.codiceFiscale);
         if (codiceFiscale && codiceFiscale !== existing.codiceFiscale) {
           await assertFiscalCodeFree(db, codiceFiscale, id);
@@ -340,7 +340,7 @@ export function memberStore(db: AppDb) {
         patch.codiceFiscale = codiceFiscale;
       }
 
-      if (has(input, "ruolo")) {
+      if (hasField(input, "ruolo")) {
         const ruolo = normalizeRuolo(input.ruolo, existing.ruolo);
         if (ruolo !== existing.ruolo) {
           changes.push({
@@ -352,7 +352,7 @@ export function memberStore(db: AppDb) {
         patch.ruolo = ruolo;
       }
 
-      if (has(input, "status")) {
+      if (hasField(input, "status")) {
         const status = normalizeStatus(input.status, existing.status);
         if (status !== existing.status) {
           changes.push({
@@ -364,25 +364,25 @@ export function memberStore(db: AppDb) {
         patch.status = status;
       }
 
-      if (has(input, "whatsappGroup")) {
+      if (hasField(input, "whatsappGroup")) {
         const whatsappGroup = normalizeBoolean(input.whatsappGroup);
         diff("Gruppo WhatsApp", existing.whatsappGroup ? "Sì" : "No", whatsappGroup ? "Sì" : "No");
         patch.whatsappGroup = whatsappGroup;
       }
 
-      if (has(input, "welcomeEmailSentAt")) {
+      if (hasField(input, "welcomeEmailSentAt")) {
         const welcomeEmailSentAt = normalizeDate(input.welcomeEmailSentAt, "Email di benvenuto");
         diff("Email di benvenuto", existing.welcomeEmailSentAt, welcomeEmailSentAt);
         patch.welcomeEmailSentAt = welcomeEmailSentAt;
       }
 
-      if (has(input, "joinedAt")) {
+      if (hasField(input, "joinedAt")) {
         const joinedAt = normalizeDate(input.joinedAt, "Data di iscrizione");
         diff("Iscritto il", existing.joinedAt, joinedAt);
         patch.joinedAt = joinedAt;
       }
 
-      if (has(input, "notes")) {
+      if (hasField(input, "notes")) {
         const notes = normalizeNotes(input.notes);
         diff("Note", existing.notes, notes);
         patch.notes = notes;

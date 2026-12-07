@@ -4,14 +4,13 @@ import { cardNumerators } from "../db/schema";
 import { recordAudit, type Actor } from "./audit";
 import { NotFoundError } from "./errors";
 import { CARD_TYPE_LABELS, type CardType } from "./member-fields";
-import { formatChanges, type FieldChange } from "./member-rules";
+import { formatChanges, normalizeCardType, type FieldChange } from "./member-rules";
 import {
   NUMERATOR_NOT_FOUND,
   assertNumeratorArchived,
   assertNumeratorEditable,
   assertNumeratorRestorable,
   assertTypeFreeOfNumerator,
-  normalizeNumeratorType,
   normalizeNumeratorValue,
   numeratorLabel,
   type NumeratorInput,
@@ -98,7 +97,7 @@ export function numeratorStore(db: AppDb) {
     },
 
     async create(input: NumeratorInput, actor: Actor): Promise<CardNumerator> {
-      const type = normalizeNumeratorType(input.type);
+      const type = normalizeCardType(input.type);
       const nextValue = normalizeNumeratorValue(input.value);
 
       assertTypeFreeOfNumerator((await activeNumeratorFor(db, type)) !== null);

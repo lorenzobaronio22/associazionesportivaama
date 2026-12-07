@@ -9,7 +9,6 @@ import {
   assertNumeratorEditable,
   assertNumeratorRestorable,
   assertTypeFreeOfNumerator,
-  normalizeNumeratorType,
   normalizeNumeratorValue,
   planCardNumber,
 } from "./numerator-rules";
@@ -25,24 +24,6 @@ function expectError(run: () => unknown, message: string): void {
   expect(thrown).toBeInstanceOf(DomainError);
   expect((thrown as Error).message).toBe(message);
 }
-
-describe("normalizeNumeratorType", () => {
-  it("normalizes a card type used as the numerator's name", () => {
-    expect(normalizeNumeratorType("AMA")).toBe("ama");
-    expect(normalizeNumeratorType(" csen_member ")).toBe("csen_member");
-  });
-
-  it("rejects anything that is not a card type", () => {
-    expectError(
-      () => normalizeNumeratorType("tessera"),
-      "Tipo tessera non valido: usa csen_member, csen_technician, ama.",
-    );
-    expectError(
-      () => normalizeNumeratorType(null),
-      "Tipo tessera non valido: usa csen_member, csen_technician, ama.",
-    );
-  });
-});
 
 describe("normalizeNumeratorValue", () => {
   it("accepts a whole number from a number or from a form string", () => {
