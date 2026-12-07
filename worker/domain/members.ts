@@ -394,7 +394,9 @@ export function memberStore(db: AppDb) {
       await db.update(members).set(patch).where(eq(members.id, id));
       await recordAudit(db, actor, "members.update", id, formatChanges(changes));
 
-      return (await this.get(id)) ?? existing;
+      const updated = await this.get(id);
+      if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
+      return updated;
     },
 
     /**
@@ -418,7 +420,9 @@ export function memberStore(db: AppDb) {
         id,
         `Archiviato: ${existing.name} (tessere conservate: ${existing.cards.length})`,
       );
-      return (await this.get(id)) ?? existing;
+      const updated = await this.get(id);
+      if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
+      return updated;
     },
 
     async restore(id: string, actor: Actor): Promise<Member> {
@@ -432,7 +436,9 @@ export function memberStore(db: AppDb) {
         .set({ status: "active", deletedAt: null, updatedAt: now })
         .where(eq(members.id, id));
       await recordAudit(db, actor, "members.restore", id, `Ripristinato: ${existing.name}`);
-      return (await this.get(id)) ?? existing;
+      const updated = await this.get(id);
+      if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
+      return updated;
     },
 
     async addCard(memberId: string, input: CardInput, actor: Actor): Promise<Member> {
@@ -507,7 +513,9 @@ export function memberStore(db: AppDb) {
         `Aggiunta: ${cardSummary(type, tier, stored?.cardNumber ?? plan.cardNumber, expiresOn)}`,
       );
 
-      return (await this.get(memberId)) ?? member;
+      const updated = await this.get(memberId);
+      if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
+      return updated;
     },
 
     async updateCard(memberId: string, cardId: string, input: CardInput, actor: Actor): Promise<Member> {
@@ -569,7 +577,9 @@ export function memberStore(db: AppDb) {
         `${cardLabel(type, tier)}: ${formatChanges(changes)}`,
       );
 
-      return (await this.get(memberId)) ?? member;
+      const updated = await this.get(memberId);
+      if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
+      return updated;
     },
 
     /** Removing a card fixes a data-entry mistake; the audit log keeps the detail. */
@@ -590,7 +600,9 @@ export function memberStore(db: AppDb) {
         `Rimossa: ${cardSummary(card.type, card.tier, card.cardNumber, card.expiresOn)}`,
       );
 
-      return (await this.get(memberId)) ?? member;
+      const updated = await this.get(memberId);
+      if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
+      return updated;
     },
 
     async recentActivity(limit = 50) {

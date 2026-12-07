@@ -364,7 +364,9 @@ export function participationStore(db: AppDb) {
         `${existing.member.name}: ${detail}`,
       );
 
-      return (await readView(id)) ?? existing;
+      const updated = await readView(id);
+      if (!updated) throw new NotFoundError(PARTICIPATION_NOT_FOUND);
+      return updated;
     },
 
     /**
@@ -397,7 +399,9 @@ export function participationStore(db: AppDb) {
           `${vatRegimeLabel(existing.vatRegime)} → ${vatRegimeLabel(decision.vatRegime)} (${decision.vatBasis})`,
       );
 
-      return (await readView(id)) ?? existing;
+      const updated = await readView(id);
+      if (!updated) throw new NotFoundError(PARTICIPATION_NOT_FOUND);
+      return updated;
     },
   };
 }

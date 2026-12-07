@@ -99,7 +99,7 @@ async function countEditions(db: AppDb, serviceId: string): Promise<number> {
     .select({ count: sql<number>`count(*)` })
     .from(editions)
     .where(eq(editions.serviceId, serviceId));
-  return Number(row?.count ?? 0);
+  return Number(row.count);
 }
 
 async function countParticipations(
@@ -114,7 +114,7 @@ async function countParticipations(
     .select({ count: sql<number>`count(*)` })
     .from(participations)
     .where(and(...conditions));
-  return Number(row?.count ?? 0);
+  return Number(row.count);
 }
 
 /**
@@ -203,7 +203,9 @@ export function catalogStore(db: AppDb) {
       await db.update(services).set(patch).where(eq(services.id, id));
       await recordAudit(db, actor, "services.update", null, `${existing.name}: ${formatChanges(changes)}`);
 
-      return (await this.getService(id)) ?? existing;
+      const updated = await this.getService(id);
+      if (!updated) throw new NotFoundError(SERVICE_NOT_FOUND);
+      return updated;
     },
 
     /** A service that already has editions stays: deleting it would orphan them. */
@@ -377,7 +379,9 @@ export function catalogStore(db: AppDb) {
         `${existing.service.name} del ${formatItDate(existing.startsOn)}: ${formatChanges(changes)}`,
       );
 
-      return (await readEdition(id)) ?? existing;
+      const updated = await readEdition(id);
+      if (!updated) throw new NotFoundError(EDITION_NOT_FOUND);
+      return updated;
     },
 
     /**
@@ -419,7 +423,9 @@ export function catalogStore(db: AppDb) {
           ? `Archiviata: ${label} — annullate ${active} iscrizioni`
           : `Archiviata: ${label}`,
       );
-      return (await readEdition(id)) ?? existing;
+      const updated = await readEdition(id);
+      if (!updated) throw new NotFoundError(EDITION_NOT_FOUND);
+      return updated;
     },
 
     async restoreEdition(id: string, actor: Actor): Promise<EditionView> {
@@ -438,7 +444,9 @@ export function catalogStore(db: AppDb) {
         null,
         `Ripristinata: ${existing.service.name} del ${formatItDate(existing.startsOn)}`,
       );
-      return (await readEdition(id)) ?? existing;
+      const updated = await readEdition(id);
+      if (!updated) throw new NotFoundError(EDITION_NOT_FOUND);
+      return updated;
     },
   };
 }

@@ -55,7 +55,7 @@ const STATUS_MESSAGES: Record<number, string> = {
  * replaced, because the Italian text is the API contract.
  */
 function httpExceptionMessage(error: HTTPException): string {
-  const message = typeof error.message === "string" ? error.message.trim() : "";
+  const message = error.message.trim();
   if (message && !HONO_DEFAULT_MESSAGES.has(message) && !/^\d{3}\b/.test(message)) {
     return message;
   }

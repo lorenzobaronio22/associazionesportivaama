@@ -148,7 +148,9 @@ export function numeratorStore(db: AppDb) {
         `${CARD_TYPE_LABELS[existing.cardType]}: ${formatChanges(changes)}`,
       );
 
-      return (await this.get(id)) ?? existing;
+      const updated = await this.get(id);
+      if (!updated) throw new NotFoundError(NUMERATOR_NOT_FOUND);
+      return updated;
     },
 
     /**
@@ -173,7 +175,9 @@ export function numeratorStore(db: AppDb) {
         `Archiviato: ${numeratorLabel(existing.cardType)} (prossimo numero ${existing.nextValue})`,
       );
 
-      return (await this.get(id)) ?? existing;
+      const updated = await this.get(id);
+      if (!updated) throw new NotFoundError(NUMERATOR_NOT_FOUND);
+      return updated;
     },
 
     async restore(id: string, actor: Actor): Promise<CardNumerator> {
@@ -197,7 +201,9 @@ export function numeratorStore(db: AppDb) {
         `Ripristinato: ${numeratorLabel(existing.cardType)} (prossimo numero ${existing.nextValue})`,
       );
 
-      return (await this.get(id)) ?? existing;
+      const updated = await this.get(id);
+      if (!updated) throw new NotFoundError(NUMERATOR_NOT_FOUND);
+      return updated;
     },
   };
 }
