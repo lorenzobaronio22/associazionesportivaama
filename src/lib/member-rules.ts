@@ -4,4 +4,9 @@
  * The name rule comes from the same place, so an empty name shows the API's own
  * message under the input.
  */
-export { normalizeName, renewalOf } from "../../worker/domain/member-rules";
+export {
+  normalizeCents,
+  normalizeEmail,
+  normalizeName,
+  renewalOf,
+} from "../../worker/domain/member-rules";

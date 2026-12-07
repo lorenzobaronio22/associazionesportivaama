@@ -9,12 +9,12 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { authClient } from "@/lib/auth-client";
-import { normalizeEmail } from "../../worker/domain/member-rules";
+import { normalizeEmail } from "@/lib/member-rules";
 import {
   isPasswordLongEnough,
   PASSWORD_MIN_LENGTH,
   PASSWORD_TOO_SHORT,
-} from "../../worker/domain/password-rules";
+} from "@/lib/password-rules";
 
 /** The domain's own email rule, so the message under the input is the API's. */
 function emailErrorOf(value: string): string | null {

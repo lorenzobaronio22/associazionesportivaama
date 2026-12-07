@@ -13,7 +13,7 @@ import {
   isPasswordLongEnough,
   PASSWORD_MIN_LENGTH,
   PASSWORD_TOO_SHORT,
-} from "../../worker/domain/password-rules";
+} from "@/lib/password-rules";
 
 /**
  * Landing page of the emailed link. Better Auth validates the token on

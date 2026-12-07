@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { messageOf } from "@/lib/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
@@ -46,7 +47,7 @@ export default function ConsentPage() {
       window.location.href = data.url;
     } catch (error) {
       setPending(null);
-      toast.error(error instanceof Error ? error.message : "Autorizzazione non riuscita.");
+      toast.error(messageOf(error));
     }
   }
 

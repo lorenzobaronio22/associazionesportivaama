@@ -31,7 +31,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, messageOf, type CardNumerator } from "@/lib/api";
 import { CARD_TYPES, CARD_TYPE_LABELS, type CardType } from "@/lib/member-fields";
-import { normalizeNumeratorValue } from "../../worker/domain/numerator-rules";
+import { normalizeNumeratorValue } from "@/lib/numerator-rules";
 
 /** The same rule the API applies, so the message appears under the input. */
 function valueErrorOf(value: string): string | null {

@@ -12,7 +12,7 @@ import type {
   RenewalState,
   Ruolo,
 } from "@/lib/member-fields";
-import { normalizeCents } from "../../worker/domain/member-rules";
+import { normalizeCents } from "@/lib/member-rules";
 
 export interface MemberCard {
   id: string;

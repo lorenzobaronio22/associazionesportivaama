@@ -1,0 +1,69 @@
+import { centsToInput, type EditionView } from "@/lib/api";
+import type {
+  ContributionKind,
+  Issuer,
+  ServiceCategory,
+  VatRegime,
+} from "@/lib/catalog-fields";
+
+export interface ServiceForm {
+  id?: string;
+  name: string;
+  category: ServiceCategory;
+  description: string;
+}
+
+export function emptyServiceForm(): ServiceForm {
+  return { name: "", category: "event", description: "" };
+}
+
+export interface EditionForm {
+  id?: string;
+  serviceId: string;
+  startsOn: string;
+  endsOn: string;
+  location: string;
+  issuer: Issuer | "";
+  price: string;
+  notes: string;
+}
+
+export function emptyEditionForm(serviceId: string): EditionForm {
+  return { serviceId, startsOn: "", endsOn: "", location: "", issuer: "", price: "", notes: "" };
+}
+
+export function editionFormFrom(edition: EditionView): EditionForm {
+  return {
+    id: edition.id,
+    serviceId: edition.serviceId,
+    startsOn: edition.startsOn,
+    endsOn: edition.endsOn ?? "",
+    location: edition.location ?? "",
+    issuer: edition.issuer ?? "",
+    price: centsToInput(edition.priceCents),
+    notes: edition.notes ?? "",
+  };
+}
+
+export interface EnrolForm {
+  memberId: string;
+  kind: ContributionKind;
+  amount: string;
+  notes: string;
+}
+
+export function emptyEnrol(): EnrolForm {
+  return { memberId: "", kind: "standard", amount: "", notes: "" };
+}
+
+export interface ParticipationForm {
+  id: string;
+  name: string;
+  kind: ContributionKind;
+  amount: string;
+  notes: string;
+  vatRegime: VatRegime | "";
+  vatNote: string;
+  basis: string | null;
+  cancelled: boolean;
+}

@@ -8,7 +8,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, formatDate, type Activity } from "@/lib/api";
+import { api, formatDate, messageOf, type Activity } from "@/lib/api";
 
 export default function ConnectionsPage() {
   const endpoint = `${window.location.origin}/mcp`;
@@ -20,7 +20,7 @@ export default function ConnectionsPage() {
     api
       .listActivity()
       .then(({ activity: list }) => setActivity(list))
-      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Impossibile caricare le attività."))
+      .catch((error: unknown) => toast.error(messageOf(error)))
       .finally(() => setLoading(false));
   }, []);
 

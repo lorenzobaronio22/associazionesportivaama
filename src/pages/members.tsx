@@ -1,30 +1,12 @@
-import {
-  AlertCircle,
-  Hash,
-  History,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Search,
-  Trash2,
-  UserRound,
-} from "lucide-react";
+import { AlertCircle, History, Plus, Search, Trash2, UserRound } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 
+import { MemberCardsPanel } from "@/components/members/member-cards-panel";
+import { MemberActions, MissingHint, RenewalCell, StatusBadge } from "@/components/members/member-cells";
 import { MemberServices } from "@/components/member-services";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -50,255 +32,38 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   api,
-  centsToInput,
   formatDay,
-  formatEuro,
+  messageOf,
   readCents,
   type CardInput,
   type CardNumerator,
   type Member,
   type MemberCard,
-  type MemberInput,
 } from "@/lib/api";
 import {
-  CARD_TIERS,
-  CARD_TIER_LABELS,
   CARD_TYPES,
   CARD_TYPE_LABELS,
-  COMPLETION_FIELD_LABELS,
   MEMBER_STATUSES,
-  RENEWAL_STATE_LABELS,
   RUOLI,
   RUOLO_LABELS,
   STATUS_LABELS,
-  type CardTier,
   type CardType,
   type MemberStatus,
   type Ruolo,
 } from "@/lib/member-fields";
-import { normalizeName, renewalOf } from "@/lib/member-rules";
-
-/** Which card type drives the "Tessera …" column: stored per browser, AMA by default. */
-const CARD_TYPE_VIEW_KEY = "iam-app.cardTypeView";
-
-function isCardType(value: string | null | undefined): value is CardType {
-  return value !== null && value !== undefined && (CARD_TYPES as readonly string[]).includes(value);
-}
-
-interface MemberForm {
-  name: string;
-  birthDate: string;
-  birthPlace: string;
-  birthProvince: string;
-  birthCountry: string;
-  codiceFiscale: string;
-  email: string;
-  phone: string;
-  ruolo: Ruolo;
-  status: MemberStatus;
-  joinedAt: string;
-  whatsappGroup: boolean;
-  welcomeEmailSentAt: string;
-  notes: string;
-}
-
-function emptyForm(): MemberForm {
-  return {
-    name: "",
-    birthDate: "",
-    birthPlace: "",
-    birthProvince: "",
-    birthCountry: "IT",
-    codiceFiscale: "",
-    email: "",
-    phone: "",
-    ruolo: "socio",
-    status: "active",
-    // Often unknown at registration: the domain accepts an empty date.
-    joinedAt: "",
-    whatsappGroup: false,
-    welcomeEmailSentAt: "",
-    notes: "",
-  };
-}
-
-function formFrom(member: Member): MemberForm {
-  return {
-    name: member.name,
-    birthDate: member.birthDate ?? "",
-    birthPlace: member.birthPlace ?? "",
-    birthProvince: member.birthProvince ?? "",
-    birthCountry: member.birthCountry ?? "",
-    codiceFiscale: member.codiceFiscale ?? "",
-    email: member.email ?? "",
-    phone: member.phone ?? "",
-    ruolo: member.ruolo,
-    status: member.status,
-    joinedAt: member.joinedAt ?? "",
-    whatsappGroup: member.whatsappGroup,
-    welcomeEmailSentAt: member.welcomeEmailSentAt ?? "",
-    notes: member.notes ?? "",
-  };
-}
-
-/** Empty inputs mean "no value", which the API stores as null. */
-function toPayload(form: MemberForm): MemberInput {
-  return {
-    name: form.name.trim(),
-    birthDate: form.birthDate || null,
-    birthPlace: form.birthPlace.trim() || null,
-    birthProvince: form.birthProvince.trim() || null,
-    birthCountry: form.birthCountry.trim() || null,
-    codiceFiscale: form.codiceFiscale.trim() || null,
-    email: form.email.trim() || null,
-    phone: form.phone.trim() || null,
-    ruolo: form.ruolo,
-    status: form.status,
-    joinedAt: form.joinedAt || null,
-    whatsappGroup: form.whatsappGroup,
-    welcomeEmailSentAt: form.welcomeEmailSentAt || null,
-    notes: form.notes.trim() || null,
-  };
-}
-
-interface CardForm {
-  type: CardType;
-  tier: CardTier | "";
-  cardNumber: string;
-  issuedOn: string;
-  expiresOn: string;
-  amount: string;
-  fee: string;
-}
-
-function emptyCardForm(): CardForm {
-  return {
-    type: "csen_member",
-    tier: "",
-    cardNumber: "",
-    issuedOn: "",
-    expiresOn: "",
-    amount: "",
-    fee: "",
-  };
-}
-
-function cardFormFrom(card: MemberCard): CardForm {
-  return {
-    type: card.type,
-    tier: card.tier ?? "",
-    cardNumber: card.cardNumber ?? "",
-    issuedOn: card.issuedOn ?? "",
-    expiresOn: card.expiresOn,
-    amount: centsToInput(card.amountCents),
-    fee: centsToInput(card.feeCents),
-  };
-}
-
-/** The domain's own rule, so an empty name shows the API's message. */
-function nameErrorOf(name: string): string | null {
-  try {
-    normalizeName(name);
-    return null;
-  } catch (error) {
-    return error instanceof Error ? error.message : null;
-  }
-}
-
-function contactLine(member: Member): string {
-  return [member.email, member.phone].filter(Boolean).join(" · ");
-}
-
-function StatusBadge({ status }: { status: MemberStatus }) {
-  if (status === "active") return null;
-  return <Badge variant={status === "suspended" ? "destructive" : "outline"}>{STATUS_LABELS[status]}</Badge>;
-}
-
-/** State and expiry of the member's cards of the type currently shown. */
-function RenewalCell({ member, type }: { member: Member; type: CardType }) {
-  const renewal = renewalOf(member.cards, type);
-  const variant =
-    renewal.renewalState === "valid" ? "secondary" : renewal.renewalState === "expiring" ? "default" : "outline";
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <Badge variant={variant} className="font-normal">
-        {RENEWAL_STATE_LABELS[renewal.renewalState]}
-      </Badge>
-      {renewal.validUntil && (
-        <span className="text-xs text-muted-foreground">fino al {formatDay(renewal.validUntil)}</span>
-      )}
-    </div>
-  );
-}
-
-function MissingHint({ fields }: { fields: Member["missingFields"] }) {
-  if (fields.length === 0) return null;
-  const labels = fields.map((field) => COMPLETION_FIELD_LABELS[field]).join(", ");
-  // Spelled out, not a tooltip: a phone cannot hover, and the list is the
-  // whole point of the hint.
-  return (
-    <span className="text-xs text-muted-foreground">
-      <AlertCircle className="mr-1 inline size-3 align-text-bottom" />
-      {fields.length === 1 ? "1 dato mancante" : `${fields.length} dati mancanti`}: {labels}
-    </span>
-  );
-}
-
-function MemberActions({
-  member,
-  restoring,
-  onEdit,
-  onDelete,
-  onRestore,
-}: {
-  member: Member;
-  restoring: boolean;
-  onEdit: () => void;
-  onDelete: () => void;
-  onRestore: () => void;
-}) {
-  if (member.deletedAt) {
-    return (
-      <div className="flex shrink-0 items-center justify-end">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-11 px-2.5 sm:px-3 md:h-8"
-          aria-label={`Ripristina ${member.name}`}
-          disabled={restoring}
-          onClick={onRestore}
-        >
-          {restoring ? <Spinner /> : <RotateCcw className="size-4" />}
-          <span className="hidden sm:inline">Ripristina</span>
-        </Button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex shrink-0 items-center justify-end">
-      <Button
-        variant="ghost"
-        size="icon"
-        className="size-11 md:size-9"
-        aria-label={`Modifica ${member.name}`}
-        onClick={onEdit}
-      >
-        <Pencil className="size-4" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`Archivia ${member.name}`}
-        className="size-11 text-muted-foreground hover:text-destructive md:size-9"
-        onClick={onDelete}
-      >
-        <Trash2 className="size-4" />
-      </Button>
-    </div>
-  );
-}
+import {
+  CARD_TYPE_VIEW_KEY,
+  cardFormFrom,
+  contactLine,
+  emptyCardForm,
+  emptyForm,
+  formFrom,
+  isCardType,
+  nameErrorOf,
+  toPayload,
+  type CardForm,
+  type MemberForm,
+} from "@/lib/member-form";
 
 export default function MembersPage() {
   const [members, setMembers] = useState<Member[]>([]);
@@ -362,7 +127,7 @@ export default function MembersPage() {
       setLoadError(null);
     } catch (error) {
       // The table keeps the last list it had; the alert says it may be stale.
-      setLoadError(error instanceof Error ? error.message : "Impossibile caricare gli associati.");
+      setLoadError(messageOf(error));
     } finally {
       setLoading(false);
     }
@@ -395,25 +160,25 @@ export default function MembersPage() {
     setMembers((current) => current.map((item) => (item.id === member.id ? member : item)));
   }
 
-  function openCreate() {
-    setEditing(null);
-    setForm(emptyForm());
+  function resetFormState() {
     setNameError(null);
     setCardDraft(null);
     setAmountError(null);
     setFeeError(null);
     setRemovingCardId(null);
+  }
+
+  function openCreate() {
+    setEditing(null);
+    setForm(emptyForm());
+    resetFormState();
     setShowForm(true);
   }
 
   function openEdit(member: Member) {
     setEditing(member);
     setForm(formFrom(member));
-    setNameError(null);
-    setCardDraft(null);
-    setAmountError(null);
-    setFeeError(null);
-    setRemovingCardId(null);
+    resetFormState();
     setShowForm(true);
   }
 
@@ -443,7 +208,7 @@ export default function MembersPage() {
       }
       setShowForm(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Salvataggio non riuscito.");
+      toast.error(messageOf(error));
     } finally {
       setSaving(false);
     }
@@ -461,7 +226,7 @@ export default function MembersPage() {
       toast.success("Associato archiviato: lo trovi in «Cessati».");
       setDeleting(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Archiviazione non riuscita.");
+      toast.error(messageOf(error));
     }
   }
 
@@ -476,7 +241,7 @@ export default function MembersPage() {
       }
       toast.success("Associato ripristinato.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Ripristino non riuscito.");
+      toast.error(messageOf(error));
     } finally {
       setRestoringId(null);
     }
@@ -533,7 +298,7 @@ export default function MembersPage() {
       void loadNumerators();
       toast.success(cardDraft.id ? "Tessera aggiornata." : "Tessera aggiunta.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Salvataggio tessera non riuscito.");
+      toast.error(messageOf(error));
     } finally {
       setSavingCard(false);
     }
@@ -552,7 +317,7 @@ export default function MembersPage() {
       }
       updateCardDraft({ cardNumber: String(nextNumber) });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Numero non disponibile.");
+      toast.error(messageOf(error));
     } finally {
       setFillingNumber(false);
     }
@@ -568,7 +333,7 @@ export default function MembersPage() {
       setRemovingCardId(null);
       toast.success("Tessera rimossa.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Rimozione non riuscita.");
+      toast.error(messageOf(error));
     } finally {
       setSavingCard(false);
     }
@@ -1048,251 +813,24 @@ export default function MembersPage() {
               </Field>
 
               {editing && (
-                <section className="grid gap-3 rounded-xl border bg-muted/30 p-3 sm:col-span-2 sm:p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium">Tessere</p>
-                      <p className="text-xs text-muted-foreground">
-                        Lo storico resta: i rinnovi si aggiungono, non sostituiscono.
-                      </p>
-                    </div>
-                    {!cardDraft && (
-                      <Button type="button" variant="outline" size="sm" onClick={startAddCard}>
-                        <Plus className="size-4" /> Aggiungi tessera
-                      </Button>
-                    )}
-                  </div>
-
-                  {editing.cards.length === 0 && !cardDraft ? (
-                    <Empty className="p-4 md:p-6">
-                      <EmptyHeader>
-                        <EmptyTitle className="text-sm">Nessuna tessera registrata.</EmptyTitle>
-                      </EmptyHeader>
-                    </Empty>
-                  ) : (
-                    <ul className="grid gap-2">
-                      {editing.cards.map((card) => (
-                        <li key={card.id} className="rounded-lg border bg-card p-3">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <p className="text-sm font-medium">{CARD_TYPE_LABELS[card.type]}</p>
-                                {card.tier && (
-                                  <Badge variant="secondary" className="font-normal">
-                                    {CARD_TIER_LABELS[card.tier]}
-                                  </Badge>
-                                )}
-                              </div>
-                              <p className="mt-0.5 text-xs text-muted-foreground">
-                                {[
-                                  card.cardNumber ? `N. ${card.cardNumber}` : null,
-                                  `scade il ${formatDay(card.expiresOn)}`,
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </p>
-                              <p className="mt-0.5 text-xs text-muted-foreground">
-                                {[
-                                  card.amountCents !== null ? `Importo ${formatEuro(card.amountCents)}` : null,
-                                  card.feeCents !== null ? `Mora ${formatEuro(card.feeCents)}` : null,
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </p>
-                            </div>
-                            <div className="flex shrink-0 items-center">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`Modifica tessera ${CARD_TYPE_LABELS[card.type]}`}
-                                onClick={() => startEditCard(card)}
-                              >
-                                <Pencil className="size-4" />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`Rimuovi tessera ${CARD_TYPE_LABELS[card.type]}`}
-                                className="text-muted-foreground hover:text-destructive"
-                                onClick={() => {
-                                  setCardDraft(null);
-                                  setRemovingCardId(card.id);
-                                }}
-                              >
-                                <Trash2 className="size-4" />
-                              </Button>
-                            </div>
-                          </div>
-
-                          <AlertDialog
-                            open={removingCardId === card.id}
-                            onOpenChange={(open) => setRemovingCardId(open ? card.id : null)}
-                          >
-                            <AlertDialogContent>
-                              <AlertDialogHeader>
-                                <AlertDialogTitle>Rimuovere questa tessera?</AlertDialogTitle>
-                                <AlertDialogDescription>
-                                  {`${CARD_TYPE_LABELS[card.type]}${
-                                    card.cardNumber ? ` N. ${card.cardNumber}` : ""
-                                  } sparisce dallo storico dell'associato. Nel registro resta la traccia dell'operazione.`}
-                                </AlertDialogDescription>
-                              </AlertDialogHeader>
-                              <AlertDialogFooter>
-                                <AlertDialogCancel disabled={savingCard}>Annulla</AlertDialogCancel>
-                                <AlertDialogAction
-                                  variant="destructive"
-                                  disabled={savingCard}
-                                  onClick={(event) => {
-                                    event.preventDefault();
-                                    void removeCard(card);
-                                  }}
-                                >
-                                  {savingCard && <Spinner />} Rimuovi
-                                </AlertDialogAction>
-                              </AlertDialogFooter>
-                            </AlertDialogContent>
-                          </AlertDialog>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-
-                  {cardDraft && (
-                    <FieldGroup className="grid gap-3 rounded-lg border bg-card p-3 sm:grid-cols-2">
-                      <Field className="sm:col-span-2">
-                        <FieldLabel htmlFor="card-type">Tipo</FieldLabel>
-                        <NativeSelect
-                          id="card-type"
-                          value={cardDraft.form.type}
-                          onChange={(event) => updateCardDraft({ type: event.target.value as CardType })}
-                        >
-                          {CARD_TYPES.map((value) => (
-                            <option key={value} value={value}>
-                              {CARD_TYPE_LABELS[value]}
-                            </option>
-                          ))}
-                        </NativeSelect>
-                      </Field>
-
-                      {cardDraft.form.type === "ama" && (
-                        <Field>
-                          <FieldLabel htmlFor="card-tier">Livello</FieldLabel>
-                          <NativeSelect
-                            id="card-tier"
-                            value={cardDraft.form.tier}
-                            onChange={(event) => updateCardDraft({ tier: event.target.value as CardTier })}
-                          >
-                            <option value="">Scegli…</option>
-                            {CARD_TIERS.map((value) => (
-                              <option key={value} value={value}>
-                                {CARD_TIER_LABELS[value]}
-                              </option>
-                            ))}
-                          </NativeSelect>
-                        </Field>
-                      )}
-
-                      <Field className="sm:col-span-2">
-                        <FieldLabel htmlFor="card-number">Numero tessera</FieldLabel>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Input
-                            id="card-number"
-                            maxLength={40}
-                            className="min-w-0 flex-1"
-                            value={cardDraft.form.cardNumber}
-                            onChange={(event) => updateCardDraft({ cardNumber: event.target.value })}
-                            placeholder="2262905"
-                          />
-                          {hasActiveNumerator(cardDraft.form.type) && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="shrink-0"
-                              aria-label="Compila con il prossimo numero del numeratore"
-                              title="Compila con il prossimo numero del numeratore"
-                              disabled={fillingNumber}
-                              onClick={() => void fillNextNumber()}
-                            >
-                              {fillingNumber ? <Spinner /> : <Hash className="size-4" />}
-                              Prossimo numero
-                            </Button>
-                          )}
-                        </div>
-                        {hasActiveNumerator(cardDraft.form.type) && (
-                          <FieldDescription>
-                            Il numeratore assegna il prossimo numero e avanza con la creazione della tessera.
-                          </FieldDescription>
-                        )}
-                      </Field>
-
-                      <Field>
-                        <FieldLabel htmlFor="card-issued">Data di rilascio</FieldLabel>
-                        <Input
-                          id="card-issued"
-                          type="date"
-                          value={cardDraft.form.issuedOn}
-                          onChange={(event) => updateCardDraft({ issuedOn: event.target.value })}
-                        />
-                      </Field>
-
-                      <Field>
-                        <FieldLabel htmlFor="card-expires">Data di scadenza</FieldLabel>
-                        <Input
-                          id="card-expires"
-                          type="date"
-                          value={cardDraft.form.expiresOn}
-                          onChange={(event) => updateCardDraft({ expiresOn: event.target.value })}
-                        />
-                        <FieldDescription>Se vuota: 365 anni dal rilascio</FieldDescription>
-                      </Field>
-
-                      <Field data-invalid={amountError ? true : undefined}>
-                        <FieldLabel htmlFor="card-amount">Importo (€)</FieldLabel>
-                        <Input
-                          id="card-amount"
-                          inputMode="decimal"
-                          aria-invalid={amountError ? true : undefined}
-                          aria-describedby={amountError ? "card-amount-error" : undefined}
-                          value={cardDraft.form.amount}
-                          onChange={(event) => updateCardDraft({ amount: event.target.value })}
-                          placeholder="25,00"
-                        />
-                        {amountError && <FieldError id="card-amount-error">{amountError}</FieldError>}
-                      </Field>
-
-                      <Field data-invalid={feeError ? true : undefined}>
-                        <FieldLabel htmlFor="card-fee">Mora (€)</FieldLabel>
-                        <Input
-                          id="card-fee"
-                          inputMode="decimal"
-                          aria-invalid={feeError ? true : undefined}
-                          aria-describedby={feeError ? "card-fee-error" : undefined}
-                          value={cardDraft.form.fee}
-                          onChange={(event) => updateCardDraft({ fee: event.target.value })}
-                          placeholder="10,00"
-                        />
-                        {feeError ? (
-                          <FieldError id="card-fee-error">{feeError}</FieldError>
-                        ) : (
-                          <FieldDescription>Al massimo una per rinnovo</FieldDescription>
-                        )}
-                      </Field>
-
-                      <div className="flex flex-wrap justify-end gap-2 pt-1 sm:col-span-2">
-                        <Button type="button" variant="ghost" onClick={() => setCardDraft(null)}>
-                          Annulla
-                        </Button>
-                        <Button type="button" onClick={() => void saveCard()} disabled={savingCard}>
-                          {savingCard && <Spinner />}
-                          {cardDraft.id ? "Aggiorna tessera" : "Salva tessera"}
-                        </Button>
-                      </div>
-                    </FieldGroup>
-                  )}
-                </section>
+                <MemberCardsPanel
+                  member={editing}
+                  cardDraft={cardDraft}
+                  onStartAdd={startAddCard}
+                  onStartEdit={startEditCard}
+                  onChangeDraft={updateCardDraft}
+                  onCancelDraft={() => setCardDraft(null)}
+                  onSave={() => void saveCard()}
+                  onRemove={(card) => void removeCard(card)}
+                  removingCardId={removingCardId}
+                  onRemovingChange={setRemovingCardId}
+                  saving={savingCard}
+                  amountError={amountError}
+                  feeError={feeError}
+                  hasActiveNumerator={hasActiveNumerator}
+                  fillingNumber={fillingNumber}
+                  onFillNextNumber={() => void fillNextNumber()}
+                />
               )}
 
               {editing && <MemberServices memberId={editing.id} />}

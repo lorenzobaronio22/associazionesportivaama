@@ -1,6 +1,9 @@
-import { CalendarDays, CircleAlert, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { CalendarDays, CircleAlert, Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+
+import { EditionTable } from "@/components/services/edition-table";
+import { ParticipationList } from "@/components/services/participation-list";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -23,15 +26,12 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   api,
   centsToInput,
   formatDay,
-  formatEuro,
   messageOf,
   readCents,
   type EditionInput,
@@ -51,260 +51,21 @@ import {
   VAT_REGIMES,
   VAT_REGIME_LABELS,
   VAT_UNDETERMINED_LABEL,
-  vatRegimeLabel,
   type ContributionKind,
   type Issuer,
   type ServiceCategory,
   type VatRegime,
 } from "@/lib/catalog-fields";
-
-/** The regime is a frozen decision, so the badge carries its reason. */
-function VatBadge({ regime, basis }: { regime: VatRegime | null; basis: string | null }) {
-  const variant = regime === null ? "outline" : regime === "taxable" ? "destructive" : "secondary";
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Badge variant={variant} className="font-normal">
-          {vatRegimeLabel(regime)}
-        </Badge>
-      </TooltipTrigger>
-      <TooltipContent>{basis ?? VAT_UNDETERMINED_LABEL}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-interface ServiceForm {
-  id?: string;
-  name: string;
-  category: ServiceCategory;
-  description: string;
-}
-
-function emptyServiceForm(): ServiceForm {
-  return { name: "", category: "event", description: "" };
-}
-
-interface EditionForm {
-  id?: string;
-  serviceId: string;
-  startsOn: string;
-  endsOn: string;
-  location: string;
-  issuer: Issuer | "";
-  price: string;
-  notes: string;
-}
-
-function emptyEditionForm(serviceId: string): EditionForm {
-  return { serviceId, startsOn: "", endsOn: "", location: "", issuer: "", price: "", notes: "" };
-}
-
-function editionFormFrom(edition: EditionView): EditionForm {
-  return {
-    id: edition.id,
-    serviceId: edition.serviceId,
-    startsOn: edition.startsOn,
-    endsOn: edition.endsOn ?? "",
-    location: edition.location ?? "",
-    issuer: edition.issuer ?? "",
-    price: centsToInput(edition.priceCents),
-    notes: edition.notes ?? "",
-  };
-}
-
-interface EnrolForm {
-  memberId: string;
-  kind: ContributionKind;
-  amount: string;
-  notes: string;
-}
-
-function emptyEnrol(): EnrolForm {
-  return { memberId: "", kind: "standard", amount: "", notes: "" };
-}
-
-interface ParticipationForm {
-  id: string;
-  name: string;
-  kind: ContributionKind;
-  amount: string;
-  notes: string;
-  vatRegime: VatRegime | "";
-  vatNote: string;
-  basis: string | null;
-  cancelled: boolean;
-}
-
-interface EditionTableProps {
-  editions: EditionView[];
-  emptyText: string;
-  onRoster: (edition: EditionView) => void;
-  onEdit: (edition: EditionView) => void;
-  onDelete: (edition: EditionView) => void;
-  onRestore: (edition: EditionView) => void;
-}
-
-/** One table for both tabs: an archived row only offers to come back. */
-function EditionTable({ editions, emptyText, onRoster, onEdit, onDelete, onRestore }: EditionTableProps) {
-  if (editions.length === 0) {
-    return <p className="px-4 py-10 text-center text-sm text-muted-foreground">{emptyText}</p>;
-  }
-
-  return (
-    <div className="overflow-x-auto">
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <TableHead className="pl-4">Data</TableHead>
-            <TableHead>Luogo</TableHead>
-            <TableHead>Ente</TableHead>
-            <TableHead>Prezzo</TableHead>
-            <TableHead className="pr-4 text-right">Azioni</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {editions.map((edition) => (
-            <TableRow key={edition.id} className={edition.deletedAt ? "opacity-60" : undefined}>
-              <TableCell className="pl-4 whitespace-nowrap">
-                {formatDay(edition.startsOn)}
-                {edition.endsOn && edition.endsOn !== edition.startsOn && (
-                  <span className="text-muted-foreground">
-                    {" – "}
-                    {formatDay(edition.endsOn)}
-                  </span>
-                )}
-                {edition.deletedAt && (
-                  <Badge variant="outline" className="ml-2">
-                    Archiviata
-                  </Badge>
-                )}
-              </TableCell>
-              <TableCell className="whitespace-normal">{edition.location || "—"}</TableCell>
-              <TableCell>{edition.issuer ? ISSUER_LABELS[edition.issuer] : "—"}</TableCell>
-              <TableCell>{formatEuro(edition.priceCents)}</TableCell>
-              <TableCell className="pr-4">
-                <div className="flex items-center justify-end gap-1">
-                  {edition.deletedAt ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      aria-label={`Ripristina edizione del ${formatDay(edition.startsOn)}`}
-                      onClick={() => onRestore(edition)}
-                    >
-                      <RotateCcw className="size-4" /> Ripristina
-                    </Button>
-                  ) : (
-                    <>
-                      <Button size="sm" variant="outline" onClick={() => onRoster(edition)}>
-                        Iscritti
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Modifica edizione del ${formatDay(edition.startsOn)}`}
-                        onClick={() => onEdit(edition)}
-                      >
-                        <Pencil className="size-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Elimina edizione del ${formatDay(edition.startsOn)}`}
-                        className="text-muted-foreground hover:text-destructive"
-                        onClick={() => onDelete(edition)}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  );
-}
-
-interface ParticipationListProps {
-  participations: ParticipationView[];
-  loading: boolean;
-  onEdit: (participation: ParticipationView) => void;
-  onToggle: (participation: ParticipationView) => void;
-}
-
-/** The roster of one edition: a cancelled row stays listed, muted. */
-function ParticipationList({ participations, loading, onEdit, onToggle }: ParticipationListProps) {
-  if (loading) {
-    return (
-      <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-        <Spinner /> Caricamento…
-      </p>
-    );
-  }
-
-  if (participations.length === 0) {
-    return (
-      <Empty className="p-4 md:p-6">
-        <EmptyHeader>
-          <EmptyTitle className="text-sm">Nessun iscritto a questa edizione.</EmptyTitle>
-        </EmptyHeader>
-      </Empty>
-    );
-  }
-
-  return (
-    <ul className="grid gap-2">
-      {participations.map((participation) => (
-        <li
-          key={participation.id}
-          className={`rounded-lg border bg-card p-3 ${participation.cancelledAt ? "opacity-60" : ""}`}
-        >
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm font-medium break-words">{participation.member.name}</p>
-                {participation.cancelledAt && <Badge variant="outline">Annullata</Badge>}
-                <Badge variant="secondary" className="font-normal">
-                  {CONTRIBUTION_KIND_LABELS[participation.contributionKind]}
-                </Badge>
-                <VatBadge regime={participation.vatRegime} basis={participation.vatBasis} />
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {formatEuro(participation.amountCents)} ·{" "}
-                {participation.vatBasis ?? VAT_UNDETERMINED_LABEL}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Modifica iscrizione di ${participation.member.name}`}
-                onClick={() => onEdit(participation)}
-              >
-                <Pencil className="size-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={
-                  participation.cancelledAt
-                    ? `Ripristina iscrizione di ${participation.member.name}`
-                    : `Annulla iscrizione di ${participation.member.name}`
-                }
-                className="text-muted-foreground hover:text-destructive"
-                onClick={() => onToggle(participation)}
-              >
-                {participation.cancelledAt ? <RotateCcw className="size-4" /> : <X className="size-4" />}
-              </Button>
-            </div>
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
+import {
+  editionFormFrom,
+  emptyEditionForm,
+  emptyEnrol,
+  emptyServiceForm,
+  type EditionForm,
+  type EnrolForm,
+  type ParticipationForm,
+  type ServiceForm,
+} from "@/lib/service-form";
 
 export default function ServicesPage() {
   const [services, setServices] = useState<Service[]>([]);
