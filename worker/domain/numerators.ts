@@ -62,6 +62,11 @@ export async function activeNumeratorFor(
  * active for the same type.
  */
 export function numeratorStore(db: AppDb) {
+  const readNumerator = async (id: string): Promise<CardNumerator | null> => {
+    const [row] = await db.select().from(cardNumerators).where(eq(cardNumerators.id, id)).limit(1);
+    return row ? toNumerator(row) : null;
+  };
+
   return {
     /** Active numerators, one per card type; archived ones only when asked. */
     async list(options?: { includeDeleted?: boolean }): Promise<CardNumerator[]> {
@@ -74,10 +79,7 @@ export function numeratorStore(db: AppDb) {
       return rows.map(toNumerator);
     },
 
-    async get(id: string): Promise<CardNumerator | null> {
-      const [row] = await db.select().from(cardNumerators).where(eq(cardNumerators.id, id)).limit(1);
-      return row ? toNumerator(row) : null;
-    },
+    get: readNumerator,
 
     /**
      * The next number for a card type, for the form's quick button and the
@@ -113,14 +115,14 @@ export function numeratorStore(db: AppDb) {
         `Creato: ${numeratorLabel(type)} — prossimo numero ${nextValue}`,
       );
 
-      const created = await this.get(id);
+      const created = await readNumerator(id);
       if (!created) throw new NotFoundError(NUMERATOR_NOT_FOUND);
       return created;
     },
 
     /** Corrects the counter by hand: a human mistake must be fixable. */
     async update(id: string, input: NumeratorInput, actor: Actor): Promise<CardNumerator> {
-      const existing = await this.get(id);
+      const existing = await readNumerator(id);
       if (!existing) throw new NotFoundError(NUMERATOR_NOT_FOUND);
       assertNumeratorEditable(existing.deletedAt);
 
@@ -148,7 +150,7 @@ export function numeratorStore(db: AppDb) {
         `${CARD_TYPE_LABELS[existing.cardType]}: ${formatChanges(changes)}`,
       );
 
-      const updated = await this.get(id);
+      const updated = await readNumerator(id);
       if (!updated) throw new NotFoundError(NUMERATOR_NOT_FOUND);
       return updated;
     },
@@ -158,7 +160,7 @@ export function numeratorStore(db: AppDb) {
      * stays in the audit trail and can be restored if nothing took its place.
      */
     async remove(id: string, actor: Actor): Promise<CardNumerator> {
-      const existing = await this.get(id);
+      const existing = await readNumerator(id);
       if (!existing) throw new NotFoundError(NUMERATOR_NOT_FOUND);
       if (existing.deletedAt) return existing;
 
@@ -175,13 +177,13 @@ export function numeratorStore(db: AppDb) {
         `Archiviato: ${numeratorLabel(existing.cardType)} (prossimo numero ${existing.nextValue})`,
       );
 
-      const updated = await this.get(id);
+      const updated = await readNumerator(id);
       if (!updated) throw new NotFoundError(NUMERATOR_NOT_FOUND);
       return updated;
     },
 
     async restore(id: string, actor: Actor): Promise<CardNumerator> {
-      const existing = await this.get(id);
+      const existing = await readNumerator(id);
       if (!existing) throw new NotFoundError(NUMERATOR_NOT_FOUND);
       assertNumeratorArchived(existing.deletedAt);
       assertNumeratorRestorable(
@@ -201,7 +203,7 @@ export function numeratorStore(db: AppDb) {
         `Ripristinato: ${numeratorLabel(existing.cardType)} (prossimo numero ${existing.nextValue})`,
       );
 
-      const updated = await this.get(id);
+      const updated = await readNumerator(id);
       if (!updated) throw new NotFoundError(NUMERATOR_NOT_FOUND);
       return updated;
     },

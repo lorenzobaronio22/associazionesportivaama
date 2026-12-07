@@ -190,6 +190,18 @@ async function assertCardPeriodFree(
  * and auditing cannot drift between the two front doors.
  */
 export function memberStore(db: AppDb) {
+  const readMember = async (id: string): Promise<Member | null> => {
+    const [row] = await db.select().from(members).where(eq(members.id, id)).limit(1);
+    if (!row) return null;
+
+    const cardRows = await db
+      .select()
+      .from(memberCards)
+      .where(eq(memberCards.memberId, id))
+      .orderBy(asc(memberCards.type), desc(memberCards.expiresOn));
+    return toMember(row, cardRows.map(toCard));
+  };
+
   return {
     /**
      * Members in alphabetical order. Former members — including archived ones —
@@ -225,17 +237,7 @@ export function memberStore(db: AppDb) {
       return rows.map((row) => toMember(row, cardsByMember.get(row.id) ?? []));
     },
 
-    async get(id: string): Promise<Member | null> {
-      const [row] = await db.select().from(members).where(eq(members.id, id)).limit(1);
-      if (!row) return null;
-
-      const cardRows = await db
-        .select()
-        .from(memberCards)
-        .where(eq(memberCards.memberId, id))
-        .orderBy(asc(memberCards.type), desc(memberCards.expiresOn));
-      return toMember(row, cardRows.map(toCard));
-    },
+    get: readMember,
 
     async create(input: MemberInput, actor: Actor): Promise<Member> {
       if (typeof input.name !== "string" || input.name.trim().length === 0) {
@@ -273,13 +275,13 @@ export function memberStore(db: AppDb) {
       await db.insert(members).values(values);
       await recordAudit(db, actor, "members.create", values.id, `Creato: ${name} (${RUOLO_LABELS[ruolo]})`);
 
-      const created = await this.get(values.id as string);
+      const created = await readMember(values.id as string);
       if (!created) throw new NotFoundError(MEMBER_NOT_FOUND);
       return created;
     },
 
     async update(id: string, input: MemberInput, actor: Actor): Promise<Member> {
-      const existing = await this.get(id);
+      const existing = await readMember(id);
       if (!existing) throw new NotFoundError(MEMBER_NOT_FOUND);
 
       const patch: Partial<typeof members.$inferInsert> = {};
@@ -394,7 +396,7 @@ export function memberStore(db: AppDb) {
       await db.update(members).set(patch).where(eq(members.id, id));
       await recordAudit(db, actor, "members.update", id, formatChanges(changes));
 
-      const updated = await this.get(id);
+      const updated = await readMember(id);
       if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
       return updated;
     },
@@ -404,7 +406,7 @@ export function memberStore(db: AppDb) {
      * the default list, and can be restored later.
      */
     async remove(id: string, actor: Actor): Promise<Member> {
-      const existing = await this.get(id);
+      const existing = await readMember(id);
       if (!existing) throw new NotFoundError(MEMBER_NOT_FOUND);
       if (existing.deletedAt) return existing;
 
@@ -420,13 +422,13 @@ export function memberStore(db: AppDb) {
         id,
         `Archiviato: ${existing.name} (tessere conservate: ${existing.cards.length})`,
       );
-      const updated = await this.get(id);
+      const updated = await readMember(id);
       if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
       return updated;
     },
 
     async restore(id: string, actor: Actor): Promise<Member> {
-      const existing = await this.get(id);
+      const existing = await readMember(id);
       if (!existing) throw new NotFoundError(MEMBER_NOT_FOUND);
       if (!existing.deletedAt) throw new MemberError("L'associato non è archiviato.");
 
@@ -436,13 +438,13 @@ export function memberStore(db: AppDb) {
         .set({ status: "active", deletedAt: null, updatedAt: now })
         .where(eq(members.id, id));
       await recordAudit(db, actor, "members.restore", id, `Ripristinato: ${existing.name}`);
-      const updated = await this.get(id);
+      const updated = await readMember(id);
       if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
       return updated;
     },
 
     async addCard(memberId: string, input: CardInput, actor: Actor): Promise<Member> {
-      const member = await this.get(memberId);
+      const member = await readMember(memberId);
       if (!member) throw new NotFoundError(MEMBER_NOT_FOUND);
       if (member.deletedAt) throw new MemberError(ARCHIVED_MEMBER);
 
@@ -513,13 +515,13 @@ export function memberStore(db: AppDb) {
         `Aggiunta: ${cardSummary(type, tier, stored?.cardNumber ?? plan.cardNumber, expiresOn)}`,
       );
 
-      const updated = await this.get(memberId);
+      const updated = await readMember(memberId);
       if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
       return updated;
     },
 
     async updateCard(memberId: string, cardId: string, input: CardInput, actor: Actor): Promise<Member> {
-      const member = await this.get(memberId);
+      const member = await readMember(memberId);
       if (!member) throw new NotFoundError(MEMBER_NOT_FOUND);
       if (member.deletedAt) throw new MemberError(ARCHIVED_MEMBER);
 
@@ -577,14 +579,14 @@ export function memberStore(db: AppDb) {
         `${cardLabel(type, tier)}: ${formatChanges(changes)}`,
       );
 
-      const updated = await this.get(memberId);
+      const updated = await readMember(memberId);
       if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
       return updated;
     },
 
     /** Removing a card fixes a data-entry mistake; the audit log keeps the detail. */
     async removeCard(memberId: string, cardId: string, actor: Actor): Promise<Member> {
-      const member = await this.get(memberId);
+      const member = await readMember(memberId);
       if (!member) throw new NotFoundError(MEMBER_NOT_FOUND);
       if (member.deletedAt) throw new MemberError(ARCHIVED_MEMBER);
 
@@ -600,7 +602,7 @@ export function memberStore(db: AppDb) {
         `Rimossa: ${cardSummary(card.type, card.tier, card.cardNumber, card.expiresOn)}`,
       );
 
-      const updated = await this.get(memberId);
+      const updated = await readMember(memberId);
       if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
       return updated;
     },

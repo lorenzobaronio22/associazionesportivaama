@@ -297,14 +297,9 @@ export function participationStore(db: AppDb) {
           : existing.contributionKind;
 
         const amountProvided = input.amountCents !== undefined;
-        const amountCents =
-          contributionKind === "free"
-            ? amountProvided
-              ? resolveAmount(contributionKind, input.amountCents)
-              : 0
-            : amountProvided
-              ? resolveAmount(contributionKind, input.amountCents)
-              : existing.amountCents;
+        let amountCents = existing.amountCents;
+        if (amountProvided) amountCents = resolveAmount(contributionKind, input.amountCents);
+        else if (contributionKind === "free") amountCents = 0;
 
         if (contributionKind !== existing.contributionKind) {
           changes.push({

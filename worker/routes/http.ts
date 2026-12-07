@@ -1,13 +1,11 @@
+import type { Context, Handler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { Actor } from "../domain/audit";
 import { DomainError, NotFoundError } from "../domain/errors";
 import type { AppContext } from "../types";
 
 /** Resolves the signed-in user or fails the request with 401. */
-export async function requireActor(c: {
-  get: (key: "auth") => AppContext["Variables"]["auth"];
-  req: { raw: Request };
-}): Promise<Actor> {
+export async function requireActor(c: Context<AppContext>): Promise<Actor> {
   const session = await c.get("auth").api.getSession({ headers: c.req.raw.headers });
   if (!session) {
     throw new HTTPException(401, { message: "Autenticazione richiesta." });
@@ -35,15 +33,29 @@ export function domainStatus(error: DomainError): 404 | 400 {
 
 /**
  * Maps a deliberate domain failure to its HTTP status. The message — the
- * contract the SPA and the assistant show — is passed through untouched.
+ * contract the SPA and the assistant show — is passed through untouched, and
+ * the JSON body is built once by `onError` for every `HTTPException`.
  */
 export function toHttpError(error: unknown): never {
   if (error instanceof DomainError) {
-    const status = domainStatus(error);
-    throw new HTTPException(status, {
-      message: error.message,
-      res: Response.json({ message: error.message }, { status }),
-    });
+    throw new HTTPException(domainStatus(error), { message: error.message });
   }
   throw error;
+}
+
+/**
+ * Wraps a route body so a deliberate domain failure becomes its HTTP status.
+ * The wrapper exists because `toHttpError` returns `never`: a bare `catch`
+ * would still leave the handler returning `Response | undefined`.
+ */
+export function domainHandler<Path extends string>(
+  handler: (c: Context<AppContext, Path>) => Promise<Response>,
+): Handler<AppContext, Path> {
+  return async (c) => {
+    try {
+      return await handler(c);
+    } catch (error) {
+      toHttpError(error);
+    }
+  };
 }

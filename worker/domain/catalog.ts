@@ -124,6 +124,11 @@ async function countParticipations(
  * delete a service that still has editions) live here.
  */
 export function catalogStore(db: AppDb) {
+  const readService = async (id: string): Promise<Service | null> => {
+    const [row] = await db.select().from(services).where(eq(services.id, id)).limit(1);
+    return row ? toService(row) : null;
+  };
+
   const readEdition = async (id: string): Promise<EditionView | null> => {
     const [row] = await db
       .select({ edition: editions, serviceName: services.name, serviceCategory: services.category })
@@ -144,10 +149,7 @@ export function catalogStore(db: AppDb) {
       return rows.map(toService);
     },
 
-    async getService(id: string): Promise<Service | null> {
-      const [row] = await db.select().from(services).where(eq(services.id, id)).limit(1);
-      return row ? toService(row) : null;
-    },
+    getService: readService,
 
     async createService(input: ServiceInput, actor: Actor): Promise<Service> {
       const name = normalizeServiceName(input.name);
@@ -159,13 +161,13 @@ export function catalogStore(db: AppDb) {
       await db.insert(services).values({ id, name, category, description, createdAt: now, updatedAt: now });
       await recordAudit(db, actor, "services.create", null, `Creato: ${serviceLabel(name, category)}`);
 
-      const created = await this.getService(id);
+      const created = await readService(id);
       if (!created) throw new NotFoundError(SERVICE_NOT_FOUND);
       return created;
     },
 
     async updateService(id: string, input: ServiceInput, actor: Actor): Promise<Service> {
-      const existing = await this.getService(id);
+      const existing = await readService(id);
       if (!existing) throw new NotFoundError(SERVICE_NOT_FOUND);
 
       const patch: Partial<typeof services.$inferInsert> = {};
@@ -203,14 +205,14 @@ export function catalogStore(db: AppDb) {
       await db.update(services).set(patch).where(eq(services.id, id));
       await recordAudit(db, actor, "services.update", null, `${existing.name}: ${formatChanges(changes)}`);
 
-      const updated = await this.getService(id);
+      const updated = await readService(id);
       if (!updated) throw new NotFoundError(SERVICE_NOT_FOUND);
       return updated;
     },
 
     /** A service that already has editions stays: deleting it would orphan them. */
     async removeService(id: string, actor: Actor): Promise<Service> {
-      const existing = await this.getService(id);
+      const existing = await readService(id);
       if (!existing) throw new NotFoundError(SERVICE_NOT_FOUND);
 
       if ((await countEditions(db, id)) > 0) {
@@ -259,7 +261,7 @@ export function catalogStore(db: AppDb) {
     async createEdition(input: EditionInput, actor: Actor): Promise<EditionView> {
       const serviceId = input.serviceId?.trim();
       if (!serviceId) throw new CatalogError("Indica il servizio dell'edizione.");
-      const service = await this.getService(serviceId);
+      const service = await readService(serviceId);
       if (!service) throw new NotFoundError(SERVICE_NOT_FOUND);
 
       const startsOn = normalizeEditionDate(input.startsOn, "Data dell'edizione");
@@ -317,7 +319,7 @@ export function catalogStore(db: AppDb) {
           if ((await countParticipations(db, id)) > 0) {
             throw new CatalogError("L'edizione ha iscrizioni: non puoi cambiare servizio.");
           }
-          const service = await this.getService(serviceId);
+          const service = await readService(serviceId);
           if (!service) throw new NotFoundError(SERVICE_NOT_FOUND);
           diff("Servizio", existing.service.name, service.name);
           patch.serviceId = serviceId;

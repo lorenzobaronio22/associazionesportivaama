@@ -4,7 +4,7 @@ import { normalizeCardType } from "../domain/member-rules";
 import type { NumeratorInput } from "../domain/numerator-rules";
 import { numeratorStore } from "../domain/numerators";
 import type { AppContext } from "../types";
-import { readBody, requireActor, toHttpError } from "./http";
+import { domainHandler, readBody, requireActor } from "./http";
 
 export const numeratorRoutes = new Hono<AppContext>();
 
@@ -20,57 +20,50 @@ numeratorRoutes.get("/", async (c) => {
  * The next number for a card type. Read-only: looking at the number never
  * advances it, only creating the card does.
  */
-numeratorRoutes.get("/next", async (c) => {
-  await requireActor(c);
-  try {
+numeratorRoutes.get(
+  "/next",
+  domainHandler<"/next">(async (c) => {
+    await requireActor(c);
     const type = normalizeCardType(c.req.query("type"));
     return c.json(await numeratorStore(createDb(c.env)).nextNumber(type));
-  } catch (error) {
-    toHttpError(error);
-  }
-});
+  }),
+);
 
-numeratorRoutes.post("/", async (c) => {
-  const actor = await requireActor(c);
-  const body = await readBody<NumeratorInput>(c.req.raw);
-
-  try {
+numeratorRoutes.post(
+  "/",
+  domainHandler<"/">(async (c) => {
+    const actor = await requireActor(c);
+    const body = await readBody<NumeratorInput>(c.req.raw);
     const numerator = await numeratorStore(createDb(c.env)).create(body, actor);
     return c.json({ numerator }, 201);
-  } catch (error) {
-    toHttpError(error);
-  }
-});
+  }),
+);
 
-numeratorRoutes.patch("/:id", async (c) => {
-  const actor = await requireActor(c);
-  const body = await readBody<NumeratorInput>(c.req.raw);
-
-  try {
+numeratorRoutes.patch(
+  "/:id",
+  domainHandler<"/:id">(async (c) => {
+    const actor = await requireActor(c);
+    const body = await readBody<NumeratorInput>(c.req.raw);
     const numerator = await numeratorStore(createDb(c.env)).update(c.req.param("id"), body, actor);
     return c.json({ numerator });
-  } catch (error) {
-    toHttpError(error);
-  }
-});
+  }),
+);
 
 /** Archives the numerator (soft delete): the card type is then free for a new one. */
-numeratorRoutes.delete("/:id", async (c) => {
-  const actor = await requireActor(c);
-  try {
+numeratorRoutes.delete(
+  "/:id",
+  domainHandler<"/:id">(async (c) => {
+    const actor = await requireActor(c);
     const numerator = await numeratorStore(createDb(c.env)).remove(c.req.param("id"), actor);
     return c.json({ numerator });
-  } catch (error) {
-    toHttpError(error);
-  }
-});
+  }),
+);
 
-numeratorRoutes.post("/:id/restore", async (c) => {
-  const actor = await requireActor(c);
-  try {
+numeratorRoutes.post(
+  "/:id/restore",
+  domainHandler<"/:id/restore">(async (c) => {
+    const actor = await requireActor(c);
     const numerator = await numeratorStore(createDb(c.env)).restore(c.req.param("id"), actor);
     return c.json({ numerator });
-  } catch (error) {
-    toHttpError(error);
-  }
-});
+  }),
+);

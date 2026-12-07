@@ -65,8 +65,9 @@ describe("toHttpError", () => {
     expect(caught).toBeInstanceOf(HTTPException);
     const error = caught as HTTPException;
     expect(error.status).toBe(404);
-    expect(error.res?.headers.get("content-type")).toContain("application/json");
-    expect(await (error.res as Response).json()).toEqual({ message: "Associato non trovato." });
+    expect(error.message).toBe("Associato non trovato.");
+    // The JSON body is built once, by `onError`, for every HTTPException.
+    expect(error.res).toBeUndefined();
   });
 
   it("maps any other domain failure to a 400 with its Italian message", async () => {
@@ -75,8 +76,8 @@ describe("toHttpError", () => {
     expect(caught).toBeInstanceOf(HTTPException);
     const error = caught as HTTPException;
     expect(error.status).toBe(400);
-    expect(error.res?.headers.get("content-type")).toContain("application/json");
-    expect(await (error.res as Response).json()).toEqual({ message: "Il nome è obbligatorio." });
+    expect(error.message).toBe("Il nome è obbligatorio.");
+    expect(error.res).toBeUndefined();
   });
 
   it("rethrows anything that is not a domain error untouched", () => {
