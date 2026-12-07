@@ -1,0 +1,173 @@
+---
+name: verify-iam
+description: "Drive the IAM association app (Vite + React SPA on a Cloudflare Worker) the way a person does, against a real local instance with local D1, and capture evidence. Use for /verify-iam, \"verify this change in the app\", \"prove the members flow works\", or whenever a UI, /api or MCP change needs proof beyond `npm test`."
+disable-model-invocation: true
+---
+
+# Verify IAM
+
+This is the app-level proof loop for **iam-app**: a Vite + React SPA and a Hono
+Worker in one origin, reading and writing D1 through Drizzle. It exists because
+`npm run verify` is deliberately offline — it never launches the app, never
+touches `.wrangler/` and never opens a browser. Use this skill when the question
+is "does the real app do this?", and `npm run verify` when the question is "is
+the tree still sound?".
+
+Read this file cold; it assumes no previous chat.
+
+Feature-specific journeys live in `features/` (index in `features/README.md`).
+
+## Launch
+
+**Reuse the instance that is already running, unless there is none.** Vite's
+command lock refuses a second dev server for this project ("Found another Vite
+dev process for this project at http://localhost:5173/ (PID …)"), so a second
+`npm run dev` fails.
+
+```bash
+# Is something already serving this repo?
+lsof -nP -iTCP:5173 -sTCP:LISTEN
+curl -s http://localhost:5173/api/health      # {"ok":true}
+```
+
+Start only when nothing answers:
+
+```bash
+npm run dev > .verification/dev-server.log 2>&1 &
+echo $!    # record this PID; it is the only process cleanup may kill
+```
+
+- Port **5173**, URL **`http://localhost:5173`**. `npm run dev` binds
+  `localhost`, which on macOS resolves to `::1`; `http://127.0.0.1:5173` does
+  **not** answer (verified 2026-12-07). Do not "fix" that with `--host`, and do
+  not pass `--bypass-lock` to get a second instance: two writers sharing
+  `.wrangler/state` is exactly the corruption this rule prevents.
+- Data is local D1 in `.wrangler/state/v3/d1`. A usable instance means the
+  schema is applied; on an instance **you** created, the documented empty-state
+  path is `rm -rf .wrangler/state && npm run db:migrate:local`. That deletes
+  local dev data: never run it against the person's instance — ask first.
+- `.dev.vars` supplies `APP_URL`, `ALLOWED_EMAILS` and the auth secret. With a
+  `localhost`/`127.0.0.1` `APP_URL`, `worker/domain/access.ts` allows **any**
+  email to sign up, so verification never needs an allowlist edit or a real
+  credential.
+- First load compiles the SPA on demand: the health route answers before the
+  shell is ready. Wait for the login screen to render, not just for the port.
+- Teardown is `kill <recorded PID>`. Never `pkill -f`, `killall` or a pattern
+  match — the agent's own command line can contain the same words.
+
+## Doctor
+
+Read-only, run before the first drive and again after anything surprising:
+
+```bash
+curl -s http://localhost:5173/api/health
+# {"ok":true}
+
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5173/api/members
+# 401 — the auth middleware is alive and answering JSON without a session
+
+curl -s http://localhost:5173/api/members | head -c 120
+# {"message":"Autenticazione richiesta."}
+
+lsof -nP -iTCP:5173 -sTCP:LISTEN
+# one `node` line: Vite for this repo
+```
+
+Interpretation:
+
+- health 200 but `/api/members` 500 → D1 or `.dev.vars` is missing; read
+  `.verification/dev-server.log` (it prints `Using secrets defined in .dev.vars`
+  when the file was found).
+- `/api/members` 200 without a cookie → you are talking to something else, or a
+  proxy is stripping auth. Stop.
+- Port owned by a process that is not this repo's Vite → do not drive it.
+
+## Drive
+
+Harness: the agent's Chromium browser over CDP — `preview_open`,
+`preview_snapshot`, `preview_click`, `preview_type`, `preview_wait`,
+`preview_evaluate`, `preview_screenshot`, `preview_logs`. Playwright and Cypress
+are **not** installed in this repo; do not add them for a one-off proof.
+
+Rules that make the difference here:
+
+- `preview_snapshot` returns a `uid` per node. Every re-render invalidates them:
+  after each click, type or navigation, take a fresh snapshot before the next
+  action.
+- Prefer stable handles: `id` (`#member-name`, `#card-amount`, `#edition-start`),
+  or the accessible name. Interactive controls carry Italian `aria-label`s
+  (`Modifica <nome>`, `Archivia <nome>`, `Aggiungi associato`,
+  `Tipo di tessera su cui calcolare lo stato`).
+- Forms are React controlled. `preview_type` sends real input events and is the
+  only correct way to fill them; setting `element.value` in
+  `preview_evaluate` leaves state untouched and the form submits empty.
+- The members list switches layouts at `md` (768px): cards below, a table above.
+  Both expose the same `aria-label`s, so one recipe covers both.
+- After a journey, read `preview_logs` (console + network). A failed `/api` call
+  shows up there before it shows up in the UI toast.
+
+Sign in or create an account (local only, any address works):
+
+1. `preview_open http://localhost:5173/login`.
+2. Click **Crea un account** (button under the form).
+3. Fill `#name`, `#email` (use `<something>@example.test`), `#password`
+   (minimum 8 characters — `worker/domain/password-rules.ts`).
+4. Click **Registrati**. Success lands on `/` with the sidebar and the members
+   list.
+
+## Evidence
+
+Write evidence to `.verification/<YYYY-MM-DD>-<feature>/` (gitignored). Never
+inside `.agents/skills/` and never committed.
+
+For each proof capture all three:
+
+1. **The action**: what you clicked/typed, with the exact handle used.
+2. **The visible end state**: `preview_screenshot` into the evidence directory,
+   plus the exact strings read from the snapshot (e.g. the count line
+   `4 associati.` and the row `Collaudo Verifica`).
+3. **The side effect**: this app appends every mutation to `audit_log`, which is
+   the strongest proof that the write went through the real path:
+
+```bash
+npx wrangler d1 execute iam-app --local --json \
+  --command "select actor_label, source, action, detail from audit_log order by created_at desc limit 3"
+```
+
+`source` is `web` or `mcp`, `actor_label` is the signed-in email, `action` is
+e.g. `members.create`, and `detail` is the Italian field diff. A screen that
+changed without a matching row is not proof.
+
+Proof standards: exercise the real user path (no internal setters, no test-only
+endpoints), capture the action **and** the resulting state, verify the side
+effect, and keep the evidence when you tear the run down.
+
+## Cleanup
+
+- Kill only the dev server **you** started, by recorded PID. If you reused the
+  person's running instance, leave it running.
+- Remove the data you created through the UI, not with SQL: archive the test
+  member with **Archivia <nome>** (reversible from **Cessati**), archive test
+  editions/numerators with their own dialogs. A test member left in the list is
+  residue the next run will trip over.
+- Close the browser tab you opened.
+- `.verification/…` stays: it is the proof, not scratch.
+
+## Helpers
+
+No scripts are shipped. The commands above are the helpers — run them verbatim.
+
+If a helper is ever added to this skill: make it executable (`chmod +x`), show
+its invocation in this file, give destructive commands a `--dry-run`, print JSON,
+and make error messages say what the agent should do next.
+
+## Prove it before handing it over
+
+A generated skill that was never executed is a draft. After changing this file or
+a feature file, run Launch → Doctor → one mapped journey → Evidence → Cleanup
+once, and keep the evidence. If a step failed, fix the step — not the journey.
+
+When the app changes: update the matching feature file in the same change (the
+`AGENTS.md` table names the trigger). Periodically, re-drive every feature and
+reconcile it against source; a feature that cannot be reached is recorded with
+its concrete prerequisite, never weakened into a pass.

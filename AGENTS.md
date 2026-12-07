@@ -124,6 +124,7 @@ not a warning.
 | an HTTP status mapping or an error message | `worker/routes/http.test.ts` |
 | `wrangler.jsonc` vars, bindings or `compatibility_date` | `npm run types`, then commit `worker-configuration.d.ts` |
 | `drizzle/migrations` or `worker/db/schema.ts` | `npm run verify:db` |
+| a user-facing route, label, aria-label/id or precondition (env var, table, allowlist entry) | the matching file in `.agents/skills/verify-iam/features/` |
 
 Covered today: the pure domain rules, the vocabulary and the `/api` error
 contract (`worker/routes/http.test.ts`: `toHttpError`, `app.onError`,
