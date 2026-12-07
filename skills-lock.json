@@ -1,5 +1,13 @@
 {
   "skills": {
+    "codebase-architecture": {
+      "commit": "5baae5b03687d64174fee6506d392726a5a6d8f4",
+      "computedHash": "fcb58d658ddcdc10b408c4a0f18d278ecff80bc5279c21d71b61c06cdc5fae33",
+      "installMode": "copy",
+      "skillPath": "skills/codebase-architecture/SKILL.md",
+      "source": "mblode/agent-skills",
+      "sourceType": "github"
+    },
     "deslop": {
       "commit": "dc596cc050ee187d0a3d67360e764e4c8238f543",
       "computedHash": "104e1041830c5ad58da3805289a77dbba4eee7dd96d4547b3eaeecbd761618d8",
@@ -19,6 +27,13 @@
       "computedHash": "4dee4ec2edcaf15a52f1a9288e35695376dfebc601a942277a96fa4eb40f1ef9",
       "skillPath": "skills/shadcn/SKILL.md",
       "source": "shadcn-ui/ui",
+      "sourceType": "github"
+    },
+    "thermo-nuclear-code-quality-review": {
+      "commit": "dc596cc050ee187d0a3d67360e764e4c8238f543",
+      "computedHash": "705eb32106f0fec9c9e9b4afccb6156f17f6e8829368e54cd5b53f10e4374340",
+      "skillPath": "cursor-team-kit/skills/thermo-nuclear-code-quality-review/SKILL.md",
+      "source": "cursor/plugins",
       "sourceType": "github"
     }
   },
