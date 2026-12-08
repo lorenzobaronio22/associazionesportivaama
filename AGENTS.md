@@ -49,10 +49,13 @@ open `add <name> --diff` and port the part that matters.
 | `npm run verify:typecheck` | `tsc -b --force`, ignoring cached build info |
 | `npm run verify:generated` | Fail if `worker-configuration.d.ts` is stale |
 | `npm run verify:db` | Fail if migrations do not rebuild, match the journal, or cover `schema.ts` |
+| `npm run verify:immutable` | Fail if an applied migration was edited, deleted or never sealed |
 | `npm run verify:size` | Fail if a source file grew past its cap, or an exception line went stale |
+| `npm run verify:test-files` | Fail if a test file sits outside vitest's `include` |
 | `npm run verify:test` | Vitest, dot reporter |
 | `npm run deploy` | Build and `wrangler deploy` |
 | `npm run db:generate` | Drizzle migration from `worker/db/schema.ts` |
+| `npm run db:seal` | Record the checksum of each new migration (append-only: never rewrites one) |
 | `npm run db:migrate:local` | Apply migrations to the local D1 |
 | `npm run db:migrate:remote` | Apply migrations to the production D1 |
 
@@ -99,6 +102,20 @@ files already over it are listed there with their reason, and the list only
 shrinks — a file that is gone or back under the cap fails until its line is
 deleted. Tests are exempt: they grow with behaviour by design.
 
+`immutable` runs `scripts/check-migrations-immutable.mjs`: every `.sql` in
+`drizzle/migrations` has a sha256 in `drizzle/migrations.checksums.json`, written
+by `npm run db:seal` when the migration is added. `verify:db` proves the
+migrations rebuild a database and match the journal, and an edit in place still
+does both — a changed digest is the only thing that catches it, and by then the
+change is already on a remote database. Sealing only appends: it refuses an
+existing digest, and refuses to forget a migration that disappeared, so a real
+change needs the next numbered file.
+
+`test-files` runs `scripts/check-test-layout.mjs`: it reads `test.include` from
+`vitest.config.ts` and fails on a `*.test.*` or `*.spec.*` file that no pattern
+matches, because vitest would never run it and the suite would go green without
+it. It also fails when a pattern matches no file at all.
+
 ## Generated files
 
 `worker-configuration.d.ts` is committed on purpose: `tsconfig.worker.json` reads
@@ -126,9 +143,10 @@ not a warning.
   follow-up".
 - Every bug fix ships with a regression test that fails before the fix.
 - Tests sit next to the code they cover: `worker/**/*.test.ts`. New pure logic
-  goes into `worker/domain/member-rules.ts` (no drizzle, no env, no I/O) so it
-  stays unit-testable in node. Do not test private helpers of `members.ts`; move
-  the rule into `member-rules.ts` instead.
+goes into `worker/domain/member-rules.ts` (no drizzle, no env, no I/O) so it
+stays unit-testable in node. Do not test private helpers of `members.ts`; move
+the rule into `member-rules.ts` instead. `npm run verify:test-files` fails on a
+test placed anywhere vitest's `include` does not reach.
 - Assert the Italian message strings exactly (`expect(error.message).toBe(...)`).
   They are the API contract: the SPA and MCP clients show them verbatim. The
   handler-level strings are part of it too: `"Risorsa non trovata."` for an
@@ -154,7 +172,8 @@ not a warning.
 | a domain enum value or its Italian label | `worker/domain/member-fields.test.ts` |
 | an HTTP status mapping or an error message | `worker/routes/http.test.ts` |
 | `wrangler.jsonc` vars, bindings or `compatibility_date` | `npm run types`, then commit `worker-configuration.d.ts` |
-| `drizzle/migrations` or `worker/db/schema.ts` | `npm run verify:db` |
+| `drizzle/migrations` or `worker/db/schema.ts` | `npm run verify:db`, then `npm run db:seal` for the new migration — never for an applied one |
+| where a test file lives | `worker/**/*.test.ts`, or extend `vitest.config.ts` — `npm run verify:test-files` fails on a file vitest would skip |
 | an import that crosses a zone (route → Drizzle, SPA → `worker/**`, domain → routes) | `eslint.config.js`: the failure names the zone, nothing else will notice |
 | a source file crossing 400 lines | `scripts/check-file-size.mjs` — split the file, do not raise the cap |
 | a user-facing route, label, aria-label/id or precondition (env var, table, allowlist entry) | the matching file in `.agents/skills/verify-iam/features/` |
@@ -170,7 +189,8 @@ credentials), and the SPA.
 - Do not edit `wrangler.jsonc` vars or secrets; never commit `.dev.vars` or
   `.env`.
 - Migrations are append-only: never edit an applied migration, add the next
-  numbered file.
+  numbered file. `npm run db:seal` records the new one; `verify:immutable`
+  fails on an edited, deleted or unsealed file.
 - Do not change an HTTP status mapping or an error string without a test.
 - Do not add a dependency without saying why in the change description.
 - Do not commit, push or deploy unless the person asked for it.

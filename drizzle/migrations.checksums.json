@@ -1,0 +1,29 @@
+{
+  "note": "Sealed by `npm run db:seal`. An applied migration never changes: add the next numbered file instead. `npm run verify:immutable` fails on an edited, deleted or unsealed migration.",
+  "migrations": [
+    {
+      "file": "0000_past_sabretooth.sql",
+      "sha256": "0fca76fc035e4acd4a3b21cf4aba17f759fd812034f8f7c54e62bb28265a8b77"
+    },
+    {
+      "file": "0001_member_attributes.sql",
+      "sha256": "0fedd81b61e62fadc0430742d38063797cff4bd998c9a0a6eeaa054ae4035ef2"
+    },
+    {
+      "file": "0002_member_cards.sql",
+      "sha256": "a3c59ed9bf371d3ea11dcd0db72d98866f4123c18d337c5a1e96b02b9ee86575"
+    },
+    {
+      "file": "0003_chunky_beast.sql",
+      "sha256": "81468e79ec3ea4227d967fabbd5e270d8536de22a955b9fdccdb2699b2dd2321"
+    },
+    {
+      "file": "0004_fast_toad_men.sql",
+      "sha256": "74cce2501a91e820e12824d150009619777f956aa3112b1104466c3174de3d9f"
+    },
+    {
+      "file": "0005_clumsy_wilson_fisk.sql",
+      "sha256": "daa6aea2158082c84d0c7d0f550a63b294d3472d212ef048b9520a0225e75a3c"
+    }
+  ]
+}
