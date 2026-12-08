@@ -1,4 +1,4 @@
-import { centsToInput, type EditionView } from "@/lib/api";
+import { centsToInput, type EditionView, type ParticipationView, type Service } from "@/lib/api";
 import type {
   ContributionKind,
   Issuer,
@@ -15,6 +15,15 @@ export interface ServiceForm {
 
 export function emptyServiceForm(): ServiceForm {
   return { name: "", category: "event", description: "" };
+}
+
+export function serviceFormFrom(service: Service): ServiceForm {
+  return {
+    id: service.id,
+    name: service.name,
+    category: service.category,
+    description: service.description ?? "",
+  };
 }
 
 export interface EditionForm {
@@ -66,4 +75,18 @@ export interface ParticipationForm {
   vatNote: string;
   basis: string | null;
   cancelled: boolean;
+}
+
+export function participationFormFrom(participation: ParticipationView): ParticipationForm {
+  return {
+    id: participation.id,
+    name: participation.member.name,
+    kind: participation.contributionKind,
+    amount: centsToInput(participation.amountCents),
+    notes: participation.notes ?? "",
+    vatRegime: "",
+    vatNote: "",
+    basis: participation.vatBasis,
+    cancelled: Boolean(participation.cancelledAt),
+  };
 }

@@ -24,6 +24,7 @@ import {
   assertExpiryOrder,
   cardLabel,
   cardSummary,
+  diffRecorder,
   formatChanges,
   formatEuro,
   formatItDate,
@@ -202,6 +203,13 @@ export function memberStore(db: AppDb) {
     return toMember(row, cardRows.map(toCard));
   };
 
+  /** A member that vanished mid-request is a 404, never a 500. */
+  const readMemberOrThrow = async (id: string): Promise<Member> => {
+    const member = await readMember(id);
+    if (!member) throw new NotFoundError(MEMBER_NOT_FOUND);
+    return member;
+  };
+
   return {
     /**
      * Members in alphabetical order. Former members — including archived ones —
@@ -247,8 +255,9 @@ export function memberStore(db: AppDb) {
       const name = normalizeName(input.name);
       const ruolo = normalizeRuolo(input.ruolo, "socio");
 
+      const id = crypto.randomUUID();
       const values: typeof members.$inferInsert = {
-        id: crypto.randomUUID(),
+        id,
         name,
         birthDate: normalizeDate(input.birthDate, "Data di nascita"),
         birthPlace: normalizeText(input.birthPlace, PLACE_MAX, "Luogo di nascita"),
@@ -275,9 +284,7 @@ export function memberStore(db: AppDb) {
       await db.insert(members).values(values);
       await recordAudit(db, actor, "members.create", values.id, `Creato: ${name} (${RUOLO_LABELS[ruolo]})`);
 
-      const created = await readMember(values.id as string);
-      if (!created) throw new NotFoundError(MEMBER_NOT_FOUND);
-      return created;
+      return readMemberOrThrow(id);
     },
 
     async update(id: string, input: MemberInput, actor: Actor): Promise<Member> {
@@ -286,9 +293,7 @@ export function memberStore(db: AppDb) {
 
       const patch: Partial<typeof members.$inferInsert> = {};
       const changes: FieldChange[] = [];
-      const diff = (label: string, before: string | null, after: string | null) => {
-        if ((before ?? "") !== (after ?? "")) changes.push({ label, before, after });
-      };
+      const diff = diffRecorder(changes);
 
       if (hasField(input, "name")) {
         if (typeof input.name !== "string") throw new MemberError("Il nome non può essere vuoto.");
@@ -396,9 +401,7 @@ export function memberStore(db: AppDb) {
       await db.update(members).set(patch).where(eq(members.id, id));
       await recordAudit(db, actor, "members.update", id, formatChanges(changes));
 
-      const updated = await readMember(id);
-      if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
-      return updated;
+      return readMemberOrThrow(id);
     },
 
     /**
@@ -422,9 +425,7 @@ export function memberStore(db: AppDb) {
         id,
         `Archiviato: ${existing.name} (tessere conservate: ${existing.cards.length})`,
       );
-      const updated = await readMember(id);
-      if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
-      return updated;
+      return readMemberOrThrow(id);
     },
 
     async restore(id: string, actor: Actor): Promise<Member> {
@@ -438,9 +439,7 @@ export function memberStore(db: AppDb) {
         .set({ status: "active", deletedAt: null, updatedAt: now })
         .where(eq(members.id, id));
       await recordAudit(db, actor, "members.restore", id, `Ripristinato: ${existing.name}`);
-      const updated = await readMember(id);
-      if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
-      return updated;
+      return readMemberOrThrow(id);
     },
 
     async addCard(memberId: string, input: CardInput, actor: Actor): Promise<Member> {
@@ -515,9 +514,7 @@ export function memberStore(db: AppDb) {
         `Aggiunta: ${cardSummary(type, tier, stored?.cardNumber ?? plan.cardNumber, expiresOn)}`,
       );
 
-      const updated = await readMember(memberId);
-      if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
-      return updated;
+      return readMemberOrThrow(memberId);
     },
 
     async updateCard(memberId: string, cardId: string, input: CardInput, actor: Actor): Promise<Member> {
@@ -550,9 +547,7 @@ export function memberStore(db: AppDb) {
       await assertCardPeriodFree(db, memberId, type, issuedOn, expiresOn, card.id);
 
       const changes: FieldChange[] = [];
-      const diff = (label: string, before: string | null, after: string | null) => {
-        if ((before ?? "") !== (after ?? "")) changes.push({ label, before, after });
-      };
+      const diff = diffRecorder(changes);
       diff("Tipo", CARD_TYPE_LABELS[card.type], CARD_TYPE_LABELS[type]);
       diff(
         "Livello",
@@ -579,9 +574,7 @@ export function memberStore(db: AppDb) {
         `${cardLabel(type, tier)}: ${formatChanges(changes)}`,
       );
 
-      const updated = await readMember(memberId);
-      if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
-      return updated;
+      return readMemberOrThrow(memberId);
     },
 
     /** Removing a card fixes a data-entry mistake; the audit log keeps the detail. */
@@ -602,9 +595,7 @@ export function memberStore(db: AppDb) {
         `Rimossa: ${cardSummary(card.type, card.tier, card.cardNumber, card.expiresOn)}`,
       );
 
-      const updated = await readMember(memberId);
-      if (!updated) throw new NotFoundError(MEMBER_NOT_FOUND);
-      return updated;
+      return readMemberOrThrow(memberId);
     },
 
     async recentActivity(limit = 50) {

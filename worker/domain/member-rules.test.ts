@@ -4,6 +4,7 @@ import {
   assertExpiryOrder,
   cardLabel,
   cardSummary,
+  diffRecorder,
   formatChanges,
   formatEuro,
   formatItDate,
@@ -26,6 +27,7 @@ import {
   renewalOf,
   resolveExpiry,
   type MemberCard,
+  type FieldChange,
   type MemberInput,
 } from "./member-rules";
 
@@ -489,6 +491,23 @@ describe("cardLabel / cardSummary", () => {
     expect(cardSummary("csen_member", null, null, "2027-02-01")).toBe(
       "Tessera CSEN · scade il 01/02/2027",
     );
+  });
+});
+
+describe("diffRecorder", () => {
+  it("records only the values that actually moved", () => {
+    const changes: FieldChange[] = [];
+    const diff = diffRecorder(changes);
+    diff("Nome", "Anna", "Anna");
+    diff("Note", null, "");
+    diff("Telefono", null, "3331234567");
+    expect(changes).toEqual([{ label: "Telefono", before: null, after: "3331234567" }]);
+  });
+
+  it("keeps cleared values as explicit changes", () => {
+    const changes: FieldChange[] = [];
+    diffRecorder(changes)("Email", "anna@example.com", null);
+    expect(formatChanges(changes)).toBe("Email: anna@example.com → —");
   });
 });
 

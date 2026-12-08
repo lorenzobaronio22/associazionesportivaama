@@ -347,6 +347,18 @@ export function oneLine(value: string | null): string {
   return text.length === 0 ? "—" : text;
 }
 
+/**
+ * The one comparison rule behind every audit diff: a value that did not move
+ * is not a change, and `null` reads the same as an empty string.
+ */
+export function diffRecorder(
+  changes: FieldChange[],
+): (label: string, before: string | null, after: string | null) => void {
+  return (label, before, after) => {
+    if ((before ?? "") !== (after ?? "")) changes.push({ label, before, after });
+  };
+}
+
 /** Human-readable diff, stored in `audit_log.detail` and shown in the UI. */
 export function formatChanges(changes: FieldChange[]): string {
   return changes.map((change) => `${change.label}: ${oneLine(change.before)} → ${oneLine(change.after)}`).join("; ");

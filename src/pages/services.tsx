@@ -1,72 +1,45 @@
-import { CalendarDays, CircleAlert, Pencil, Plus, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { CalendarDays, Pencil, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { EditionTable } from "@/components/services/edition-table";
-import { ParticipationList } from "@/components/services/participation-list";
-
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+  DeleteEditionDialog,
+  type DeleteEditionDraft,
+} from "@/components/services/delete-edition-dialog";
+import { DeleteServiceDialog } from "@/components/services/delete-service-dialog";
+import { EditionDialog } from "@/components/services/edition-dialog";
+import { EditionTable } from "@/components/services/edition-table";
+import { RosterDialog } from "@/components/services/roster-dialog";
+import { ServiceDialog } from "@/components/services/service-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Combobox } from "@/components/ui/combobox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  api,
-  centsToInput,
-  formatDay,
-  messageOf,
-  readCents,
-  type EditionInput,
-  type EditionView,
-  type Member,
-  type ParticipationView,
-  type Service,
-  type ServiceInput,
-} from "@/lib/api";
-import {
-  CONTRIBUTION_KINDS,
-  CONTRIBUTION_KIND_LABELS,
-  ISSUERS,
-  ISSUER_LABELS,
-  SERVICE_CATEGORIES,
-  SERVICE_CATEGORY_LABELS,
-  VAT_REGIMES,
-  VAT_REGIME_LABELS,
-  VAT_UNDETERMINED_LABEL,
-  type ContributionKind,
-  type Issuer,
-  type ServiceCategory,
-  type VatRegime,
-} from "@/lib/catalog-fields";
+import { api, messageOf, type EditionView, type Member, type Service } from "@/lib/api";
+import { SERVICE_CATEGORY_LABELS } from "@/lib/catalog-fields";
 import {
   editionFormFrom,
   emptyEditionForm,
-  emptyEnrol,
   emptyServiceForm,
+  serviceFormFrom,
   type EditionForm,
-  type EnrolForm,
-  type ParticipationForm,
   type ServiceForm,
 } from "@/lib/service-form";
 
+/**
+ * The catalogue, its editions and their rosters. The page owns the data and
+ * which dialog is open; every form, its errors and its own calls live in the
+ * dialog that shows them.
+ */
 export default function ServicesPage() {
   const [services, setServices] = useState<Service[]>([]);
   const [editions, setEditions] = useState<EditionView[]>([]);
@@ -75,27 +48,10 @@ export default function ServicesPage() {
 
   const [serviceDraft, setServiceDraft] = useState<ServiceForm | null>(null);
   const [editionDraft, setEditionDraft] = useState<EditionForm | null>(null);
-  /** Field-level validation: the message stays under the control, not in a toast. */
-  const [editionPriceError, setEditionPriceError] = useState<string | null>(null);
-
   const [roster, setRoster] = useState<EditionView | null>(null);
-  const [participations, setParticipations] = useState<ParticipationView[]>([]);
-  const [rosterLoading, setRosterLoading] = useState(false);
-  const [members, setMembers] = useState<Member[] | null>(null);
-  const [enrol, setEnrol] = useState<EnrolForm>(emptyEnrol());
-  const [enrolMemberError, setEnrolMemberError] = useState<string | null>(null);
-  const [enrolAmountError, setEnrolAmountError] = useState<string | null>(null);
-  const [participationForm, setParticipationForm] = useState<ParticipationForm | null>(null);
-  const [participationAmountError, setParticipationAmountError] = useState<string | null>(null);
-  const [participationVatError, setParticipationVatError] = useState<string | null>(null);
-  const [deleteDraft, setDeleteDraft] = useState<{ edition: EditionView; active: number } | null>(
-    null,
-  );
   const [serviceToDelete, setServiceToDelete] = useState<Service | null>(null);
+  const [deleteDraft, setDeleteDraft] = useState<DeleteEditionDraft | null>(null);
   const [detailTab, setDetailTab] = useState<"edizioni" | "archiviate">("edizioni");
-  const [rosterTab, setRosterTab] = useState<"iscritti" | "iscrivi">("iscritti");
-
-  const [busy, setBusy] = useState(false);
 
   const loadAll = useCallback(async () => {
     const [serviceList, editionList] = await Promise.all([
@@ -116,6 +72,19 @@ export default function ServicesPage() {
       .catch((error: unknown) => toast.error(messageOf(error)))
       .finally(() => setLoading(false));
   }, [loadAll]);
+
+  /**
+   * The member list is read once per page visit and shared by every roster:
+   * a ref keeps the loader stable, so opening a second roster neither refetches
+   * it nor retriggers the first roster's effect.
+   */
+  const membersCache = useRef<Member[] | null>(null);
+  const loadMembers = useCallback(async (): Promise<Member[]> => {
+    if (membersCache.current) return membersCache.current;
+    const loaded = (await api.listMembers()).members;
+    membersCache.current = loaded;
+    return loaded;
+  }, []);
 
   const selected = services.find((service) => service.id === selectedId) ?? null;
   const serviceEditions = useMemo(
@@ -143,70 +112,10 @@ export default function ServicesPage() {
     return counts;
   }, [editions]);
 
-  async function saveService() {
-    if (!serviceDraft) return;
-    setBusy(true);
-    try {
-      const payload: ServiceInput = {
-        name: serviceDraft.name.trim(),
-        category: serviceDraft.category,
-        description: serviceDraft.description.trim() || null,
-      };
-      if (serviceDraft.id) await api.updateService(serviceDraft.id, payload);
-      else await api.createService(payload);
-      toast.success(serviceDraft.id ? "Servizio aggiornato." : "Servizio creato.");
-      setServiceDraft(null);
-      await loadAll();
-    } catch (error) {
-      toast.error(messageOf(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function removeService() {
-    if (!serviceToDelete) return;
-    setBusy(true);
-    try {
-      await api.deleteService(serviceToDelete.id);
-      toast.success("Servizio eliminato.");
-      setServiceToDelete(null);
-      setSelectedId(null);
-      await loadAll();
-    } catch (error) {
-      toast.error(messageOf(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function saveEdition() {
-    if (!editionDraft) return;
-    const price = readCents(editionDraft.price, "Prezzo");
-    setEditionPriceError(price.error);
-    if (price.error) return;
-
-    setBusy(true);
-    try {
-      const payload: EditionInput = {
-        serviceId: editionDraft.serviceId,
-        startsOn: editionDraft.startsOn,
-        endsOn: editionDraft.endsOn || null,
-        location: editionDraft.location.trim() || null,
-        issuer: editionDraft.issuer || null,
-        priceCents: price.cents,
-        notes: editionDraft.notes.trim() || null,
-      };
-      if (editionDraft.id) await api.updateEdition(editionDraft.id, payload);
-      else await api.createEdition(payload);
-      toast.success(editionDraft.id ? "Edizione aggiornata." : "Edizione creata.");
-      setEditionDraft(null);
-      await loadAll();
-    } catch (error) {
-      toast.error(messageOf(error));
-    } finally {
-      setBusy(false);
-    }
+    setServiceToDelete(null);
+    setSelectedId(null);
+    await loadAll();
   }
 
   /**
@@ -231,26 +140,6 @@ export default function ServicesPage() {
     }
   }
 
-  async function confirmRemoveEdition() {
-    if (!deleteDraft) return;
-    setBusy(true);
-    try {
-      await api.deleteEdition(deleteDraft.edition.id, true);
-      toast.success(
-        deleteDraft.active === 1
-          ? "Edizione archiviata: 1 iscrizione annullata."
-          : `Edizione archiviata: ${deleteDraft.active} iscrizioni annullate.`,
-      );
-      if (roster?.id === deleteDraft.edition.id) setRoster(null);
-      setDeleteDraft(null);
-      await loadAll();
-    } catch (error) {
-      toast.error(messageOf(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function restoreEdition(edition: EditionView) {
     try {
       await api.restoreEdition(edition.id);
@@ -258,148 +147,6 @@ export default function ServicesPage() {
       await loadAll();
     } catch (error) {
       toast.error(messageOf(error));
-    }
-  }
-
-  function openNewEdition(serviceId: string) {
-    setEditionPriceError(null);
-    setEditionDraft(emptyEditionForm(serviceId));
-  }
-
-  function openEditionForm(edition: EditionView) {
-    setEditionPriceError(null);
-    setEditionDraft(editionFormFrom(edition));
-  }
-
-  const refreshRoster = useCallback(async (editionId: string) => {
-    const result = await api.listEditionParticipations(editionId);
-    setParticipations(result.participations);
-  }, []);
-
-  async function openRoster(edition: EditionView) {
-    setRoster(edition);
-    setRosterTab("iscritti");
-    setEnrol(emptyEnrol());
-    setEnrolMemberError(null);
-    setEnrolAmountError(null);
-    setRosterLoading(true);
-    try {
-      const [list, memberList] = await Promise.all([
-        api.listEditionParticipations(edition.id),
-        members ? Promise.resolve({ members }) : api.listMembers(),
-      ]);
-      setParticipations(list.participations);
-      setMembers(memberList.members);
-      const firstActive = memberList.members.find((member) => !member.deletedAt)?.id ?? "";
-      setEnrol((current) => (current.memberId ? current : { ...current, memberId: firstActive }));
-    } catch (error) {
-      toast.error(messageOf(error));
-    } finally {
-      setRosterLoading(false);
-    }
-  }
-
-  async function addParticipation() {
-    if (!roster) return;
-    const amount = readCents(enrol.amount, "Importo");
-    const memberError = enrol.memberId ? null : "Scegli l'associato da iscrivere.";
-    setEnrolMemberError(memberError);
-    setEnrolAmountError(amount.error);
-    if (memberError || amount.error) return;
-
-    setBusy(true);
-    try {
-      await api.addParticipation(roster.id, {
-        memberId: enrol.memberId,
-        contributionKind: enrol.kind,
-        amountCents: amount.cents,
-        notes: enrol.notes.trim() || null,
-      });
-      toast.success("Associato iscritto.");
-      setEnrol(emptyEnrol());
-      await refreshRoster(roster.id);
-      setRosterTab("iscritti");
-    } catch (error) {
-      toast.error(messageOf(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function toggleCancelled(participation: ParticipationView) {
-    try {
-      await api.updateParticipation(participation.id, { cancelled: !participation.cancelledAt });
-      toast.success(participation.cancelledAt ? "Iscrizione ripristinata." : "Iscrizione annullata.");
-      if (roster) await refreshRoster(roster.id);
-    } catch (error) {
-      toast.error(messageOf(error));
-    }
-  }
-
-  function openParticipation(participation: ParticipationView) {
-    setParticipationAmountError(null);
-    setParticipationVatError(null);
-    setParticipationForm({
-      id: participation.id,
-      name: participation.member.name,
-      kind: participation.contributionKind,
-      amount: centsToInput(participation.amountCents),
-      notes: participation.notes ?? "",
-      vatRegime: "",
-      vatNote: "",
-      basis: participation.vatBasis,
-      cancelled: Boolean(participation.cancelledAt),
-    });
-  }
-
-  async function saveParticipation() {
-    if (!participationForm) return;
-    const amount = readCents(participationForm.amount, "Importo");
-    setParticipationAmountError(amount.error);
-    if (amount.error) return;
-
-    setBusy(true);
-    try {
-      await api.updateParticipation(participationForm.id, {
-        contributionKind: participationForm.kind,
-        amountCents: amount.cents,
-        notes: participationForm.notes.trim() || null,
-      });
-      toast.success("Iscrizione aggiornata.");
-      setParticipationForm(null);
-      if (roster) await refreshRoster(roster.id);
-    } catch (error) {
-      toast.error(messageOf(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function decideVat(recompute: boolean) {
-    if (!participationForm) return;
-    if (!recompute && !participationForm.vatRegime) {
-      setParticipationVatError("Scegli il regime IVA da applicare.");
-      return;
-    }
-
-    setBusy(true);
-    try {
-      await api.decideParticipationVat(
-        participationForm.id,
-        recompute
-          ? {}
-          : {
-              vatRegime: participationForm.vatRegime as VatRegime,
-              vatNote: participationForm.vatNote.trim() || null,
-            },
-      );
-      toast.success(recompute ? "Regime IVA ricalcolato." : "Regime IVA applicato.");
-      setParticipationForm(null);
-      if (roster) await refreshRoster(roster.id);
-    } catch (error) {
-      toast.error(messageOf(error));
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -491,14 +238,7 @@ export default function ServicesPage() {
                         variant="ghost"
                         size="icon"
                         aria-label={`Modifica ${selected.name}`}
-                        onClick={() =>
-                          setServiceDraft({
-                            id: selected.id,
-                            name: selected.name,
-                            category: selected.category,
-                            description: selected.description ?? "",
-                          })
-                        }
+                        onClick={() => setServiceDraft(serviceFormFrom(selected))}
                       >
                         <Pencil className="size-4" />
                       </Button>
@@ -528,7 +268,11 @@ export default function ServicesPage() {
                           Archiviate{archivedEditions.length > 0 ? ` (${archivedEditions.length})` : ""}
                         </TabsTrigger>
                       </TabsList>
-                      <Button size="sm" variant="outline" onClick={() => openNewEdition(selected.id)}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setEditionDraft(emptyEditionForm(selected.id))}
+                      >
                         <Plus className="size-4" /> Nuova edizione
                       </Button>
                     </div>
@@ -537,8 +281,8 @@ export default function ServicesPage() {
                         <EditionTable
                           editions={sortedEditions}
                           emptyText="Nessuna edizione: aggiungi quando e dove si tiene."
-                          onRoster={(edition) => void openRoster(edition)}
-                          onEdit={openEditionForm}
+                          onRoster={setRoster}
+                          onEdit={(edition) => setEditionDraft(editionFormFrom(edition))}
                           onDelete={(edition) => void removeEdition(edition)}
                           onRestore={(edition) => void restoreEdition(edition)}
                         />
@@ -547,8 +291,8 @@ export default function ServicesPage() {
                         <EditionTable
                           editions={sortedArchivedEditions}
                           emptyText="Nessuna edizione archiviata."
-                          onRoster={(edition) => void openRoster(edition)}
-                          onEdit={openEditionForm}
+                          onRoster={setRoster}
+                          onEdit={(edition) => setEditionDraft(editionFormFrom(edition))}
                           onDelete={(edition) => void removeEdition(edition)}
                           onRestore={(edition) => void restoreEdition(edition)}
                         />
@@ -562,518 +306,42 @@ export default function ServicesPage() {
         </div>
       )}
 
-      {/* Service form */}
-      <Dialog open={serviceDraft !== null} onOpenChange={(open) => !open && setServiceDraft(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{serviceDraft?.id ? "Modifica servizio" : "Nuovo servizio"}</DialogTitle>
-            <DialogDescription>
-              Il prezzo e le date si mettono sull'edizione: qui c'è solo la voce di catalogo.
-            </DialogDescription>
-          </DialogHeader>
-          {serviceDraft && (
-            <FieldGroup className="grid gap-3">
-              <Field>
-                <FieldLabel htmlFor="service-name">Nome</FieldLabel>
-                <Input
-                  id="service-name"
-                  autoFocus
-                  maxLength={80}
-                  value={serviceDraft.name}
-                  onChange={(event) =>
-                    setServiceDraft({ ...serviceDraft, name: event.target.value })
-                  }
-                  placeholder="Retreat sul Lago Maggiore"
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="service-category">Categoria</FieldLabel>
-                <NativeSelect
-                  id="service-category"
-                  value={serviceDraft.category}
-                  onChange={(event) =>
-                    setServiceDraft({
-                      ...serviceDraft,
-                      category: event.target.value as ServiceCategory,
-                    })
-                  }
-                >
-                  {SERVICE_CATEGORIES.map((category) => (
-                    <option key={category} value={category}>
-                      {SERVICE_CATEGORY_LABELS[category]}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="service-description">Descrizione</FieldLabel>
-                <Textarea
-                  id="service-description"
-                  rows={3}
-                  maxLength={500}
-                  value={serviceDraft.description}
-                  onChange={(event) =>
-                    setServiceDraft({ ...serviceDraft, description: event.target.value })
-                  }
-                  placeholder="A chi è rivolto, cosa comprende…"
-                />
-              </Field>
-            </FieldGroup>
-          )}
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setServiceDraft(null)}>
-              Annulla
-            </Button>
-            <Button onClick={() => void saveService()} disabled={busy}>
-              {busy && <Spinner />} Salva
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ServiceDialog
+        draft={serviceDraft}
+        onClose={() => setServiceDraft(null)}
+        onSaved={async () => {
+          setServiceDraft(null);
+          await loadAll();
+        }}
+      />
 
-      {/* Edition form */}
-      <Dialog open={editionDraft !== null} onOpenChange={(open) => !open && setEditionDraft(null)}>
-        <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{editionDraft?.id ? "Modifica edizione" : "Nuova edizione"}</DialogTitle>
-            <DialogDescription>
-              Il primo giorno è anche la data con cui si calcola il regime IVA delle iscrizioni.
-            </DialogDescription>
-          </DialogHeader>
-          {editionDraft && (
-            <FieldGroup className="grid gap-3 sm:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor="edition-start">Primo giorno</FieldLabel>
-                <Input
-                  id="edition-start"
-                  type="date"
-                  value={editionDraft.startsOn}
-                  onChange={(event) =>
-                    setEditionDraft({ ...editionDraft, startsOn: event.target.value })
-                  }
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="edition-end">Ultimo giorno</FieldLabel>
-                <Input
-                  id="edition-end"
-                  type="date"
-                  value={editionDraft.endsOn}
-                  onChange={(event) =>
-                    setEditionDraft({ ...editionDraft, endsOn: event.target.value })
-                  }
-                />
-                <FieldDescription>Vuoto se dura un giorno</FieldDescription>
-              </Field>
-              <Field className="sm:col-span-2">
-                <FieldLabel htmlFor="edition-location">Luogo</FieldLabel>
-                <Input
-                  id="edition-location"
-                  maxLength={80}
-                  value={editionDraft.location}
-                  onChange={(event) =>
-                    setEditionDraft({ ...editionDraft, location: event.target.value })
-                  }
-                  placeholder="Lago di Monate"
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="edition-issuer">Ente di inquadramento</FieldLabel>
-                <NativeSelect
-                  id="edition-issuer"
-                  value={editionDraft.issuer}
-                  onChange={(event) =>
-                    setEditionDraft({ ...editionDraft, issuer: event.target.value as Issuer | "" })
-                  }
-                >
-                  <option value="">Nessuno</option>
-                  {ISSUERS.map((issuer) => (
-                    <option key={issuer} value={issuer}>
-                      {ISSUER_LABELS[issuer]}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-              <Field data-invalid={editionPriceError ? true : undefined}>
-                <FieldLabel htmlFor="edition-price">Prezzo proposto (€)</FieldLabel>
-                <Input
-                  id="edition-price"
-                  inputMode="decimal"
-                  aria-invalid={editionPriceError ? true : undefined}
-                  aria-describedby={editionPriceError ? "edition-price-error" : undefined}
-                  value={editionDraft.price}
-                  onChange={(event) => {
-                    setEditionPriceError(null);
-                    setEditionDraft({ ...editionDraft, price: event.target.value });
-                  }}
-                  placeholder="45,00"
-                />
-                {editionPriceError ? (
-                  <FieldError id="edition-price-error">{editionPriceError}</FieldError>
-                ) : (
-                  <FieldDescription>L&apos;importo effettivo va sull&apos;iscrizione</FieldDescription>
-                )}
-              </Field>
-              <Field className="sm:col-span-2">
-                <FieldLabel htmlFor="edition-notes">Note</FieldLabel>
-                <Textarea
-                  id="edition-notes"
-                  rows={2}
-                  maxLength={500}
-                  value={editionDraft.notes}
-                  onChange={(event) =>
-                    setEditionDraft({ ...editionDraft, notes: event.target.value })
-                  }
-                />
-              </Field>
-            </FieldGroup>
-          )}
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setEditionDraft(null)}>
-              Annulla
-            </Button>
-            <Button onClick={() => void saveEdition()} disabled={busy}>
-              {busy && <Spinner />} Salva
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <EditionDialog
+        draft={editionDraft}
+        onClose={() => setEditionDraft(null)}
+        onSaved={async () => {
+          setEditionDraft(null);
+          await loadAll();
+        }}
+      />
 
-      {/* Roster */}
-      <Dialog open={roster !== null} onOpenChange={(open) => !open && setRoster(null)}>
-        <DialogContent className="sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Iscritti — {roster?.service.name}</DialogTitle>
-            <DialogDescription>
-              {roster
-                ? [formatDay(roster.startsOn), roster.location].filter(Boolean).join(" · ")
-                : ""}
-            </DialogDescription>
-          </DialogHeader>
+      <RosterDialog edition={roster} loadMembers={loadMembers} onClose={() => setRoster(null)} />
 
-          <Tabs
-            value={rosterTab}
-            onValueChange={(value) => setRosterTab(value as "iscritti" | "iscrivi")}
-            className="gap-4"
-          >
-            <TabsList className="w-full sm:w-auto">
-              <TabsTrigger value="iscritti">
-                Iscritti{participations.length > 0 ? ` (${participations.length})` : ""}
-              </TabsTrigger>
-              <TabsTrigger value="iscrivi">Iscrivi</TabsTrigger>
-            </TabsList>
+      <DeleteServiceDialog
+        service={serviceToDelete}
+        editionCount={serviceToDelete ? (editionCounts.get(serviceToDelete.id) ?? 0) : 0}
+        onClose={() => setServiceToDelete(null)}
+        onDeleted={removeService}
+      />
 
-            <TabsContent value="iscrivi">
-              <FieldGroup className="grid gap-3 rounded-xl border bg-muted/30 p-3 sm:grid-cols-2">
-                <Field className="sm:col-span-2" data-invalid={enrolMemberError ? true : undefined}>
-                  <FieldLabel htmlFor="enrol-member">Associato</FieldLabel>
-                  <Combobox
-                    id="enrol-member"
-                    options={(members ?? [])
-                      .filter((member) => !member.deletedAt)
-                      .map((member) => ({ value: member.id, label: member.name }))}
-                    value={enrol.memberId}
-                    onValueChange={(memberId) => {
-                      setEnrolMemberError(null);
-                      setEnrol({ ...enrol, memberId });
-                    }}
-                    placeholder="Scegli…"
-                    searchPlaceholder="Cerca per nome…"
-                    emptyText="Nessun associato trovato."
-                    aria-invalid={enrolMemberError ? true : undefined}
-                    aria-describedby={enrolMemberError ? "enrol-member-error" : undefined}
-                  />
-                  {enrolMemberError && (
-                    <FieldError id="enrol-member-error">{enrolMemberError}</FieldError>
-                  )}
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="enrol-kind">Contribuzione</FieldLabel>
-                  <NativeSelect
-                    id="enrol-kind"
-                    value={enrol.kind}
-                    onChange={(event) =>
-                      setEnrol({ ...enrol, kind: event.target.value as ContributionKind })
-                    }
-                  >
-                    {CONTRIBUTION_KINDS.map((kind) => (
-                      <option key={kind} value={kind}>
-                        {CONTRIBUTION_KIND_LABELS[kind]}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </Field>
-                <Field data-invalid={enrolAmountError ? true : undefined}>
-                  <FieldLabel htmlFor="enrol-amount">Importo (€)</FieldLabel>
-                  <Input
-                    id="enrol-amount"
-                    inputMode="decimal"
-                    aria-invalid={enrolAmountError ? true : undefined}
-                    aria-describedby={enrolAmountError ? "enrol-amount-error" : undefined}
-                    value={enrol.amount}
-                    onChange={(event) => {
-                      setEnrolAmountError(null);
-                      setEnrol({ ...enrol, amount: event.target.value });
-                    }}
-                    placeholder="45,00"
-                  />
-                  {enrolAmountError ? (
-                    <FieldError id="enrol-amount-error">{enrolAmountError}</FieldError>
-                  ) : (
-                    <FieldDescription>Vuoto se non ancora deciso</FieldDescription>
-                  )}
-                </Field>
-                <Field className="sm:col-span-2">
-                  <FieldLabel htmlFor="enrol-notes">Note</FieldLabel>
-                  <Input
-                    id="enrol-notes"
-                    maxLength={500}
-                    value={enrol.notes}
-                    onChange={(event) => setEnrol({ ...enrol, notes: event.target.value })}
-                  />
-                </Field>
-                <div className="flex justify-end sm:col-span-2">
-                  <Button onClick={() => void addParticipation()} disabled={busy}>
-                    {busy ? <Spinner /> : <Plus className="size-4" />}
-                    Iscrivi
-                  </Button>
-                </div>
-              </FieldGroup>
-            </TabsContent>
-
-            <TabsContent value="iscritti">
-              <ParticipationList
-                participations={participations}
-                loading={rosterLoading}
-                onEdit={openParticipation}
-                onToggle={(participation) => void toggleCancelled(participation)}
-              />
-            </TabsContent>
-          </Tabs>
-        </DialogContent>
-      </Dialog>
-
-      {/* Participation form */}
-      <Dialog
-        open={participationForm !== null}
-        onOpenChange={(open) => !open && setParticipationForm(null)}
-      >
-        <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Iscrizione — {participationForm?.name}</DialogTitle>
-            <DialogDescription>
-              Cambiare la contribuzione ricalcola il regime IVA e sostituisce una forzatura
-              precedente.
-            </DialogDescription>
-          </DialogHeader>
-
-          {participationForm && (
-            <FieldGroup className="grid gap-3">
-              {participationForm.cancelled && (
-                <Alert variant="destructive">
-                  <CircleAlert className="size-4" />
-                  <AlertTitle>Iscrizione annullata</AlertTitle>
-                  <AlertDescription>Ripristinala prima di modificarla.</AlertDescription>
-                </Alert>
-              )}
-              <Field>
-                <FieldLabel htmlFor="participation-kind">Contribuzione</FieldLabel>
-                <NativeSelect
-                  id="participation-kind"
-                  value={participationForm.kind}
-                  disabled={participationForm.cancelled}
-                  onChange={(event) =>
-                    setParticipationForm({
-                      ...participationForm,
-                      kind: event.target.value as ContributionKind,
-                    })
-                  }
-                >
-                  {CONTRIBUTION_KINDS.map((kind) => (
-                    <option key={kind} value={kind}>
-                      {CONTRIBUTION_KIND_LABELS[kind]}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-              <Field data-invalid={participationAmountError ? true : undefined}>
-                <FieldLabel htmlFor="participation-amount">Importo (€)</FieldLabel>
-                <Input
-                  id="participation-amount"
-                  inputMode="decimal"
-                  disabled={participationForm.cancelled}
-                  aria-invalid={participationAmountError ? true : undefined}
-                  aria-describedby={
-                    participationAmountError ? "participation-amount-error" : undefined
-                  }
-                  value={participationForm.amount}
-                  onChange={(event) => {
-                    setParticipationAmountError(null);
-                    setParticipationForm({ ...participationForm, amount: event.target.value });
-                  }}
-                />
-                {participationAmountError ? (
-                  <FieldError id="participation-amount-error">{participationAmountError}</FieldError>
-                ) : (
-                  <FieldDescription>Vuoto = non ancora deciso</FieldDescription>
-                )}
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="participation-notes">Note</FieldLabel>
-                <Input
-                  id="participation-notes"
-                  maxLength={500}
-                  disabled={participationForm.cancelled}
-                  value={participationForm.notes}
-                  onChange={(event) =>
-                    setParticipationForm({ ...participationForm, notes: event.target.value })
-                  }
-                />
-              </Field>
-
-              <div className="grid gap-3 rounded-lg border bg-muted/30 p-3">
-                <div>
-                  <p className="text-sm font-medium">Regime IVA</p>
-                  <p className="text-xs text-muted-foreground">
-                    {participationForm.basis ?? VAT_UNDETERMINED_LABEL}
-                  </p>
-                </div>
-                <Field data-invalid={participationVatError ? true : undefined}>
-                  <FieldLabel htmlFor="participation-vat">Forza il regime</FieldLabel>
-                  <NativeSelect
-                    id="participation-vat"
-                    value={participationForm.vatRegime}
-                    disabled={participationForm.cancelled}
-                    aria-invalid={participationVatError ? true : undefined}
-                    aria-describedby={
-                      participationVatError ? "participation-vat-error" : undefined
-                    }
-                    onChange={(event) => {
-                      setParticipationVatError(null);
-                      setParticipationForm({
-                        ...participationForm,
-                        vatRegime: event.target.value as VatRegime | "",
-                      });
-                    }}
-                  >
-                    <option value="">Nessuna forzatura</option>
-                    {VAT_REGIMES.map((regime) => (
-                      <option key={regime} value={regime}>
-                        {VAT_REGIME_LABELS[regime]}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                  {participationVatError ? (
-                    <FieldError id="participation-vat-error">{participationVatError}</FieldError>
-                  ) : (
-                    <FieldDescription>Il motivo è obbligatorio e registrato</FieldDescription>
-                  )}
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="participation-vat-note">Motivo</FieldLabel>
-                  <Input
-                    id="participation-vat-note"
-                    maxLength={200}
-                    disabled={participationForm.cancelled}
-                    value={participationForm.vatNote}
-                    onChange={(event) =>
-                      setParticipationForm({ ...participationForm, vatNote: event.target.value })
-                    }
-                    placeholder="Accordo con il commercialista, attività commerciale…"
-                  />
-                </Field>
-                <div className="flex flex-wrap justify-end gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={busy || participationForm.cancelled}
-                    onClick={() => void decideVat(true)}
-                  >
-                    Ricalcola dal registro
-                  </Button>
-                  <Button
-                    size="sm"
-                    disabled={busy || participationForm.cancelled}
-                    onClick={() => void decideVat(false)}
-                  >
-                    Applica regime
-                  </Button>
-                </div>
-              </div>
-            </FieldGroup>
-          )}
-
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setParticipationForm(null)}>
-              Annulla
-            </Button>
-            <Button
-              onClick={() => void saveParticipation()}
-              disabled={busy || participationForm?.cancelled}
-            >
-              {busy && <Spinner />} Salva
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Deleting a service: the catalogue entry goes, but only when no edition is registered */}
-      <AlertDialog
-        open={serviceToDelete !== null}
-        onOpenChange={(open) => !open && setServiceToDelete(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Eliminare il servizio dal catalogo?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {serviceToDelete &&
-                ((editionCounts.get(serviceToDelete.id) ?? 0) > 0
-                  ? `"${serviceToDelete.name}" ha edizioni registrate, anche archiviate: il servizio si elimina solo dopo aver eliminato quelle.`
-                  : `"${serviceToDelete.name}" sparirà dal catalogo.`)}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>Annulla</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={busy}
-              onClick={(event) => {
-                event.preventDefault();
-                void removeService();
-              }}
-            >
-              {busy && <Spinner />} Elimina servizio
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Second confirmation: archiving the edition cancels its active registrations */}
-      <Dialog open={deleteDraft !== null} onOpenChange={(open) => !open && setDeleteDraft(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Annullare le iscrizioni e archiviare l'edizione?</DialogTitle>
-            <DialogDescription>
-              {deleteDraft &&
-                `${deleteDraft.edition.service.name} del ${formatDay(deleteDraft.edition.startsOn)} ha ${
-                  deleteDraft.active === 1 ? "1 iscritto attivo" : `${deleteDraft.active} iscritti attivi`
-                }. Le iscrizioni saranno annullate e l'edizione archiviata: entrambe le operazioni sono reversibili.`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setDeleteDraft(null)}>
-              Annulla
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => void confirmRemoveEdition()}
-              disabled={busy}
-            >
-              {busy && <Spinner />} Annulla iscrizioni ed elimina
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeleteEditionDialog
+        draft={deleteDraft}
+        onClose={() => setDeleteDraft(null)}
+        onArchived={async () => {
+          if (roster?.id === deleteDraft?.edition.id) setRoster(null);
+          setDeleteDraft(null);
+          await loadAll();
+        }}
+      />
     </div>
   );
 }

@@ -27,6 +27,7 @@ import {
 } from "./catalog-rules";
 import { NotFoundError } from "./errors";
 import {
+  diffRecorder,
   formatChanges,
   formatEuro,
   formatItDate,
@@ -129,6 +130,12 @@ export function catalogStore(db: AppDb) {
     return row ? toService(row) : null;
   };
 
+  const readServiceOrThrow = async (id: string): Promise<Service> => {
+    const service = await readService(id);
+    if (!service) throw new NotFoundError(SERVICE_NOT_FOUND);
+    return service;
+  };
+
   const readEdition = async (id: string): Promise<EditionView | null> => {
     const [row] = await db
       .select({ edition: editions, serviceName: services.name, serviceCategory: services.category })
@@ -141,6 +148,12 @@ export function catalogStore(db: AppDb) {
       ...toEdition(row.edition),
       service: { id: row.edition.serviceId, name: row.serviceName, category: row.serviceCategory },
     };
+  };
+
+  const readEditionOrThrow = async (id: string): Promise<EditionView> => {
+    const edition = await readEdition(id);
+    if (!edition) throw new NotFoundError(EDITION_NOT_FOUND);
+    return edition;
   };
 
   return {
@@ -161,9 +174,7 @@ export function catalogStore(db: AppDb) {
       await db.insert(services).values({ id, name, category, description, createdAt: now, updatedAt: now });
       await recordAudit(db, actor, "services.create", null, `Creato: ${serviceLabel(name, category)}`);
 
-      const created = await readService(id);
-      if (!created) throw new NotFoundError(SERVICE_NOT_FOUND);
-      return created;
+      return readServiceOrThrow(id);
     },
 
     async updateService(id: string, input: ServiceInput, actor: Actor): Promise<Service> {
@@ -205,9 +216,7 @@ export function catalogStore(db: AppDb) {
       await db.update(services).set(patch).where(eq(services.id, id));
       await recordAudit(db, actor, "services.update", null, `${existing.name}: ${formatChanges(changes)}`);
 
-      const updated = await readService(id);
-      if (!updated) throw new NotFoundError(SERVICE_NOT_FOUND);
-      return updated;
+      return readServiceOrThrow(id);
     },
 
     /** A service that already has editions stays: deleting it would orphan them. */
@@ -296,9 +305,7 @@ export function catalogStore(db: AppDb) {
         `Creata: ${service.name} del ${formatItDate(startsOn)}${location ? ` — ${location}` : ""}`,
       );
 
-      const created = await readEdition(id);
-      if (!created) throw new NotFoundError(EDITION_NOT_FOUND);
-      return created;
+      return readEditionOrThrow(id);
     },
 
     async updateEdition(id: string, input: EditionInput, actor: Actor): Promise<EditionView> {
@@ -308,9 +315,7 @@ export function catalogStore(db: AppDb) {
 
       const patch: Partial<typeof editions.$inferInsert> = {};
       const changes: FieldChange[] = [];
-      const diff = (label: string, before: string | null, after: string | null) => {
-        if ((before ?? "") !== (after ?? "")) changes.push({ label, before, after });
-      };
+      const diff = diffRecorder(changes);
 
       if (hasField(input, "serviceId")) {
         const serviceId = input.serviceId?.trim();
@@ -381,9 +386,7 @@ export function catalogStore(db: AppDb) {
         `${existing.service.name} del ${formatItDate(existing.startsOn)}: ${formatChanges(changes)}`,
       );
 
-      const updated = await readEdition(id);
-      if (!updated) throw new NotFoundError(EDITION_NOT_FOUND);
-      return updated;
+      return readEditionOrThrow(id);
     },
 
     /**
@@ -425,9 +428,7 @@ export function catalogStore(db: AppDb) {
           ? `Archiviata: ${label} — annullate ${active} iscrizioni`
           : `Archiviata: ${label}`,
       );
-      const updated = await readEdition(id);
-      if (!updated) throw new NotFoundError(EDITION_NOT_FOUND);
-      return updated;
+      return readEditionOrThrow(id);
     },
 
     async restoreEdition(id: string, actor: Actor): Promise<EditionView> {
@@ -446,9 +447,7 @@ export function catalogStore(db: AppDb) {
         null,
         `Ripristinata: ${existing.service.name} del ${formatItDate(existing.startsOn)}`,
       );
-      const updated = await readEdition(id);
-      if (!updated) throw new NotFoundError(EDITION_NOT_FOUND);
-      return updated;
+      return readEditionOrThrow(id);
     },
   };
 }

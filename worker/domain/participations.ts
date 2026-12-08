@@ -165,6 +165,12 @@ export function participationStore(db: AppDb) {
     return row ? toView(row) : null;
   };
 
+  const readViewOrThrow = async (id: string): Promise<ParticipationView> => {
+    const view = await readView(id);
+    if (!view) throw new NotFoundError(PARTICIPATION_NOT_FOUND);
+    return view;
+  };
+
   const derive = async (memberId: string, editionDate: string, kind: ContributionKind) => {
     const { member, cards } = await membershipOf(memberId);
     return deriveVatRegime({
@@ -257,9 +263,7 @@ export function participationStore(db: AppDb) {
         `Iscritto: ${memberName} — ${serviceName} del ${formatItDate(edition.startsOn)} (${vatRegimeLabel(vat.vatRegime)})`,
       );
 
-      const created = await readView(id);
-      if (!created) throw new NotFoundError(PARTICIPATION_NOT_FOUND);
-      return created;
+      return readViewOrThrow(id);
     },
 
     /**
@@ -359,9 +363,7 @@ export function participationStore(db: AppDb) {
         `${existing.member.name}: ${detail}`,
       );
 
-      const updated = await readView(id);
-      if (!updated) throw new NotFoundError(PARTICIPATION_NOT_FOUND);
-      return updated;
+      return readViewOrThrow(id);
     },
 
     /**
@@ -394,9 +396,7 @@ export function participationStore(db: AppDb) {
           `${vatRegimeLabel(existing.vatRegime)} → ${vatRegimeLabel(decision.vatRegime)} (${decision.vatBasis})`,
       );
 
-      const updated = await readView(id);
-      if (!updated) throw new NotFoundError(PARTICIPATION_NOT_FOUND);
-      return updated;
+      return readViewOrThrow(id);
     },
   };
 }

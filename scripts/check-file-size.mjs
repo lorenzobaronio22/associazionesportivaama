@@ -30,15 +30,7 @@ const LIMIT = 400;
  * `limit` is the measured size: the file cannot grow without an edit here.
  */
 const EXCEPTIONS = new Map([
-  [
-    "src/pages/services.tsx",
-    { limit: 1079, reason: "services and editions UI in one page; the seam is not decided yet" },
-  ],
   ["src/pages/members.tsx", { limit: 874, reason: "member list, form and card panel in one page" }],
-  [
-    "worker/mcp/server.ts",
-    { limit: 724, reason: "one registration block per MCP tool, mostly Zod input schemas" },
-  ],
   [
     "worker/domain/members.ts",
     { limit: 644, reason: "memberStore, the single write path for members and their cards" },

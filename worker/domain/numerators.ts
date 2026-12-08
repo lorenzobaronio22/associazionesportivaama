@@ -67,6 +67,12 @@ export function numeratorStore(db: AppDb) {
     return row ? toNumerator(row) : null;
   };
 
+  const readNumeratorOrThrow = async (id: string): Promise<CardNumerator> => {
+    const numerator = await readNumerator(id);
+    if (!numerator) throw new NotFoundError(NUMERATOR_NOT_FOUND);
+    return numerator;
+  };
+
   return {
     /** Active numerators, one per card type; archived ones only when asked. */
     async list(options?: { includeDeleted?: boolean }): Promise<CardNumerator[]> {
@@ -115,9 +121,7 @@ export function numeratorStore(db: AppDb) {
         `Creato: ${numeratorLabel(type)} — prossimo numero ${nextValue}`,
       );
 
-      const created = await readNumerator(id);
-      if (!created) throw new NotFoundError(NUMERATOR_NOT_FOUND);
-      return created;
+      return readNumeratorOrThrow(id);
     },
 
     /** Corrects the counter by hand: a human mistake must be fixable. */
@@ -150,9 +154,7 @@ export function numeratorStore(db: AppDb) {
         `${CARD_TYPE_LABELS[existing.cardType]}: ${formatChanges(changes)}`,
       );
 
-      const updated = await readNumerator(id);
-      if (!updated) throw new NotFoundError(NUMERATOR_NOT_FOUND);
-      return updated;
+      return readNumeratorOrThrow(id);
     },
 
     /**
@@ -177,9 +179,7 @@ export function numeratorStore(db: AppDb) {
         `Archiviato: ${numeratorLabel(existing.cardType)} (prossimo numero ${existing.nextValue})`,
       );
 
-      const updated = await readNumerator(id);
-      if (!updated) throw new NotFoundError(NUMERATOR_NOT_FOUND);
-      return updated;
+      return readNumeratorOrThrow(id);
     },
 
     async restore(id: string, actor: Actor): Promise<CardNumerator> {
@@ -203,9 +203,7 @@ export function numeratorStore(db: AppDb) {
         `Ripristinato: ${numeratorLabel(existing.cardType)} (prossimo numero ${existing.nextValue})`,
       );
 
-      const updated = await readNumerator(id);
-      if (!updated) throw new NotFoundError(NUMERATOR_NOT_FOUND);
-      return updated;
+      return readNumeratorOrThrow(id);
     },
   };
 }
