@@ -37,9 +37,11 @@ This is the primary surface of the app and the first thing a session sees.
    `#member-email`. Leave the rest at defaults: ruolo **Socio**, stato **Attivo**,
    paese **IT**.
 5. Click **Registra**. Wait for the dialog to disappear.
-6. Assert on a fresh snapshot: the count line went up by one, and a `listitem`
-   contains the name and the email, with `Socio`, `Senza tessera` and the
-   `N dati mancanti: …` hint.
+6. Assert on a fresh snapshot: the count line went up by one, and a row with the
+   name and the email shows `Socio`, `Senza tessera` and the `N dati mancanti: …`
+   hint. At this width the record is a `<tr>`; below 768 px the same record is a
+   card `<li>` (measured 2026-12-09: the `tr` is visible at 1280, the `li` at
+   600), so match on text and aria-labels, not on either tag.
 7. `preview_screenshot` into `.verification/<date>-associati/`.
 8. Prove the write in D1: `audit_log` has `members.create`, `source = web`,
    `actor_label` = the signed-in email, `detail` = `Creato: <nome> (Socio)`.

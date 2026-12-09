@@ -19,8 +19,8 @@ never an edit of the old one.
 ## How to get to it (user POV)
 
 1. **Associati** → **Modifica <nome>** → dialog **Modifica associato**.
-2. Scroll to the **Tessere** section (below the *Note* field, above
-   **Servizi dell'associato**).
+2. Scroll to the **Tessere** section (below the *Note* field, above the
+   **Servizi** section).
 3. **Aggiungi tessera** opens the inline form; it is inline, not a nested dialog.
 4. A saved card appears in the list immediately. The other fields in the member
    dialog still need **Salva** — the two saves are separate.
@@ -47,10 +47,14 @@ never an edit of the old one.
 
 - The card fields belong to the **member dialog**; closing it discards an
   unsaved draft. A saved card survives — it was already sent to `/api`.
-- `#card-amount` / `#card-fee` take euro text (`25,00`), parsed to integer cents
-  by `readCents`. `12,505` is refused: cents must be whole.
+- `#card-amount` / `#card-fee` take euro text (`25,00`), read by `readCents`
+  (`src/lib/format.ts`), which rounds to the nearest cent: `12,505` is accepted
+  and stored as `12,51 €` (measured 2026-12-09). Only a non-numeric, negative or
+  over-limit amount is refused.
 - Both dates empty → **Indica la data di rilascio o la scadenza della tessera.**
-  A future expiry is allowed; a future issue date is not.
+  Both accept a future date: `worker/domain/members.ts` normalizes each with
+  `allowFuture`, so only the order is policed — the expiry may not precede the
+  issue date.
 - `tier` on a non-AMA card → **Il livello Gold/Silver vale solo per la tessera AMA.**
   AMA without a tier → **Indica il livello della tessera AMA: gold o silver.**
 - An overlapping same-type card is refused by the domain, and the message shows

@@ -7,8 +7,8 @@ levels: service → edition → participation.
 
 - Service list (left column at `lg`, stacked below) with category badge and
   edition count; selecting one shows its detail.
-- Create/edit/delete a service. A service with editions is refused — the past is
-  history.
+- Create/edit/delete a service. Deletion is for real, and it is refused while
+  the service has any edition — archived ones included.
 - Editions tab and archived-editions tab; create/edit, archive with
   confirmation when registrations are active, restore.
 - Roster per edition: **Iscritti** list and **Iscrivi** tab (member combobox,
@@ -49,16 +49,24 @@ levels: service → edition → participation.
    `#enrol-member` (type to filter), keep `standard`, amount `45,00` →
    **Iscrivi** → the dialog's tab now reads `Iscritti (1)` and the roster lists
    the name.
-5. Assert the VAT cell: `Not subject` (the domain's `not_subject`) when the
-   member has a valid card on that date, **Da determinare** otherwise. Do not
+5. Assert the VAT cell under **Iscritti**: **Fuori campo** (the domain's
+   `not_subject`) when the member is active and holds a card valid on the
+   edition's first day, **Da determinare** otherwise — also when the member is
+   suspended, former or archived. The badge's tooltip carries the basis. Do not
    accept a guess.
-6. Cleanup: cancel the participation, archive the edition, then archive the
-   service — in that order, because a service with editions is refused.
+6. Cleanup: cancel the participation, then archive the edition. A service that
+   has ever had an edition cannot be deleted — the domain counts archived
+   editions too — so either reuse a service that already exists or name the new
+   one `Collaudo Servizio` and leave it as known residue.
 
 ## Gotchas
 
-- **Elimina <nome>** on a service with editions fails on purpose; the message is
-  in the toast. Archive the editions first.
+- **Elimina <nome>** fails on purpose while the service has any edition, and the
+  message is in the toast: *Il servizio ha edizioni registrate: elimina prima le
+  edizioni o lascialo nel catalogo.* Archiving them does not free it —
+  `countEditions` has no `deletedAt` filter — so after the first edition the
+  service is permanent. The dialog can still promise *«…» sparirà dal catalogo.*
+  because it counts only the editions not yet archived (measured 2026-12-09).
 - Archiving an edition with active registrations opens a second confirmation and
   cancels them in the same call — the roster keeps their history.
 - `#edition-price` is euro text parsed to cents (`readCents`); the price is a

@@ -49,10 +49,11 @@ echo $!    # record this PID; it is the only process cleanup may kill
   journey starts from. On an instance you created you may reset with
   `rm -rf .wrangler/state && npm run db:migrate:local`. That deletes local dev
   data: never run it against the person's instance — ask first.
-- `.dev.vars` supplies `APP_URL`, `ALLOWED_EMAILS` and the auth secret. With a
-  `localhost`/`127.0.0.1` `APP_URL`, `worker/domain/access.ts` allows **any**
-  email to sign up, so verification never needs an allowlist edit or a real
-  credential.
+- `.dev.vars` supplies `APP_URL`, `ALLOWED_EMAILS` and the auth secret. With an
+  empty `ALLOWED_EMAILS` and a `localhost`/`127.0.0.1` `APP_URL`,
+  `worker/domain/access.ts` allows **any** email to sign up, so verification
+  needs no credential. A populated list still narrows local sign-up to it: if
+  the form answers *Registrazione non riuscita*, that list is why.
 - First load compiles the SPA on demand: the health route answers before the
   shell is ready. Wait for the login screen to render, not just for the port.
 - Teardown is `kill <recorded PID>`. Never `pkill -f`, `killall` or a pattern
@@ -109,7 +110,8 @@ Rules that make the difference here:
 - After a journey, read `preview_logs` (console + network). A failed `/api` call
   shows up there before it shows up in the UI toast.
 
-Sign in or create an account (local only, any address works):
+Sign in or create an account (local; any address works while `ALLOWED_EMAILS`
+is empty):
 
 1. `preview_open http://localhost:5173/login`.
 2. Click **Crea un account** (button under the form).
