@@ -10,3 +10,5 @@ dist
 *.local
 .DS_Store
 *.tsbuildinfo
+# D1 dumps from `npm run db:backup`: personal data, never committed.
+backups/

@@ -57,7 +57,11 @@ open `add <name> --diff` and port the part that matters.
 | `npm run db:generate` | Drizzle migration from `worker/db/schema.ts` |
 | `npm run db:seal` | Record the checksum of each new migration (append-only: never rewrites one) |
 | `npm run db:migrate:local` | Apply migrations to the local D1 |
-| `npm run db:migrate:remote` | Apply migrations to the production D1 |
+| `npm run db:migrate:remote` | Print the D1 Time Travel bookmark, then apply migrations to the production D1; it stops if the bookmark cannot be read |
+| `npm run rollback` | Roll the deployed Worker back one version; `-- <VERSION_ID>` picks an older one |
+| `npm run db:bookmark` | Print the current D1 Time Travel bookmark and its restore command; remote only, so it takes no `--remote` |
+| `npm run db:backup` | Export the remote D1 to `backups/iam-app-<date>.sql` (gitignored, holds personal data) |
+| `npm run db:check-backup` | Check the newest dump: row count per table and foreign keys. `-- --dev` also replaces the local dev D1 in `.wrangler/state` (no undo) and clears `jwks`, whose key the local secret cannot decrypt. Local files only, so it stays out of `verify` |
 
 `npm run typecheck` is incremental and can pass off a stale `tsbuildinfo`.
 After moving code between files, `npx tsc -b --force` is the trustworthy form.

@@ -24,10 +24,14 @@
     "verify:test": "vitest run --reporter=dot",
     "verify": "node scripts/run-stage.mjs guard -- node scripts/check-generated-types.mjs && node scripts/run-stage.mjs typecheck -- tsc -b --force && node scripts/run-stage.mjs generated -- wrangler types --check && node scripts/run-stage.mjs db -- node scripts/check-migrations.mjs && node scripts/run-stage.mjs immutable -- node scripts/check-migrations-immutable.mjs && node scripts/run-stage.mjs lint -- eslint worker src && node scripts/run-stage.mjs size -- node scripts/check-file-size.mjs && node scripts/run-stage.mjs test-files -- node scripts/check-test-layout.mjs && node scripts/run-stage.mjs test -- vitest run --reporter=dot",
     "deploy": "npm run build && wrangler deploy",
+    "rollback": "wrangler rollback",
     "db:generate": "drizzle-kit generate",
     "db:seal": "node scripts/check-migrations-immutable.mjs --seal",
     "db:migrate:local": "wrangler d1 migrations apply iam-app --local",
-    "db:migrate:remote": "wrangler d1 migrations apply iam-app --remote"
+    "db:migrate:remote": "npm run db:bookmark && wrangler d1 migrations apply iam-app --remote",
+    "db:bookmark": "wrangler d1 time-travel info iam-app",
+    "db:backup": "mkdir -p backups && wrangler d1 export iam-app --remote --output=backups/iam-app-$(date +%F).sql",
+    "db:check-backup": "node scripts/restore-backup-local.mjs"
   },
   "dependencies": {
     "@better-auth/cimd": "^1.7.28",

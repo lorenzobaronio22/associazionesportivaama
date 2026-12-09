@@ -320,6 +320,40 @@ After any schema change: `npm run db:generate`, then `db:migrate:local` and
 `db:migrate:remote`. Re-run `npm run types` whenever `wrangler.jsonc` bindings
 change.
 
+## Recovery
+
+**A bad deploy.** Go back to the version you had before. Traffic switches at once.
+
+```bash
+npm run rollback                     # the version before the current one, 100% of traffic
+npm run rollback -- <VERSION_ID>     # a specific older version; IDs are in `npx wrangler deployments list`
+```
+
+**A bad migration or a bad bulk write.** `npm run db:migrate:remote` prints the bookmark before it migrates, and stops if it cannot read one. Copy it from the output. `npm run db:bookmark` does the same read on its own.
+
+```bash
+npm run db:migrate:remote                                     # bookmark first, then the migrations
+npm run db:bookmark                                           # the read alone, e.g. before a hand-run SQL change
+npx wrangler d1 time-travel restore iam-app --bookmark=<BOOKMARK>
+npx wrangler d1 time-travel restore iam-app --timestamp=2026-12-09T09:00:00Z
+```
+
+The window is 7 days on Workers Free and 30 days on Workers Paid. The restore overwrites this database in place, so it stays a `wrangler` command. `time-travel` has no `--remote` flag: it always acts on the remote database.
+
+**A weekly copy you own.** Use it when the account itself is lost or suspended, which Time Travel cannot cover. Run it off hours: an export blocks queries while it runs.
+
+```bash
+npm run db:backup                  # writes backups/iam-app-<date>.sql
+npm run db:check-backup            # loads the newest dump into backups/<same name>.sqlite and prints the row count of every table
+npm run db:check-backup -- --dev   # also replaces the local dev database, so `npm run dev` serves the backup
+```
+
+`db:check-backup` takes a dump path and `--out <file>`, both optional, and never uses the network. It leaves `.wrangler/state` alone unless you pass `--dev`. **`--dev` replaces your local data with no undo: stop `npm run dev` first.**
+
+`--dev` also clears the `jwks` table it just loaded. Better Auth encrypts that private key with `BETTER_AUTH_SECRET`, and the production key cannot be read on your machine: without this, sign-in fails with `Failed to decrypt private key`. A fresh key pair is made on the next request, so passwords work; access tokens your assistants already hold do not.
+
+The dump holds personal data. `backups/` is gitignored; delete old copies.
+
 ## Notes and known limits
 
 - **CIMD fetching**: `@better-auth/cimd/node` cannot run on Workers (no
