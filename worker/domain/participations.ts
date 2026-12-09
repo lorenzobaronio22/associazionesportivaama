@@ -2,6 +2,7 @@ import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { AppDb } from "../db";
 import { editions, memberCards, members, participations, services } from "../db/schema";
 import { recordAudit, type Actor } from "./audit";
+import { EDITION_NOT_FOUND } from "./catalog-records";
 import { assertEditionEditable } from "./catalog-rules";
 import {
   vatRegimeLabel,
@@ -149,19 +150,25 @@ export function participationStore(db: AppDb) {
       .innerJoin(services, eq(editions.serviceId, services.id))
       .where(eq(editions.id, editionId))
       .limit(1);
-    if (!row) throw new NotFoundError("Edizione non trovata.");
+    if (!row) throw new NotFoundError(EDITION_NOT_FOUND);
     return row;
   };
 
-  const readView = async (id: string): Promise<ParticipationView | null> => {
-    const [row] = await db
+  /**
+   * The join every participation read shares: a registration always travels
+   * with its member, its edition and that edition's service. Callers add the
+   * filter and the order.
+   */
+  const viewQuery = () =>
+    db
       .select(viewSelection)
       .from(participations)
       .innerJoin(editions, eq(participations.editionId, editions.id))
       .innerJoin(services, eq(editions.serviceId, services.id))
-      .innerJoin(members, eq(participations.memberId, members.id))
-      .where(eq(participations.id, id))
-      .limit(1);
+      .innerJoin(members, eq(participations.memberId, members.id));
+
+  const readView = async (id: string): Promise<ParticipationView | null> => {
+    const [row] = await viewQuery().where(eq(participations.id, id)).limit(1);
     return row ? toView(row) : null;
   };
 
@@ -189,12 +196,7 @@ export function participationStore(db: AppDb) {
 
   return {
     async listByEdition(editionId: string): Promise<ParticipationView[]> {
-      const rows = await db
-        .select(viewSelection)
-        .from(participations)
-        .innerJoin(editions, eq(participations.editionId, editions.id))
-        .innerJoin(services, eq(editions.serviceId, services.id))
-        .innerJoin(members, eq(participations.memberId, members.id))
+      const rows = await viewQuery()
         .where(eq(participations.editionId, editionId))
         .orderBy(asc(members.name));
       return rows.map(toView);
@@ -202,12 +204,7 @@ export function participationStore(db: AppDb) {
 
     /** Most recent edition first: the member screen reads like a history. */
     async listByMember(memberId: string): Promise<ParticipationView[]> {
-      const rows = await db
-        .select(viewSelection)
-        .from(participations)
-        .innerJoin(editions, eq(participations.editionId, editions.id))
-        .innerJoin(services, eq(editions.serviceId, services.id))
-        .innerJoin(members, eq(participations.memberId, members.id))
+      const rows = await viewQuery()
         .where(eq(participations.memberId, memberId))
         .orderBy(desc(editions.startsOn));
       return rows.map(toView);

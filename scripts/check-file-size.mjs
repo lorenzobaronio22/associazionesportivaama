@@ -35,10 +35,6 @@ const EXCEPTIONS = new Map([
     "worker/domain/members.ts",
     { limit: 644, reason: "memberStore, the single write path for members and their cards" },
   ],
-  [
-    "worker/domain/catalog.ts",
-    { limit: 456, reason: "catalogStore: services and editions share the same rules" },
-  ],
   ["worker/domain/participations.ts", { limit: 404, reason: "participationStore, just over the limit" }],
   ["worker/db/auth-schema.ts", { limit: 401, reason: "Better Auth table definitions, one block per table" }],
 ]);

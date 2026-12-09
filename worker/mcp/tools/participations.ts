@@ -23,13 +23,15 @@ export function registerParticipationTools(server: McpServer, toolbox: McpToolbo
     },
     async ({ editionId, memberId }) => {
       assertScope(identity, "members:read");
-      if ((editionId ? 1 : 0) + (memberId ? 1 : 0) !== 1) {
-        return json({ error: "Indica esattamente uno tra editionId e memberId." });
+      if (editionId && !memberId) {
+        const participations = await registrations.listByEdition(editionId);
+        return json({ count: participations.length, participations });
       }
-      const participations = editionId
-        ? await registrations.listByEdition(editionId)
-        : await registrations.listByMember(memberId as string);
-      return json({ count: participations.length, participations });
+      if (memberId && !editionId) {
+        const participations = await registrations.listByMember(memberId);
+        return json({ count: participations.length, participations });
+      }
+      return json({ error: "Indica esattamente uno tra editionId e memberId." });
     },
   );
 

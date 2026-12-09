@@ -89,6 +89,9 @@ export interface Member {
   updatedAt: string;
 }
 
+/** The optional text attributes `update` accepts; the audit label is per field. */
+type TextKey = Exclude<keyof MemberInput, "name" | "ruolo" | "status" | "whatsappGroup">;
+
 export interface CardInput {
   type?: string | null;
   tier?: string | null;
@@ -302,49 +305,39 @@ export function memberStore(db: AppDb) {
         patch.name = name;
       }
 
-      if (hasField(input, "birthDate")) {
-        const birthDate = normalizeDate(input.birthDate, "Data di nascita");
-        diff("Data di nascita", existing.birthDate, birthDate);
-        patch.birthDate = birthDate;
-      }
+      const textFields: Partial<typeof members.$inferInsert> = {};
+      /** Normalizes one optional text field, diffs it against the record, keeps it. */
+      const patchText = (
+        key: TextKey,
+        label: string,
+        normalize: (value: string | null | undefined) => string | null,
+      ) => {
+        if (!hasField(input, key)) return;
+        const value = normalize(input[key]);
+        diff(label, existing[key], value);
+        textFields[key] = value;
+      };
 
-      if (hasField(input, "birthPlace")) {
-        const birthPlace = normalizeText(input.birthPlace, PLACE_MAX, "Luogo di nascita");
-        diff("Luogo di nascita", existing.birthPlace, birthPlace);
-        patch.birthPlace = birthPlace;
-      }
+      patchText("birthDate", "Data di nascita", (value) => normalizeDate(value, "Data di nascita"));
+      patchText("birthPlace", "Luogo di nascita", (value) =>
+        normalizeText(value, PLACE_MAX, "Luogo di nascita"),
+      );
+      patchText("birthProvince", "Provincia di nascita", normalizeProvince);
+      patchText("birthCountry", "Paese di nascita", (value) =>
+        normalizeText(value, COUNTRY_MAX, "Paese di nascita"),
+      );
+      patchText("email", "Email", normalizeEmail);
+      patchText("phone", "Telefono", normalizePhone);
 
-      if (hasField(input, "birthProvince")) {
-        const birthProvince = normalizeProvince(input.birthProvince);
-        diff("Provincia di nascita", existing.birthProvince, birthProvince);
-        patch.birthProvince = birthProvince;
-      }
-
-      if (hasField(input, "birthCountry")) {
-        const birthCountry = normalizeText(input.birthCountry, COUNTRY_MAX, "Paese di nascita");
-        diff("Paese di nascita", existing.birthCountry, birthCountry);
-        patch.birthCountry = birthCountry;
-      }
-
-      if (hasField(input, "email")) {
-        const email = normalizeEmail(input.email);
-        diff("Email", existing.email, email);
-        patch.email = email;
-      }
-
-      if (hasField(input, "phone")) {
-        const phone = normalizePhone(input.phone);
-        diff("Telefono", existing.phone, phone);
-        patch.phone = phone;
-      }
-
+      // The fiscal code also has to be free: that check needs the database, so
+      // this one field keeps its own branch next to the text-field helper above.
       if (hasField(input, "codiceFiscale")) {
         const codiceFiscale = normalizeCodiceFiscale(input.codiceFiscale);
         if (codiceFiscale && codiceFiscale !== existing.codiceFiscale) {
           await assertFiscalCodeFree(db, codiceFiscale, id);
         }
         diff("Codice fiscale", existing.codiceFiscale, codiceFiscale);
-        patch.codiceFiscale = codiceFiscale;
+        textFields.codiceFiscale = codiceFiscale;
       }
 
       if (hasField(input, "ruolo")) {
@@ -377,26 +370,15 @@ export function memberStore(db: AppDb) {
         patch.whatsappGroup = whatsappGroup;
       }
 
-      if (hasField(input, "welcomeEmailSentAt")) {
-        const welcomeEmailSentAt = normalizeDate(input.welcomeEmailSentAt, "Email di benvenuto");
-        diff("Email di benvenuto", existing.welcomeEmailSentAt, welcomeEmailSentAt);
-        patch.welcomeEmailSentAt = welcomeEmailSentAt;
-      }
-
-      if (hasField(input, "joinedAt")) {
-        const joinedAt = normalizeDate(input.joinedAt, "Data di iscrizione");
-        diff("Iscritto il", existing.joinedAt, joinedAt);
-        patch.joinedAt = joinedAt;
-      }
-
-      if (hasField(input, "notes")) {
-        const notes = normalizeNotes(input.notes);
-        diff("Note", existing.notes, notes);
-        patch.notes = notes;
-      }
+      patchText("welcomeEmailSentAt", "Email di benvenuto", (value) =>
+        normalizeDate(value, "Email di benvenuto"),
+      );
+      patchText("joinedAt", "Iscritto il", (value) => normalizeDate(value, "Data di iscrizione"));
+      patchText("notes", "Note", normalizeNotes);
 
       if (changes.length === 0) return existing;
 
+      Object.assign(patch, textFields);
       patch.updatedAt = new Date();
       await db.update(members).set(patch).where(eq(members.id, id));
       await recordAudit(db, actor, "members.update", id, formatChanges(changes));
