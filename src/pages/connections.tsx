@@ -8,7 +8,8 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, formatDate, messageOf, type Activity } from "@/lib/api";
+import { api, type Activity } from "@/lib/api";
+import { formatDate, messageOf } from "@/lib/format";
 
 export default function ConnectionsPage() {
   const endpoint = `${window.location.origin}/mcp`;

@@ -29,7 +29,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, messageOf, type CardNumerator } from "@/lib/api";
+import { api, type CardNumerator } from "@/lib/api";
+import { messageOf } from "@/lib/format";
 import { CARD_TYPES, CARD_TYPE_LABELS, type CardType } from "@/lib/member-fields";
 import { normalizeNumeratorValue } from "@/lib/numerator-rules";
 

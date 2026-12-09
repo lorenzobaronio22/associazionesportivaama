@@ -6,7 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { api, formatDay, formatEuro, type ParticipationView } from "@/lib/api";
+import { api, type ParticipationView } from "@/lib/api";
+import { formatDay, formatEuro } from "@/lib/format";
 import { CONTRIBUTION_KIND_LABELS, vatRegimeLabel } from "@/lib/catalog-fields";
 
 /**

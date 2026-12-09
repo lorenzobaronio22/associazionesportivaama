@@ -22,7 +22,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
-import { api, messageOf, readCents, type ParticipationView } from "@/lib/api";
+import { api, type ParticipationView } from "@/lib/api";
+import { messageOf, readCents } from "@/lib/format";
 import {
   CONTRIBUTION_KINDS,
   CONTRIBUTION_KIND_LABELS,

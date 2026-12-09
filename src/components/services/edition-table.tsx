@@ -3,7 +3,8 @@ import { Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatDay, formatEuro, type EditionView } from "@/lib/api";
+import type { EditionView } from "@/lib/api";
+import { formatDay, formatEuro } from "@/lib/format";
 import { ISSUER_LABELS } from "@/lib/catalog-fields";
 
 export interface EditionTableProps {

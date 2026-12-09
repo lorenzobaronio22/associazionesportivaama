@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { formatEuro, type ParticipationView } from "@/lib/api";
+import type { ParticipationView } from "@/lib/api";
+import { formatEuro } from "@/lib/format";
 import {
   CONTRIBUTION_KIND_LABELS,
   VAT_UNDETERMINED_LABEL,

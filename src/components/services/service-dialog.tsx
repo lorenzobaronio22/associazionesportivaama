@@ -15,7 +15,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { api, messageOf, type ServiceInput } from "@/lib/api";
+import { api, type ServiceInput } from "@/lib/api";
+import { messageOf } from "@/lib/format";
 import {
   SERVICE_CATEGORIES,
   SERVICE_CATEGORY_LABELS,

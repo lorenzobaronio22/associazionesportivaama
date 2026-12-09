@@ -3,7 +3,8 @@ import { AlertCircle, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { formatDay, type Member } from "@/lib/api";
+import type { Member } from "@/lib/api";
+import { formatDay } from "@/lib/format";
 import {
   COMPLETION_FIELD_LABELS,
   RENEWAL_STATE_LABELS,

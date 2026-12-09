@@ -12,7 +12,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { api, messageOf, type Service } from "@/lib/api";
+import { api, type Service } from "@/lib/api";
+import { messageOf } from "@/lib/format";
 
 export interface DeleteServiceDialogProps {
   /** The service to delete; `null` keeps the dialog closed. */

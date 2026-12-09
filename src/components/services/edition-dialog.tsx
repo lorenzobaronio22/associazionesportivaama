@@ -21,7 +21,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { api, messageOf, readCents, type EditionInput } from "@/lib/api";
+import { api, type EditionInput } from "@/lib/api";
+import { messageOf, readCents } from "@/lib/format";
 import { ISSUERS, ISSUER_LABELS, type Issuer } from "@/lib/catalog-fields";
 import type { EditionForm } from "@/lib/service-form";
 

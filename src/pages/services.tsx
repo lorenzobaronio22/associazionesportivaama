@@ -24,7 +24,8 @@ import {
 } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { api, messageOf, type EditionView, type Member, type Service } from "@/lib/api";
+import { api, type EditionView, type Member, type Service } from "@/lib/api";
+import { messageOf } from "@/lib/format";
 import { SERVICE_CATEGORY_LABELS } from "@/lib/catalog-fields";
 import {
   editionFormFrom,

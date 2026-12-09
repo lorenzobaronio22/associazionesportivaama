@@ -26,13 +26,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   api,
-  formatDay,
-  messageOf,
-  readCents,
   type EditionView,
   type Member,
   type ParticipationView,
 } from "@/lib/api";
+import { formatDay, messageOf, readCents } from "@/lib/format";
 import {
   CONTRIBUTION_KINDS,
   CONTRIBUTION_KIND_LABELS,

@@ -1,4 +1,5 @@
-import { centsToInput, type EditionView, type ParticipationView, type Service } from "@/lib/api";
+import type { EditionView, ParticipationView, Service } from "@/lib/api";
+import { centsToInput } from "@/lib/format";
 import type {
   ContributionKind,
   Issuer,

@@ -17,7 +17,8 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
-import { formatDay, formatEuro, type Member, type MemberCard } from "@/lib/api";
+import type { Member, MemberCard } from "@/lib/api";
+import { formatDay, formatEuro } from "@/lib/format";
 import {
   CARD_TIERS,
   CARD_TIER_LABELS,

@@ -11,7 +11,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { api, formatDay, messageOf, type EditionView } from "@/lib/api";
+import { api, type EditionView } from "@/lib/api";
+import { formatDay, messageOf } from "@/lib/format";
 
 export interface DeleteEditionDraft {
   edition: EditionView;
