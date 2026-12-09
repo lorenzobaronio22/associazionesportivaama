@@ -2,7 +2,7 @@ import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { AppDb } from "../db";
 import { editions, memberCards, members, participations, services } from "../db/schema";
 import { recordAudit, type Actor } from "./audit";
-import { EDITION_NOT_FOUND } from "./catalog-records";
+import { readEditionOrThrow } from "./catalog-records";
 import { assertEditionEditable } from "./catalog-rules";
 import {
   vatRegimeLabel,
@@ -143,17 +143,6 @@ export function participationStore(db: AppDb) {
     };
   };
 
-  const editionOf = async (editionId: string) => {
-    const [row] = await db
-      .select({ edition: editions, serviceName: services.name, serviceCategory: services.category })
-      .from(editions)
-      .innerJoin(services, eq(editions.serviceId, services.id))
-      .where(eq(editions.id, editionId))
-      .limit(1);
-    if (!row) throw new NotFoundError(EDITION_NOT_FOUND);
-    return row;
-  };
-
   /**
    * The join every participation read shares: a registration always travels
    * with its member, its edition and that edition's service. Callers add the
@@ -213,8 +202,8 @@ export function participationStore(db: AppDb) {
     get: readView,
 
     async create(editionId: string, input: ParticipationInput, actor: Actor): Promise<ParticipationView> {
-      const { edition, serviceName } = await editionOf(editionId);
-      assertEditionEditable(edition.deletedAt ? new Date(edition.deletedAt).toISOString() : null);
+      const edition = await readEditionOrThrow(db, editionId);
+      assertEditionEditable(edition.deletedAt);
 
       const memberId = input.memberId?.trim();
       if (!memberId) throw new ParticipationError("Indica l'associato da iscrivere.");
@@ -257,7 +246,7 @@ export function participationStore(db: AppDb) {
         actor,
         "participations.create",
         memberId,
-        `Iscritto: ${memberName} — ${serviceName} del ${formatItDate(edition.startsOn)} (${vatRegimeLabel(vat.vatRegime)})`,
+        `Iscritto: ${memberName} — ${edition.service.name} del ${formatItDate(edition.startsOn)} (${vatRegimeLabel(vat.vatRegime)})`,
       );
 
       return readViewOrThrow(id);
@@ -329,7 +318,7 @@ export function participationStore(db: AppDb) {
         patch.amountCents = amountCents;
 
         if (contributionKind !== existing.contributionKind) {
-          const { edition } = await editionOf(existing.editionId);
+          const edition = await readEditionOrThrow(db, existing.editionId);
           const vat = await derive(existing.memberId, edition.startsOn, contributionKind);
           changes.push({
             label: "Regime IVA",
@@ -374,7 +363,7 @@ export function participationStore(db: AppDb) {
 
       let decision: { vatRegime: VatRegime | null; vatBasis: string };
       if (input.vatRegime === undefined || input.vatRegime === null || input.vatRegime === "") {
-        const { edition } = await editionOf(existing.editionId);
+        const edition = await readEditionOrThrow(db, existing.editionId);
         decision = await derive(existing.memberId, edition.startsOn, existing.contributionKind);
       } else {
         decision = overrideVatRegime(input.vatRegime, input.vatNote);
