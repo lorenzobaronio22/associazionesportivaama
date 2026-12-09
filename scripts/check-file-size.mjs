@@ -30,7 +30,6 @@ const LIMIT = 400;
  * `limit` is the measured size: the file cannot grow without an edit here.
  */
 const EXCEPTIONS = new Map([
-  ["src/pages/members.tsx", { limit: 874, reason: "member list, form and card panel in one page" }],
   [
     "worker/domain/members.ts",
     { limit: 644, reason: "memberStore, the single write path for members and their cards" },

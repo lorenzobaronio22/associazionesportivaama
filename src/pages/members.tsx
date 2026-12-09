@@ -1,16 +1,12 @@
-import { AlertCircle, History, Plus, Search, Trash2, UserRound } from "lucide-react";
+import { AlertCircle, History, Plus, Search, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 
-import { MemberCardsPanel } from "@/components/members/member-cards-panel";
-import { MemberActions, MissingHint, RenewalCell, StatusBadge } from "@/components/members/member-cells";
-import { MemberServices } from "@/components/member-services";
+import { MemberFormDialog } from "@/components/members/member-form-dialog";
+import { MemberList } from "@/components/members/member-list";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -19,49 +15,21 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Spinner } from "@/components/ui/spinner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import {
-  api,
-  type CardInput,
-  type CardNumerator,
-  type Member,
-  type MemberCard,
-} from "@/lib/api";
-import { formatDay, messageOf, readCents } from "@/lib/format";
+import { api, type Member } from "@/lib/api";
+import { messageOf } from "@/lib/format";
 import {
   CARD_TYPES,
   CARD_TYPE_LABELS,
-  MEMBER_STATUSES,
   RUOLI,
   RUOLO_LABELS,
-  STATUS_LABELS,
   type CardType,
-  type MemberStatus,
   type Ruolo,
 } from "@/lib/member-fields";
-import {
-  CARD_TYPE_VIEW_KEY,
-  cardFormFrom,
-  contactLine,
-  emptyCardForm,
-  emptyForm,
-  formFrom,
-  isCardType,
-  nameErrorOf,
-  toPayload,
-  type CardForm,
-  type MemberForm,
-} from "@/lib/member-form";
+import { CARD_TYPE_VIEW_KEY, isCardType } from "@/lib/member-form";
 
 export default function MembersPage() {
   const [members, setMembers] = useState<Member[]>([]);
@@ -99,22 +67,9 @@ export default function MembersPage() {
   const visibleMembers =
     ruoloFilter === "" ? members : members.filter((member) => member.ruolo === ruoloFilter);
 
+  /** The member the editor seeds from; null registers a new one. */
   const [editing, setEditing] = useState<Member | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState<MemberForm>(emptyForm);
-  const [saving, setSaving] = useState(false);
-  /** Field-level validation: the message stays under the control, not in a toast. */
-  const [nameError, setNameError] = useState<string | null>(null);
-
-  const [cardDraft, setCardDraft] = useState<{ id: string | null; form: CardForm } | null>(null);
-  const [removingCardId, setRemovingCardId] = useState<string | null>(null);
-  const [savingCard, setSavingCard] = useState(false);
-  const [amountError, setAmountError] = useState<string | null>(null);
-  const [feeError, setFeeError] = useState<string | null>(null);
-  /** Active numerators, so the card form only offers the number it can fill. */
-  const [numerators, setNumerators] = useState<CardNumerator[]>([]);
-  const [fillingNumber, setFillingNumber] = useState(false);
-
   const [deleting, setDeleting] = useState<Member | null>(null);
   const [restoringId, setRestoringId] = useState<string | null>(null);
 
@@ -136,80 +91,27 @@ export default function MembersPage() {
     return () => clearTimeout(timeout);
   }, [query, showFormer, load]);
 
-  const loadNumerators = useCallback(async () => {
-    try {
-      const { numerators: list } = await api.listNumerators();
-      setNumerators(list);
-    } catch {
-      // The quick button is a convenience: without the list it stays hidden.
-      setNumerators([]);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadNumerators();
-  }, [loadNumerators]);
-
-  function hasActiveNumerator(type: CardType): boolean {
-    return numerators.some((numerator) => numerator.cardType === type && !numerator.deletedAt);
-  }
-
   function replaceMember(member: Member) {
     setMembers((current) => current.map((item) => (item.id === member.id ? member : item)));
   }
 
-  function resetFormState() {
-    setNameError(null);
-    setCardDraft(null);
-    setAmountError(null);
-    setFeeError(null);
-    setRemovingCardId(null);
+  /** A save inserts a new member in order, or replaces the row that was edited. */
+  function upsertMember(member: Member) {
+    setMembers((current) =>
+      current.some((item) => item.id === member.id)
+        ? current.map((item) => (item.id === member.id ? member : item))
+        : [...current, member].sort((a, b) => a.name.localeCompare(b.name, "it")),
+    );
   }
 
   function openCreate() {
     setEditing(null);
-    setForm(emptyForm());
-    resetFormState();
     setShowForm(true);
   }
 
   function openEdit(member: Member) {
     setEditing(member);
-    setForm(formFrom(member));
-    resetFormState();
     setShowForm(true);
-  }
-
-  function update<K extends keyof MemberForm>(key: K, value: MemberForm[K]) {
-    setForm((current) => ({ ...current, [key]: value }));
-  }
-
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
-    const nameError = nameErrorOf(form.name);
-    if (nameError) {
-      setNameError(nameError);
-      return;
-    }
-
-    setSaving(true);
-    try {
-      const payload = toPayload(form);
-      if (editing) {
-        const { member } = await api.updateMember(editing.id, payload);
-        replaceMember(member);
-        toast.success("Associato aggiornato.");
-      } else {
-        const { member } = await api.createMember(payload);
-        setMembers((current) => [...current, member].sort((a, b) => a.name.localeCompare(b.name, "it")));
-        toast.success("Associato registrato.");
-      }
-      setShowForm(false);
-    } catch (error) {
-      toast.error(messageOf(error));
-    } finally {
-      setSaving(false);
-    }
   }
 
   async function confirmArchive() {
@@ -242,98 +144,6 @@ export default function MembersPage() {
       toast.error(messageOf(error));
     } finally {
       setRestoringId(null);
-    }
-  }
-
-  function startAddCard() {
-    setRemovingCardId(null);
-    setAmountError(null);
-    setFeeError(null);
-    setCardDraft({ id: null, form: emptyCardForm() });
-  }
-
-  function startEditCard(card: MemberCard) {
-    setRemovingCardId(null);
-    setAmountError(null);
-    setFeeError(null);
-    setCardDraft({ id: card.id, form: cardFormFrom(card) });
-  }
-
-  function updateCardDraft(patch: Partial<CardForm>) {
-    setAmountError(null);
-    setFeeError(null);
-    setCardDraft((current) => (current ? { ...current, form: { ...current.form, ...patch } } : current));
-  }
-
-  async function saveCard() {
-    if (!editing || !cardDraft) return;
-
-    const amount = readCents(cardDraft.form.amount, "Importo");
-    const fee = readCents(cardDraft.form.fee, "Mora");
-    setAmountError(amount.error);
-    setFeeError(fee.error);
-    if (amount.error || fee.error) return;
-
-    const payload: CardInput = {
-      type: cardDraft.form.type,
-      tier: cardDraft.form.type === "ama" ? cardDraft.form.tier || null : null,
-      cardNumber: cardDraft.form.cardNumber.trim() || null,
-      issuedOn: cardDraft.form.issuedOn || null,
-      expiresOn: cardDraft.form.expiresOn || null,
-      amountCents: amount.cents,
-      feeCents: fee.cents,
-    };
-
-    setSavingCard(true);
-    try {
-      const { member } = cardDraft.id
-        ? await api.updateCard(editing.id, cardDraft.id, payload)
-        : await api.addCard(editing.id, payload);
-      setEditing(member);
-      replaceMember(member);
-      setCardDraft(null);
-      // A created card advanced the numerator: the next quick fill must see it.
-      void loadNumerators();
-      toast.success(cardDraft.id ? "Tessera aggiornata." : "Tessera aggiunta.");
-    } catch (error) {
-      toast.error(messageOf(error));
-    } finally {
-      setSavingCard(false);
-    }
-  }
-
-  /** Fills the number with the numerator's next value; creating the card consumes it. */
-  async function fillNextNumber() {
-    if (!cardDraft) return;
-    setFillingNumber(true);
-    try {
-      const { nextNumber } = await api.nextCardNumber(cardDraft.form.type);
-      if (nextNumber === null) {
-        toast.error("Nessun numeratore attivo per questo tipo di tessera.");
-        await loadNumerators();
-        return;
-      }
-      updateCardDraft({ cardNumber: String(nextNumber) });
-    } catch (error) {
-      toast.error(messageOf(error));
-    } finally {
-      setFillingNumber(false);
-    }
-  }
-
-  async function removeCard(card: MemberCard) {
-    if (!editing) return;
-    setSavingCard(true);
-    try {
-      const { member } = await api.deleteCard(editing.id, card.id);
-      setEditing(member);
-      replaceMember(member);
-      setRemovingCardId(null);
-      toast.success("Tessera rimossa.");
-    } catch (error) {
-      toast.error(messageOf(error));
-    } finally {
-      setSavingCard(false);
     }
   }
 
@@ -436,416 +246,35 @@ export default function MembersPage() {
         </div>
       </div>
 
-      <Card className="gap-0 overflow-hidden py-0">
-        <CardContent className="px-0">
-          {loading ? (
-            <div className="grid gap-2 p-4">
-              <span className="sr-only">Caricamento…</span>
-              {Array.from({ length: 6 }).map((_, index) => (
-                <Skeleton key={index} className="h-12 w-full" />
-              ))}
-            </div>
-          ) : visibleMembers.length === 0 ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <UserRound />
-                </EmptyMedia>
-                <EmptyTitle>
-                  {members.length > 0
-                    ? "Nessun associato con questo ruolo"
-                    : query
-                      ? "Nessun associato trovato"
-                      : showFormer
-                        ? "Nessun cessato"
-                        : "Nessun associato registrato"}
-                </EmptyTitle>
-                <EmptyDescription>
-                  {members.length > 0
-                    ? "Scegli «Tutti i ruoli» per vedere l'elenco completo."
-                    : query
-                      ? "Prova con un altro nome, email o codice fiscale."
-                      : showFormer
-                        ? "Gli associati archiviati compaiono qui e si possono ripristinare."
-                        : "Registra il primo associato per iniziare."}
-                </EmptyDescription>
-              </EmptyHeader>
-              {members.length > 0 ? (
-                <EmptyContent>
-                  <Button size="sm" variant="outline" onClick={() => setRuoloFilter("")}>
-                    Azzera il filtro
-                  </Button>
-                </EmptyContent>
-              ) : (
-                !query &&
-                !showFormer && (
-                  <EmptyContent>
-                    <Button size="sm" onClick={openCreate}>
-                      <Plus className="size-4" /> Aggiungi associato
-                    </Button>
-                  </EmptyContent>
-                )
-              )}
-            </Empty>
-          ) : (
-            <>
-              <div className="hidden md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="pl-6">Associato</TableHead>
-                      <TableHead>Ruolo</TableHead>
-                      <TableHead className="whitespace-nowrap">{CARD_TYPE_LABELS[cardTypeView]}</TableHead>
-                      <TableHead className="hidden lg:table-cell">Nascita</TableHead>
-                      <TableHead className="w-24 pr-6 text-right">Azioni</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {visibleMembers.map((member) => (
-                      <TableRow key={member.id}>
-                        <TableCell className="pl-6 whitespace-normal">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-medium">{member.name}</span>
-                            {member.deletedAt ? (
-                              <Badge variant="outline">Cessato</Badge>
-                            ) : (
-                              <StatusBadge status={member.status} />
-                            )}
-                          </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                            <span className="max-w-56 truncate">{contactLine(member) || "Nessun contatto"}</span>
-                            <MissingHint fields={member.missingFields} />
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="secondary" className="font-normal">
-                            {RUOLO_LABELS[member.ruolo]}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          <RenewalCell member={member} type={cardTypeView} />
-                        </TableCell>
-                        <TableCell className="hidden text-muted-foreground lg:table-cell">
-                          {formatDay(member.birthDate)}
-                        </TableCell>
-                        <TableCell className="pr-6">
-                          <MemberActions
-                            member={member}
-                            restoring={restoringId === member.id}
-                            onEdit={() => openEdit(member)}
-                            onDelete={() => setDeleting(member)}
-                            onRestore={() => void restoreMember(member)}
-                          />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-
-              <ul className="grid grid-cols-1 gap-3 p-4 md:hidden">
-                {visibleMembers.map((member) => (
-                  <li key={member.id} className="min-w-0 rounded-xl border p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-medium break-words">{member.name}</p>
-                          {member.deletedAt ? (
-                            <Badge variant="outline">Cessato</Badge>
-                          ) : (
-                            <StatusBadge status={member.status} />
-                          )}
-                        </div>
-                        <p className="mt-0.5 truncate text-sm text-muted-foreground">
-                          {contactLine(member) || "Nessun contatto"}
-                        </p>
-                      </div>
-                      <MemberActions
-                        member={member}
-                        restoring={restoringId === member.id}
-                        onEdit={() => openEdit(member)}
-                        onDelete={() => setDeleting(member)}
-                        onRestore={() => void restoreMember(member)}
-                      />
-                    </div>
-                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
-                      <Badge variant="secondary" className="font-normal">
-                        {RUOLO_LABELS[member.ruolo]}
-                      </Badge>
-                      <RenewalCell member={member} type={cardTypeView} />
-                      <span>{member.birthDate ? formatDay(member.birthDate) : "Nascita non indicata"}</span>
-                      <MissingHint fields={member.missingFields} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </CardContent>
-      </Card>
+      <MemberList
+        members={visibleMembers}
+        totalCount={members.length}
+        loading={loading}
+        query={query}
+        showFormer={showFormer}
+        cardTypeView={cardTypeView}
+        restoringId={restoringId}
+        onEdit={openEdit}
+        onDelete={setDeleting}
+        onRestore={(member) => void restoreMember(member)}
+        onClearRoleFilter={() => setRuoloFilter("")}
+        onCreate={openCreate}
+      />
 
       <p className="text-sm text-muted-foreground">
         Gli associati si possono registrare anche da ChatGPT o Claude collegati: vedi{" "}
         <span className="font-medium text-foreground">Connessioni AI</span>.
       </p>
 
-      <Dialog
+      <MemberFormDialog
         open={showForm}
+        member={editing}
         onOpenChange={(open) => {
           setShowForm(open);
-          if (!open) {
-            setEditing(null);
-            setCardDraft(null);
-            setRemovingCardId(null);
-          }
+          if (!open) setEditing(null);
         }}
-      >
-        <DialogContent className="sm:max-w-2xl">
-          <form onSubmit={save} className="grid gap-5">
-            <DialogHeader>
-              <DialogTitle>{editing ? "Modifica associato" : "Nuovo associato"}</DialogTitle>
-              <DialogDescription>
-                {editing
-                  ? "Aggiorna i dati dell'associato. Le tessere si salvano subito, il resto con Salva."
-                  : "Inserisci almeno il nome: gli altri dati si possono aggiungere in seguito."}
-              </DialogDescription>
-            </DialogHeader>
-
-            <FieldGroup className="grid gap-4 sm:grid-cols-2">
-              <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase sm:col-span-2">
-                Anagrafica
-              </h3>
-
-              <Field className="sm:col-span-2" data-invalid={nameError ? true : undefined}>
-                <FieldLabel htmlFor="member-name">Nome e cognome</FieldLabel>
-                <Input
-                  id="member-name"
-                  autoFocus
-                  maxLength={80}
-                  autoComplete="name"
-                  aria-invalid={nameError ? true : undefined}
-                  aria-describedby={nameError ? "member-name-error" : undefined}
-                  value={form.name}
-                  onChange={(event) => {
-                    setNameError(null);
-                    update("name", event.target.value);
-                  }}
-                  placeholder="Marco Bianchi"
-                />
-                {nameError && <FieldError id="member-name-error">{nameError}</FieldError>}
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="member-birth">Data di nascita</FieldLabel>
-                <Input
-                  id="member-birth"
-                  type="date"
-                  autoComplete="bday"
-                  value={form.birthDate}
-                  onChange={(event) => update("birthDate", event.target.value)}
-                />
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="member-birth-place">Luogo di nascita</FieldLabel>
-                <Input
-                  id="member-birth-place"
-                  maxLength={80}
-                  value={form.birthPlace}
-                  onChange={(event) => update("birthPlace", event.target.value)}
-                  placeholder="Busto Arsizio"
-                />
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="member-birth-province">Provincia</FieldLabel>
-                <Input
-                  id="member-birth-province"
-                  maxLength={2}
-                  className="uppercase"
-                  value={form.birthProvince}
-                  onChange={(event) => update("birthProvince", event.target.value)}
-                  placeholder="VA"
-                />
-                <FieldDescription>Solo per l&apos;Italia</FieldDescription>
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="member-birth-country">Paese</FieldLabel>
-                <Input
-                  id="member-birth-country"
-                  maxLength={40}
-                  value={form.birthCountry}
-                  onChange={(event) => update("birthCountry", event.target.value)}
-                  placeholder="IT"
-                />
-                <FieldDescription>Sigla o nome, anche estero</FieldDescription>
-              </Field>
-
-              <Field className="sm:col-span-2">
-                <FieldLabel htmlFor="member-fiscal">Codice fiscale</FieldLabel>
-                <Input
-                  id="member-fiscal"
-                  maxLength={16}
-                  className="uppercase placeholder:normal-case"
-                  value={form.codiceFiscale}
-                  onChange={(event) => update("codiceFiscale", event.target.value)}
-                  placeholder="RSSMRA90D12F205X"
-                />
-                <FieldDescription>16 caratteri</FieldDescription>
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="member-email">Email</FieldLabel>
-                <Input
-                  id="member-email"
-                  type="email"
-                  autoComplete="email"
-                  value={form.email}
-                  onChange={(event) => update("email", event.target.value)}
-                  placeholder="marco.bianchi@mail.it"
-                />
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="member-phone">Telefono</FieldLabel>
-                <Input
-                  id="member-phone"
-                  type="tel"
-                  autoComplete="tel"
-                  value={form.phone}
-                  onChange={(event) => update("phone", event.target.value)}
-                  placeholder="+39 333 1234567"
-                />
-              </Field>
-
-              <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase sm:col-span-2">
-                Associazione
-              </h3>
-
-              <Field>
-                <FieldLabel htmlFor="member-ruolo">Ruolo</FieldLabel>
-                <NativeSelect
-                  id="member-ruolo"
-                  value={form.ruolo}
-                  onChange={(event) => update("ruolo", event.target.value as Ruolo)}
-                >
-                  {RUOLI.map((value) => (
-                    <option key={value} value={value}>
-                      {RUOLO_LABELS[value]}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="member-status">Stato</FieldLabel>
-                <NativeSelect
-                  id="member-status"
-                  value={form.status}
-                  onChange={(event) => update("status", event.target.value as MemberStatus)}
-                >
-                  {MEMBER_STATUSES.map((value) => (
-                    <option key={value} value={value}>
-                      {STATUS_LABELS[value]}
-                    </option>
-                  ))}
-                </NativeSelect>
-                <FieldDescription>I cessati non compaiono nell&apos;elenco</FieldDescription>
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="member-joined">Iscritto il</FieldLabel>
-                <Input
-                  id="member-joined"
-                  type="date"
-                  value={form.joinedAt}
-                  onChange={(event) => update("joinedAt", event.target.value)}
-                />
-                <FieldDescription>Vuoto se non lo conosci</FieldDescription>
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="member-welcome">Email di benvenuto</FieldLabel>
-                <Input
-                  id="member-welcome"
-                  type="date"
-                  value={form.welcomeEmailSentAt}
-                  onChange={(event) => update("welcomeEmailSentAt", event.target.value)}
-                />
-                <FieldDescription>Vuoto se non ancora inviata</FieldDescription>
-              </Field>
-
-              <Field className="sm:col-span-2">
-                <FieldLabel htmlFor="member-whatsapp">Gruppo WhatsApp</FieldLabel>
-                <label
-                  htmlFor="member-whatsapp"
-                  className="flex h-9 w-fit cursor-pointer items-center gap-2 rounded-md border border-input px-3 text-sm transition-colors hover:bg-accent/40"
-                >
-                  <Checkbox
-                    id="member-whatsapp"
-                    checked={form.whatsappGroup}
-                    onCheckedChange={(checked) => update("whatsappGroup", checked === true)}
-                  />
-                  <span>{form.whatsappGroup ? "Aggiunto al gruppo" : "Non ancora aggiunto"}</span>
-                </label>
-              </Field>
-
-              <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase sm:col-span-2">
-                Note
-              </h3>
-
-              <Field className="sm:col-span-2">
-                <FieldLabel htmlFor="member-notes">Note</FieldLabel>
-                <Textarea
-                  id="member-notes"
-                  maxLength={500}
-                  rows={3}
-                  value={form.notes}
-                  onChange={(event) => update("notes", event.target.value)}
-                  placeholder="Informazioni utili, per esempio il gruppo di allenamento."
-                />
-                <FieldDescription>
-                  Non inserire dati sanitari o altre informazioni sensibili (GDPR).
-                </FieldDescription>
-              </Field>
-
-              {editing && (
-                <MemberCardsPanel
-                  member={editing}
-                  cardDraft={cardDraft}
-                  onStartAdd={startAddCard}
-                  onStartEdit={startEditCard}
-                  onChangeDraft={updateCardDraft}
-                  onCancelDraft={() => setCardDraft(null)}
-                  onSave={() => void saveCard()}
-                  onRemove={(card) => void removeCard(card)}
-                  removingCardId={removingCardId}
-                  onRemovingChange={setRemovingCardId}
-                  saving={savingCard}
-                  amountError={amountError}
-                  feeError={feeError}
-                  hasActiveNumerator={hasActiveNumerator}
-                  fillingNumber={fillingNumber}
-                  onFillNextNumber={() => void fillNextNumber()}
-                />
-              )}
-
-              {editing && <MemberServices memberId={editing.id} />}
-            </FieldGroup>
-
-            <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>
-                Annulla
-              </Button>
-              <Button type="submit" disabled={saving}>
-                {saving && <Spinner />}
-                {editing ? "Salva" : "Registra"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+        onSaved={upsertMember}
+      />
 
       <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <DialogContent>
