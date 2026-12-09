@@ -59,17 +59,24 @@ export function MemberFormDialog({ open, member, onOpenChange, onSaved }: Member
   const [numerators, setNumerators] = useState<CardNumerator[]>([]);
   const [fillingNumber, setFillingNumber] = useState(false);
 
-  /** Opening starts a fresh session: the record's values, no stale draft or error. */
-  useEffect(() => {
-    if (!open) return;
-    setEditing(member);
-    setForm(member ? formFrom(member) : emptyForm());
-    setNameError(null);
-    setCardDraft(null);
-    setAmountError(null);
-    setFeeError(null);
-    setRemovingCardId(null);
-  }, [open, member]);
+  /**
+   * Opening starts a fresh session: the record's values, no stale draft or
+   * error. Seeded during the render that opens the dialog (not in an effect),
+   * so the first frame already shows this member, never the previous one.
+   */
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setEditing(member);
+      setForm(member ? formFrom(member) : emptyForm());
+      setNameError(null);
+      setCardDraft(null);
+      setAmountError(null);
+      setFeeError(null);
+      setRemovingCardId(null);
+    }
+  }
 
   const loadNumerators = useCallback(async () => {
     try {
