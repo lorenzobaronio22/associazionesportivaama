@@ -209,6 +209,23 @@ export function memberStore(db: AppDb) {
   /** A member that vanished mid-request is a 404, never a 500. */
   const readMemberOrThrow = (id: string) => orNotFound(readMember(id), MEMBER_NOT_FOUND);
 
+  /**
+   * The member a card write targets. An archived record is refused here rather
+   * than amended, so every card method gets the same answer.
+   */
+  const cardHolder = async (memberId: string): Promise<Member> => {
+    const member = await readMemberOrThrow(memberId);
+    if (member.deletedAt) throw new MemberError(ARCHIVED_MEMBER);
+    return member;
+  };
+
+  /** The card a write targets, read off the member's own history. */
+  const cardOf = (member: Member, cardId: string): MemberCard => {
+    const card = member.cards.find((item) => item.id === cardId);
+    if (!card) throw new NotFoundError(CARD_NOT_FOUND);
+    return card;
+  };
+
   return {
     /**
      * Members in alphabetical order. Former members — including archived ones —
@@ -421,9 +438,7 @@ export function memberStore(db: AppDb) {
     },
 
     async addCard(memberId: string, input: CardInput, actor: Actor): Promise<Member> {
-      const member = await readMember(memberId);
-      if (!member) throw new NotFoundError(MEMBER_NOT_FOUND);
-      if (member.deletedAt) throw new MemberError(ARCHIVED_MEMBER);
+      await cardHolder(memberId);
 
       const type = normalizeCardType(input.type);
       const tier = normalizeCardTier(input.tier, type);
@@ -496,12 +511,8 @@ export function memberStore(db: AppDb) {
     },
 
     async updateCard(memberId: string, cardId: string, input: CardInput, actor: Actor): Promise<Member> {
-      const member = await readMember(memberId);
-      if (!member) throw new NotFoundError(MEMBER_NOT_FOUND);
-      if (member.deletedAt) throw new MemberError(ARCHIVED_MEMBER);
-
-      const card = member.cards.find((item) => item.id === cardId);
-      if (!card) throw new NotFoundError(CARD_NOT_FOUND);
+      const member = await cardHolder(memberId);
+      const card = cardOf(member, cardId);
 
       const type = input.type === undefined || input.type === null ? card.type : normalizeCardType(input.type);
       const tier = normalizeCardTier(input.tier === undefined ? card.tier : input.tier, type);
@@ -557,12 +568,8 @@ export function memberStore(db: AppDb) {
 
     /** Removing a card fixes a data-entry mistake; the audit log keeps the detail. */
     async removeCard(memberId: string, cardId: string, actor: Actor): Promise<Member> {
-      const member = await readMember(memberId);
-      if (!member) throw new NotFoundError(MEMBER_NOT_FOUND);
-      if (member.deletedAt) throw new MemberError(ARCHIVED_MEMBER);
-
-      const card = member.cards.find((item) => item.id === cardId);
-      if (!card) throw new NotFoundError(CARD_NOT_FOUND);
+      const member = await cardHolder(memberId);
+      const card = cardOf(member, cardId);
 
       await db.delete(memberCards).where(eq(memberCards.id, card.id));
       await recordAudit(

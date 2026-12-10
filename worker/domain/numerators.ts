@@ -72,12 +72,11 @@ export function numeratorStore(db: AppDb) {
   return {
     /** Active numerators, one per card type; archived ones only when asked. */
     async list(options?: { includeDeleted?: boolean }): Promise<CardNumerator[]> {
-      const query = db.select().from(cardNumerators);
-      const rows = options?.includeDeleted
-        ? await query.orderBy(asc(cardNumerators.cardType), asc(cardNumerators.createdAt))
-        : await query
-            .where(isNull(cardNumerators.deletedAt))
-            .orderBy(asc(cardNumerators.cardType), asc(cardNumerators.createdAt));
+      const rows = await db
+        .select()
+        .from(cardNumerators)
+        .where(options?.includeDeleted ? undefined : isNull(cardNumerators.deletedAt))
+        .orderBy(asc(cardNumerators.cardType), asc(cardNumerators.createdAt));
       return rows.map(toNumerator);
     },
 
