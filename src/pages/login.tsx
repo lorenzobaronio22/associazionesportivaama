@@ -1,7 +1,8 @@
-import { CircleAlert, Users } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
+import { AuthShell } from "@/components/auth-shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -75,132 +76,120 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-svh place-items-center bg-background px-6 py-12">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <div className="grid size-11 place-items-center rounded-xl bg-primary text-primary-foreground">
-            <Users className="size-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">Gestione associazione</h1>
-            <p className="text-sm text-muted-foreground">Associati, iscrizioni e assistenti AI.</p>
-          </div>
-        </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>{mode === "signin" ? "Accedi" : "Crea il tuo account"}</CardTitle>
-            <CardDescription>
-              {mode === "signin"
-                ? "Inserisci le credenziali per gestire gli associati."
-                : "Solo gli indirizzi autorizzati possono registrarsi."}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} noValidate>
-              {authError && (
-                <Alert variant="destructive" className="mb-4">
-                  <CircleAlert />
-                  <AlertTitle>
-                    {mode === "signin" ? "Accesso non riuscito" : "Registrazione non riuscita"}
-                  </AlertTitle>
-                  <AlertDescription>{authError}</AlertDescription>
-                </Alert>
-              )}
-              <FieldGroup className="gap-4">
-                {mode === "signup" && (
-                  <Field>
-                    <FieldLabel htmlFor="name">Nome</FieldLabel>
-                    <Input
-                      id="name"
-                      autoComplete="name"
-                      value={name}
-                      onChange={(event) => setName(event.target.value)}
-                      placeholder="Nome e cognome"
-                    />
-                  </Field>
-                )}
-
-                <Field data-invalid={emailError ? true : undefined}>
-                  <FieldLabel htmlFor="email">Email</FieldLabel>
+    <AuthShell>
+      <Card>
+        <CardHeader>
+          <CardTitle>{mode === "signin" ? "Accedi" : "Crea il tuo account"}</CardTitle>
+          <CardDescription>
+            {mode === "signin"
+              ? "Inserisci le credenziali per gestire gli associati."
+              : "Solo gli indirizzi autorizzati possono registrarsi."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit} noValidate>
+            {authError && (
+              <Alert variant="destructive" className="mb-4">
+                <CircleAlert />
+                <AlertTitle>
+                  {mode === "signin" ? "Accesso non riuscito" : "Registrazione non riuscita"}
+                </AlertTitle>
+                <AlertDescription>{authError}</AlertDescription>
+              </Alert>
+            )}
+            <FieldGroup className="gap-4">
+              {mode === "signup" && (
+                <Field>
+                  <FieldLabel htmlFor="name">Nome</FieldLabel>
                   <Input
-                    id="email"
-                    type="email"
-                    required
-                    autoComplete="email"
-                    aria-invalid={emailError ? true : undefined}
-                    aria-describedby={emailError ? "login-email-error" : undefined}
-                    value={email}
-                    onChange={(event) => {
-                      setEmailError(null);
-                      setAuthError(null);
-                      setEmail(event.target.value);
-                    }}
-                    placeholder="nome@esempio.it"
+                    id="name"
+                    autoComplete="name"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="Nome e cognome"
                   />
-                  {emailError && (
-                    <FieldError id="login-email-error">{emailError}</FieldError>
-                  )}
                 </Field>
-
-                <Field data-invalid={passwordError ? true : undefined}>
-                  <FieldLabel htmlFor="password">Password</FieldLabel>
-                  <Input
-                    id="password"
-                    type="password"
-                    required
-                    minLength={PASSWORD_MIN_LENGTH}
-                    autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                    aria-invalid={passwordError ? true : undefined}
-                    aria-describedby={passwordError ? "login-password-error" : undefined}
-                    value={password}
-                    onChange={(event) => {
-                      setPasswordError(null);
-                      setAuthError(null);
-                      setPassword(event.target.value);
-                    }}
-                    placeholder={`Almeno ${PASSWORD_MIN_LENGTH} caratteri`}
-                  />
-                  {passwordError && (
-                    <FieldError id="login-password-error">{passwordError}</FieldError>
-                  )}
-                </Field>
-
-                {mode === "signin" && (
-                  <div className="-mt-1 flex justify-end">
-                    <Link to="/password-dimenticata" className="text-sm font-medium text-primary hover:underline">
-                      Password dimenticata?
-                    </Link>
-                  </div>
-                )}
-
-                <Button type="submit" disabled={pending} className="mt-2">
-                  {pending && <Spinner />}
-                  {mode === "signin" ? "Accedi" : "Registrati"}
-                </Button>
-              </FieldGroup>
-            </form>
-
-            <p className="mt-6 text-center text-sm text-muted-foreground">
-              {mode === "signin" ? (
-                <>
-                  Prima volta qui?{" "}
-                  <button type="button" className="font-medium text-primary hover:underline" onClick={() => switchMode("signup")}>
-                    Crea un account
-                  </button>
-                </>
-              ) : (
-                <>
-                  Hai già un account?{" "}
-                  <button type="button" className="font-medium text-primary hover:underline" onClick={() => switchMode("signin")}>
-                    Accedi
-                  </button>
-                </>
               )}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
+
+              <Field data-invalid={emailError ? true : undefined}>
+                <FieldLabel htmlFor="email">Email</FieldLabel>
+                <Input
+                  id="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  aria-invalid={emailError ? true : undefined}
+                  aria-describedby={emailError ? "login-email-error" : undefined}
+                  value={email}
+                  onChange={(event) => {
+                    setEmailError(null);
+                    setAuthError(null);
+                    setEmail(event.target.value);
+                  }}
+                  placeholder="nome@esempio.it"
+                />
+                {emailError && (
+                  <FieldError id="login-email-error">{emailError}</FieldError>
+                )}
+              </Field>
+
+              <Field data-invalid={passwordError ? true : undefined}>
+                <FieldLabel htmlFor="password">Password</FieldLabel>
+                <Input
+                  id="password"
+                  type="password"
+                  required
+                  minLength={PASSWORD_MIN_LENGTH}
+                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                  aria-invalid={passwordError ? true : undefined}
+                  aria-describedby={passwordError ? "login-password-error" : undefined}
+                  value={password}
+                  onChange={(event) => {
+                    setPasswordError(null);
+                    setAuthError(null);
+                    setPassword(event.target.value);
+                  }}
+                  placeholder={`Almeno ${PASSWORD_MIN_LENGTH} caratteri`}
+                />
+                {passwordError && (
+                  <FieldError id="login-password-error">{passwordError}</FieldError>
+                )}
+              </Field>
+
+              {mode === "signin" && (
+                <div className="-mt-1 flex justify-end">
+                  <Link to="/password-dimenticata" className="text-sm font-medium text-primary hover:underline">
+                    Password dimenticata?
+                  </Link>
+                </div>
+              )}
+
+              <Button type="submit" disabled={pending} className="mt-2">
+                {pending && <Spinner />}
+                {mode === "signin" ? "Accedi" : "Registrati"}
+              </Button>
+            </FieldGroup>
+          </form>
+
+          <p className="mt-6 text-center text-sm text-muted-foreground">
+            {mode === "signin" ? (
+              <>
+                Prima volta qui?{" "}
+                <button type="button" className="font-medium text-primary hover:underline" onClick={() => switchMode("signup")}>
+                  Crea un account
+                </button>
+              </>
+            ) : (
+              <>
+                Hai già un account?{" "}
+                <button type="button" className="font-medium text-primary hover:underline" onClick={() => switchMode("signin")}>
+                  Accedi
+                </button>
+              </>
+            )}
+          </p>
+        </CardContent>
+      </Card>
+    </AuthShell>
   );
 }

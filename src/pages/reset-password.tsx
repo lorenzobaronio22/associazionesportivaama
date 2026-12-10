@@ -1,8 +1,9 @@
-import { ArrowRight, KeyRound, TriangleAlert, Users } from "lucide-react";
+import { ArrowRight, KeyRound, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 
+import { AuthShell } from "@/components/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -68,125 +69,113 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="grid min-h-svh place-items-center bg-background px-6 py-12">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <div className="grid size-11 place-items-center rounded-xl bg-primary text-primary-foreground">
-            <Users className="size-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">Gestione associazione</h1>
-            <p className="text-sm text-muted-foreground">Associati, iscrizioni e assistenti AI.</p>
-          </div>
-        </div>
+    <AuthShell>
+      <Card>
+        {invalidToken ? (
+          <>
+            <CardHeader>
+              <div className="mb-2 grid size-10 place-items-center rounded-lg bg-accent text-accent-foreground">
+                <TriangleAlert className="size-5" />
+              </div>
+              <CardTitle>Link non valido</CardTitle>
+              <CardDescription>
+                Il link è scaduto o è già stato usato. Richiedine uno nuovo: dura un'ora e funziona una sola volta.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button asChild className="w-full">
+                <Link to="/password-dimenticata">Richiedi un nuovo link</Link>
+              </Button>
+            </CardContent>
+          </>
+        ) : done ? (
+          <>
+            <CardHeader>
+              <div className="mb-2 grid size-10 place-items-center rounded-lg bg-accent text-accent-foreground">
+                <KeyRound className="size-5" />
+              </div>
+              <CardTitle>Password aggiornata</CardTitle>
+              <CardDescription>
+                Ora puoi accedere con la nuova password. Per sicurezza le sessioni aperte sono state chiuse.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button className="w-full" onClick={() => navigate("/login", { replace: true })}>
+                Accedi <ArrowRight className="size-4" />
+              </Button>
+            </CardContent>
+          </>
+        ) : (
+          <>
+            <CardHeader>
+              <CardTitle>Scegli una nuova password</CardTitle>
+              <CardDescription>
+                Almeno {PASSWORD_MIN_LENGTH} caratteri. Dopo il cambio dovrai accedere di nuovo.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleSubmit} noValidate>
+                <FieldGroup className="gap-4">
+                  <Field data-invalid={passwordError ? true : undefined}>
+                    <FieldLabel htmlFor="password">Nuova password</FieldLabel>
+                    <Input
+                      id="password"
+                      type="password"
+                      required
+                      minLength={PASSWORD_MIN_LENGTH}
+                      autoComplete="new-password"
+                      aria-invalid={passwordError ? true : undefined}
+                      aria-describedby={passwordError ? "reset-password-error" : undefined}
+                      value={password}
+                      onChange={(event) => {
+                        setPasswordError(null);
+                        setPassword(event.target.value);
+                      }}
+                      placeholder={`Almeno ${PASSWORD_MIN_LENGTH} caratteri`}
+                    />
+                    {passwordError && (
+                      <FieldError id="reset-password-error">{passwordError}</FieldError>
+                    )}
+                  </Field>
 
-        <Card>
-          {invalidToken ? (
-            <>
-              <CardHeader>
-                <div className="mb-2 grid size-10 place-items-center rounded-lg bg-accent text-accent-foreground">
-                  <TriangleAlert className="size-5" />
-                </div>
-                <CardTitle>Link non valido</CardTitle>
-                <CardDescription>
-                  Il link è scaduto o è già stato usato. Richiedine uno nuovo: dura un'ora e funziona una sola volta.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button asChild className="w-full">
-                  <Link to="/password-dimenticata">Richiedi un nuovo link</Link>
-                </Button>
-              </CardContent>
-            </>
-          ) : done ? (
-            <>
-              <CardHeader>
-                <div className="mb-2 grid size-10 place-items-center rounded-lg bg-accent text-accent-foreground">
-                  <KeyRound className="size-5" />
-                </div>
-                <CardTitle>Password aggiornata</CardTitle>
-                <CardDescription>
-                  Ora puoi accedere con la nuova password. Per sicurezza le sessioni aperte sono state chiuse.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button className="w-full" onClick={() => navigate("/login", { replace: true })}>
-                  Accedi <ArrowRight className="size-4" />
-                </Button>
-              </CardContent>
-            </>
-          ) : (
-            <>
-              <CardHeader>
-                <CardTitle>Scegli una nuova password</CardTitle>
-                <CardDescription>
-                  Almeno {PASSWORD_MIN_LENGTH} caratteri. Dopo il cambio dovrai accedere di nuovo.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={handleSubmit} noValidate>
-                  <FieldGroup className="gap-4">
-                    <Field data-invalid={passwordError ? true : undefined}>
-                      <FieldLabel htmlFor="password">Nuova password</FieldLabel>
-                      <Input
-                        id="password"
-                        type="password"
-                        required
-                        minLength={PASSWORD_MIN_LENGTH}
-                        autoComplete="new-password"
-                        aria-invalid={passwordError ? true : undefined}
-                        aria-describedby={passwordError ? "reset-password-error" : undefined}
-                        value={password}
-                        onChange={(event) => {
-                          setPasswordError(null);
-                          setPassword(event.target.value);
-                        }}
-                        placeholder={`Almeno ${PASSWORD_MIN_LENGTH} caratteri`}
-                      />
-                      {passwordError && (
-                        <FieldError id="reset-password-error">{passwordError}</FieldError>
-                      )}
-                    </Field>
+                  <Field data-invalid={confirmationError ? true : undefined}>
+                    <FieldLabel htmlFor="confirmation">Ripeti la password</FieldLabel>
+                    <Input
+                      id="confirmation"
+                      type="password"
+                      required
+                      minLength={PASSWORD_MIN_LENGTH}
+                      autoComplete="new-password"
+                      aria-invalid={confirmationError ? true : undefined}
+                      aria-describedby={confirmationError ? "reset-confirmation-error" : undefined}
+                      value={confirmation}
+                      onChange={(event) => {
+                        setConfirmationError(null);
+                        setConfirmation(event.target.value);
+                      }}
+                      placeholder="Ripeti la password"
+                    />
+                    {confirmationError && (
+                      <FieldError id="reset-confirmation-error">{confirmationError}</FieldError>
+                    )}
+                  </Field>
 
-                    <Field data-invalid={confirmationError ? true : undefined}>
-                      <FieldLabel htmlFor="confirmation">Ripeti la password</FieldLabel>
-                      <Input
-                        id="confirmation"
-                        type="password"
-                        required
-                        minLength={PASSWORD_MIN_LENGTH}
-                        autoComplete="new-password"
-                        aria-invalid={confirmationError ? true : undefined}
-                        aria-describedby={confirmationError ? "reset-confirmation-error" : undefined}
-                        value={confirmation}
-                        onChange={(event) => {
-                          setConfirmationError(null);
-                          setConfirmation(event.target.value);
-                        }}
-                        placeholder="Ripeti la password"
-                      />
-                      {confirmationError && (
-                        <FieldError id="reset-confirmation-error">{confirmationError}</FieldError>
-                      )}
-                    </Field>
+                  <Button type="submit" disabled={pending} className="mt-2">
+                    {pending && <Spinner />}
+                    Imposta la password
+                  </Button>
+                </FieldGroup>
+              </form>
 
-                    <Button type="submit" disabled={pending} className="mt-2">
-                      {pending && <Spinner />}
-                      Imposta la password
-                    </Button>
-                  </FieldGroup>
-                </form>
-
-                <p className="mt-6 text-center text-sm text-muted-foreground">
-                  <Link to="/login" className="font-medium text-primary hover:underline">
-                    Torna all'accesso
-                  </Link>
-                </p>
-              </CardContent>
-            </>
-          )}
-        </Card>
-      </div>
-    </div>
+              <p className="mt-6 text-center text-sm text-muted-foreground">
+                <Link to="/login" className="font-medium text-primary hover:underline">
+                  Torna all'accesso
+                </Link>
+              </p>
+            </CardContent>
+          </>
+        )}
+      </Card>
+    </AuthShell>
   );
 }
