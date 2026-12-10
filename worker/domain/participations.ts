@@ -11,7 +11,7 @@ import {
   type ServiceCategory,
   type VatRegime,
 } from "./catalog-fields";
-import { NotFoundError } from "./errors";
+import { NotFoundError, orNotFound } from "./errors";
 import {
   ARCHIVED_MEMBER,
   MEMBER_NOT_FOUND,
@@ -161,11 +161,7 @@ export function participationStore(db: AppDb) {
     return row ? toView(row) : null;
   };
 
-  const readViewOrThrow = async (id: string): Promise<ParticipationView> => {
-    const view = await readView(id);
-    if (!view) throw new NotFoundError(PARTICIPATION_NOT_FOUND);
-    return view;
-  };
+  const readViewOrThrow = (id: string) => orNotFound(readView(id), PARTICIPATION_NOT_FOUND);
 
   const derive = async (memberId: string, editionDate: string, kind: ContributionKind) => {
     const { member, cards } = await membershipOf(memberId);

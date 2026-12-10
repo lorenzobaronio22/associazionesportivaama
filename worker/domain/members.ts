@@ -2,7 +2,7 @@ import { and, asc, desc, eq, isNull, like, ne, or, sql, type SQL } from "drizzle
 import type { AppDb } from "../db";
 import { auditLog, cardNumerators, memberCards, members } from "../db/schema";
 import { recordAudit, type Actor } from "./audit";
-import { NotFoundError } from "./errors";
+import { NotFoundError, orNotFound } from "./errors";
 import {
   CARD_TIER_LABELS,
   CARD_TYPE_LABELS,
@@ -207,11 +207,7 @@ export function memberStore(db: AppDb) {
   };
 
   /** A member that vanished mid-request is a 404, never a 500. */
-  const readMemberOrThrow = async (id: string): Promise<Member> => {
-    const member = await readMember(id);
-    if (!member) throw new NotFoundError(MEMBER_NOT_FOUND);
-    return member;
-  };
+  const readMemberOrThrow = (id: string) => orNotFound(readMember(id), MEMBER_NOT_FOUND);
 
   return {
     /**

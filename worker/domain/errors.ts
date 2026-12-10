@@ -15,3 +15,14 @@ export class DomainError extends Error {
 
 /** A referenced aggregate does not exist: the routes answer 404, not 400. */
 export class NotFoundError extends DomainError {}
+
+/**
+ * The one read-or-404 rule. A store reads the row and hands the promise here
+ * with its aggregate's message, so every store refuses a missing record the
+ * same way and no caller repeats the null check.
+ */
+export async function orNotFound<T>(reading: Promise<T | null>, message: string): Promise<T> {
+  const found = await reading;
+  if (found === null) throw new NotFoundError(message);
+  return found;
+}

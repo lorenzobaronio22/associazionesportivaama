@@ -2,7 +2,7 @@ import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import type { AppDb } from "../db";
 import { editions, participations, services } from "../db/schema";
 import type { Issuer, ServiceCategory } from "./catalog-fields";
-import { NotFoundError } from "./errors";
+import { orNotFound } from "./errors";
 
 export const SERVICE_NOT_FOUND = "Servizio non trovato.";
 export const EDITION_NOT_FOUND = "Edizione non trovata.";
@@ -86,10 +86,8 @@ export async function readService(db: AppDb, id: string): Promise<Service | null
   return row ? toService(row) : null;
 }
 
-export async function readServiceOrThrow(db: AppDb, id: string): Promise<Service> {
-  const service = await readService(db, id);
-  if (!service) throw new NotFoundError(SERVICE_NOT_FOUND);
-  return service;
+export function readServiceOrThrow(db: AppDb, id: string): Promise<Service> {
+  return orNotFound(readService(db, id), SERVICE_NOT_FOUND);
 }
 
 export async function readEdition(db: AppDb, id: string): Promise<EditionView | null> {
@@ -102,10 +100,8 @@ export async function readEdition(db: AppDb, id: string): Promise<EditionView | 
   return row ? toEditionView(row) : null;
 }
 
-export async function readEditionOrThrow(db: AppDb, id: string): Promise<EditionView> {
-  const edition = await readEdition(db, id);
-  if (!edition) throw new NotFoundError(EDITION_NOT_FOUND);
-  return edition;
+export function readEditionOrThrow(db: AppDb, id: string): Promise<EditionView> {
+  return orNotFound(readEdition(db, id), EDITION_NOT_FOUND);
 }
 
 export async function countEditions(db: AppDb, serviceId: string): Promise<number> {

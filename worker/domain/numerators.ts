@@ -2,7 +2,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import type { AppDb } from "../db";
 import { cardNumerators } from "../db/schema";
 import { recordAudit, type Actor } from "./audit";
-import { NotFoundError } from "./errors";
+import { NotFoundError, orNotFound } from "./errors";
 import { CARD_TYPE_LABELS, type CardType } from "./member-fields";
 import { formatChanges, normalizeCardType, type FieldChange } from "./member-rules";
 import {
@@ -67,11 +67,7 @@ export function numeratorStore(db: AppDb) {
     return row ? toNumerator(row) : null;
   };
 
-  const readNumeratorOrThrow = async (id: string): Promise<CardNumerator> => {
-    const numerator = await readNumerator(id);
-    if (!numerator) throw new NotFoundError(NUMERATOR_NOT_FOUND);
-    return numerator;
-  };
+  const readNumeratorOrThrow = (id: string) => orNotFound(readNumerator(id), NUMERATOR_NOT_FOUND);
 
   return {
     /** Active numerators, one per card type; archived ones only when asked. */
