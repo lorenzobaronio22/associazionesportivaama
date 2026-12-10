@@ -30,19 +30,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type CardNumerator } from "@/lib/api";
-import { messageOf } from "@/lib/format";
+import { messageOf, ruleMessage } from "@/lib/format";
 import { CARD_TYPES, CARD_TYPE_LABELS, type CardType } from "@/lib/member-fields";
 import { normalizeNumeratorValue } from "@/lib/numerator-rules";
-
-/** The same rule the API applies, so the message appears under the input. */
-function valueErrorOf(value: string): string | null {
-  try {
-    normalizeNumeratorValue(value);
-    return null;
-  } catch (error) {
-    return error instanceof Error ? error.message : null;
-  }
-}
 
 interface NumeratorForm {
   id?: string;
@@ -93,7 +83,8 @@ export default function NumeratorsPage() {
   async function save() {
     if (!draft) return;
     const value = draft.value.trim();
-    const error = valueErrorOf(value);
+    // The same rule the API applies, so the message appears under the input.
+    const error = ruleMessage(() => normalizeNumeratorValue(value));
     if (error) {
       setValueError(error);
       return;

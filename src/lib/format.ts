@@ -24,6 +24,20 @@ export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "Si è verificato un errore. Riprova.";
 }
 
+/**
+ * Runs one of the domain's own rules and returns the message when it refuses,
+ * so the input shows the text the API would send instead of a second copy of
+ * the rule. `null` means the value is accepted.
+ */
+export function ruleMessage(run: () => unknown): string | null {
+  try {
+    run();
+    return null;
+  } catch (error) {
+    return messageOf(error);
+  }
+}
+
 /** Cents back to the text of a euro field ("25,00"), the inverse of `readCents`. */
 export function centsToInput(cents: number | null): string {
   return cents === null ? "" : (cents / 100).toFixed(2).replace(".", ",");

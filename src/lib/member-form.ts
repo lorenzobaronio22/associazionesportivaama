@@ -1,5 +1,5 @@
 import type { Member, MemberCard, MemberInput } from "@/lib/api";
-import { centsToInput } from "@/lib/format";
+import { centsToInput, ruleMessage } from "@/lib/format";
 import {
   CARD_TYPES,
   type CardTier,
@@ -128,12 +128,7 @@ export function cardFormFrom(card: MemberCard): CardForm {
 
 /** The domain's own rule, so an empty name shows the API's message. */
 export function nameErrorOf(name: string): string | null {
-  try {
-    normalizeName(name);
-    return null;
-  } catch (error) {
-    return error instanceof Error ? error.message : null;
-  }
+  return ruleMessage(() => normalizeName(name));
 }
 
 export function contactLine(member: Member): string {

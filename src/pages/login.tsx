@@ -9,22 +9,13 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { authClient } from "@/lib/auth-client";
+import { ruleMessage } from "@/lib/format";
 import { normalizeEmail } from "@/lib/member-rules";
 import {
   isPasswordLongEnough,
   PASSWORD_MIN_LENGTH,
   PASSWORD_TOO_SHORT,
 } from "@/lib/password-rules";
-
-/** The domain's own email rule, so the message under the input is the API's. */
-function emailErrorOf(value: string): string | null {
-  try {
-    normalizeEmail(value);
-    return null;
-  } catch (error) {
-    return error instanceof Error ? error.message : null;
-  }
-}
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -45,7 +36,8 @@ export default function LoginPage() {
     event.preventDefault();
 
     const missingEmail = email.trim() ? null : "Inserisci la tua email.";
-    const emailProblem = missingEmail ?? emailErrorOf(email);
+    // The domain's own email rule, so the message under the input is the API's.
+    const emailProblem = missingEmail ?? ruleMessage(() => normalizeEmail(email));
     const passwordProblem = !password
       ? "Inserisci la password."
       : mode === "signup" && !isPasswordLongEnough(password)
