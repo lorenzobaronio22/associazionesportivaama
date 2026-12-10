@@ -97,11 +97,17 @@ export default function MembersPage() {
 
   /** A save inserts a new member in order, or replaces the row that was edited. */
   function upsertMember(member: Member) {
-    setMembers((current) =>
-      current.some((item) => item.id === member.id)
-        ? current.map((item) => (item.id === member.id ? member : item))
-        : [...current, member].sort((a, b) => a.name.localeCompare(b.name, "it")),
-    );
+    if (members.some((item) => item.id === member.id)) {
+      replaceMember(member);
+      return;
+    }
+    setMembers((current) => [...current, member].sort((a, b) => a.name.localeCompare(b.name, "it")));
+  }
+
+  /** An archived or restored member leaves the list, unless «Cessati» is on. */
+  function applyArchiveState(member: Member) {
+    if (showFormer) replaceMember(member);
+    else setMembers((current) => current.filter((item) => item.id !== member.id));
   }
 
   function openCreate() {
@@ -118,11 +124,7 @@ export default function MembersPage() {
     if (!deleting) return;
     try {
       const { member } = await api.deleteMember(deleting.id);
-      if (showFormer) {
-        replaceMember(member);
-      } else {
-        setMembers((current) => current.filter((item) => item.id !== member.id));
-      }
+      applyArchiveState(member);
       toast.success("Associato archiviato: lo trovi in «Cessati».");
       setDeleting(null);
     } catch (error) {
@@ -134,11 +136,7 @@ export default function MembersPage() {
     setRestoringId(member.id);
     try {
       const { member: restored } = await api.restoreMember(member.id);
-      if (showFormer) {
-        replaceMember(restored);
-      } else {
-        setMembers((current) => current.filter((item) => item.id !== restored.id));
-      }
+      applyArchiveState(restored);
       toast.success("Associato ripristinato.");
     } catch (error) {
       toast.error(messageOf(error));

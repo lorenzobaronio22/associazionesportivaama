@@ -88,22 +88,26 @@ export default function ServicesPage() {
   }, []);
 
   const selected = services.find((service) => service.id === selectedId) ?? null;
-  const serviceEditions = useMemo(
-    () => editions.filter((edition) => edition.serviceId === selectedId && !edition.deletedAt),
-    [editions, selectedId],
-  );
-  const archivedEditions = useMemo(
-    () => editions.filter((edition) => edition.serviceId === selectedId && edition.deletedAt),
-    [editions, selectedId],
-  );
-  const sortedEditions = useMemo(
-    () => [...serviceEditions].sort((a, b) => a.startsOn.localeCompare(b.startsOn)),
-    [serviceEditions],
-  );
-  const sortedArchivedEditions = useMemo(
-    () => [...archivedEditions].sort((a, b) => a.startsOn.localeCompare(b.startsOn)),
-    [archivedEditions],
-  );
+  /** The selected service's editions, split into the two tabs, each by date. */
+  const { active: sortedEditions, archived: sortedArchivedEditions } = useMemo(() => {
+    const active: EditionView[] = [];
+    const archived: EditionView[] = [];
+    for (const edition of editions) {
+      if (edition.serviceId !== selectedId) continue;
+      (edition.deletedAt ? archived : active).push(edition);
+    }
+    const byDate = (a: EditionView, b: EditionView) => a.startsOn.localeCompare(b.startsOn);
+    return { active: active.sort(byDate), archived: archived.sort(byDate) };
+  }, [editions, selectedId]);
+  /** Both tabs are the same table over those two halves. */
+  const editionTabs = [
+    {
+      value: "edizioni",
+      editions: sortedEditions,
+      emptyText: "Nessuna edizione: aggiungi quando e dove si tiene.",
+    },
+    { value: "archiviate", editions: sortedArchivedEditions, emptyText: "Nessuna edizione archiviata." },
+  ];
   const editionCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const edition of editions) {
@@ -266,7 +270,7 @@ export default function ServicesPage() {
                       <TabsList>
                         <TabsTrigger value="edizioni">Edizioni</TabsTrigger>
                         <TabsTrigger value="archiviate">
-                          Archiviate{archivedEditions.length > 0 ? ` (${archivedEditions.length})` : ""}
+                          Archiviate{sortedArchivedEditions.length > 0 ? ` (${sortedArchivedEditions.length})` : ""}
                         </TabsTrigger>
                       </TabsList>
                       <Button
@@ -278,26 +282,18 @@ export default function ServicesPage() {
                       </Button>
                     </div>
                     <CardContent className="px-0">
-                      <TabsContent value="edizioni">
-                        <EditionTable
-                          editions={sortedEditions}
-                          emptyText="Nessuna edizione: aggiungi quando e dove si tiene."
-                          onRoster={setRoster}
-                          onEdit={(edition) => setEditionDraft(editionFormFrom(edition))}
-                          onDelete={(edition) => void removeEdition(edition)}
-                          onRestore={(edition) => void restoreEdition(edition)}
-                        />
-                      </TabsContent>
-                      <TabsContent value="archiviate">
-                        <EditionTable
-                          editions={sortedArchivedEditions}
-                          emptyText="Nessuna edizione archiviata."
-                          onRoster={setRoster}
-                          onEdit={(edition) => setEditionDraft(editionFormFrom(edition))}
-                          onDelete={(edition) => void removeEdition(edition)}
-                          onRestore={(edition) => void restoreEdition(edition)}
-                        />
-                      </TabsContent>
+                      {editionTabs.map(({ value, editions: rows, emptyText }) => (
+                        <TabsContent key={value} value={value}>
+                          <EditionTable
+                            editions={rows}
+                            emptyText={emptyText}
+                            onRoster={setRoster}
+                            onEdit={(edition) => setEditionDraft(editionFormFrom(edition))}
+                            onDelete={(edition) => void removeEdition(edition)}
+                            onRestore={(edition) => void restoreEdition(edition)}
+                          />
+                        </TabsContent>
+                      ))}
                     </CardContent>
                   </Tabs>
                 </Card>
