@@ -207,6 +207,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** The one request shape every mutation uses: a method and a JSON body. */
+function send<T>(method: "POST" | "PATCH" | "DELETE", path: string, payload?: unknown): Promise<T> {
+  return request<T>(path, {
+    method,
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+  });
+}
+
 export const api = {
   listMembers(query?: string, includeFormer = false) {
     const params = new URLSearchParams();
@@ -217,32 +225,26 @@ export const api = {
     return request<{ members: Member[] }>(`/api/members${search ? `?${search}` : ""}`);
   },
   createMember(input: MemberInput) {
-    return request<{ member: Member }>("/api/members", { method: "POST", body: JSON.stringify(input) });
+    return send<{ member: Member }>("POST", "/api/members", input);
   },
   updateMember(id: string, changes: MemberInput) {
-    return request<{ member: Member }>(`/api/members/${id}`, { method: "PATCH", body: JSON.stringify(changes) });
+    return send<{ member: Member }>("PATCH", `/api/members/${id}`, changes);
   },
   /** Soft delete: the member is archived and can be restored. */
   deleteMember(id: string) {
-    return request<{ member: Member }>(`/api/members/${id}`, { method: "DELETE" });
+    return send<{ member: Member }>("DELETE", `/api/members/${id}`);
   },
   restoreMember(id: string) {
-    return request<{ member: Member }>(`/api/members/${id}/restore`, { method: "POST" });
+    return send<{ member: Member }>("POST", `/api/members/${id}/restore`);
   },
   addCard(memberId: string, input: CardInput) {
-    return request<{ member: Member }>(`/api/members/${memberId}/cards`, {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
+    return send<{ member: Member }>("POST", `/api/members/${memberId}/cards`, input);
   },
   updateCard(memberId: string, cardId: string, changes: CardInput) {
-    return request<{ member: Member }>(`/api/members/${memberId}/cards/${cardId}`, {
-      method: "PATCH",
-      body: JSON.stringify(changes),
-    });
+    return send<{ member: Member }>("PATCH", `/api/members/${memberId}/cards/${cardId}`, changes);
   },
   deleteCard(memberId: string, cardId: string) {
-    return request<{ member: Member }>(`/api/members/${memberId}/cards/${cardId}`, { method: "DELETE" });
+    return send<{ member: Member }>("DELETE", `/api/members/${memberId}/cards/${cardId}`);
   },
   listNumerators(includeDeleted = false) {
     return request<{ numerators: CardNumerator[] }>(
@@ -250,25 +252,17 @@ export const api = {
     );
   },
   createNumerator(input: NumeratorInput) {
-    return request<{ numerator: CardNumerator }>("/api/card-numerators", {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
+    return send<{ numerator: CardNumerator }>("POST", "/api/card-numerators", input);
   },
   updateNumerator(id: string, changes: NumeratorInput) {
-    return request<{ numerator: CardNumerator }>(`/api/card-numerators/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify(changes),
-    });
+    return send<{ numerator: CardNumerator }>("PATCH", `/api/card-numerators/${id}`, changes);
   },
   /** Soft delete: the card type is then free for a new numerator. */
   deleteNumerator(id: string) {
-    return request<{ numerator: CardNumerator }>(`/api/card-numerators/${id}`, { method: "DELETE" });
+    return send<{ numerator: CardNumerator }>("DELETE", `/api/card-numerators/${id}`);
   },
   restoreNumerator(id: string) {
-    return request<{ numerator: CardNumerator }>(`/api/card-numerators/${id}/restore`, {
-      method: "POST",
-    });
+    return send<{ numerator: CardNumerator }>("POST", `/api/card-numerators/${id}/restore`);
   },
   nextCardNumber(type: CardType) {
     return request<{ cardType: CardType; nextNumber: number | null; numeratorId: string | null }>(
@@ -282,16 +276,13 @@ export const api = {
     return request<{ services: Service[] }>("/api/services");
   },
   createService(input: ServiceInput) {
-    return request<{ service: Service }>("/api/services", { method: "POST", body: JSON.stringify(input) });
+    return send<{ service: Service }>("POST", "/api/services", input);
   },
   updateService(id: string, changes: ServiceInput) {
-    return request<{ service: Service }>(`/api/services/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify(changes),
-    });
+    return send<{ service: Service }>("PATCH", `/api/services/${id}`, changes);
   },
   deleteService(id: string) {
-    return request<{ service: Service }>(`/api/services/${id}`, { method: "DELETE" });
+    return send<{ service: Service }>("DELETE", `/api/services/${id}`);
   },
   listEditions(params?: { serviceId?: string; upcoming?: boolean; includeDeleted?: boolean }) {
     const search = new URLSearchParams();
@@ -302,26 +293,20 @@ export const api = {
     return request<{ editions: EditionView[] }>(`/api/editions${query ? `?${query}` : ""}`);
   },
   createEdition(input: EditionInput) {
-    return request<{ edition: EditionView }>("/api/editions", {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
+    return send<{ edition: EditionView }>("POST", "/api/editions", input);
   },
   updateEdition(id: string, changes: EditionInput) {
-    return request<{ edition: EditionView }>(`/api/editions/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify(changes),
-    });
+    return send<{ edition: EditionView }>("PATCH", `/api/editions/${id}`, changes);
   },
   /** Archives the edition; `cancelParticipations` cancels its active registrations. */
   deleteEdition(id: string, cancelParticipations = false) {
-    return request<{ edition: EditionView }>(
+    return send<{ edition: EditionView }>(
+      "DELETE",
       `/api/editions/${id}${cancelParticipations ? "?cascade=1" : ""}`,
-      { method: "DELETE" },
     );
   },
   restoreEdition(id: string) {
-    return request<{ edition: EditionView }>(`/api/editions/${id}/restore`, { method: "POST" });
+    return send<{ edition: EditionView }>("POST", `/api/editions/${id}/restore`);
   },
   listEditionParticipations(editionId: string) {
     return request<{ participations: ParticipationView[] }>(
@@ -329,22 +314,21 @@ export const api = {
     );
   },
   addParticipation(editionId: string, input: ParticipationInput) {
-    return request<{ participation: ParticipationView }>(
+    return send<{ participation: ParticipationView }>(
+      "POST",
       `/api/editions/${editionId}/participations`,
-      { method: "POST", body: JSON.stringify(input) },
+      input,
     );
   },
   updateParticipation(id: string, changes: ParticipationInput) {
-    return request<{ participation: ParticipationView }>(`/api/participations/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify(changes),
-    });
+    return send<{ participation: ParticipationView }>("PATCH", `/api/participations/${id}`, changes);
   },
   decideParticipationVat(id: string, decision: { vatRegime?: VatRegime; vatNote?: string | null }) {
-    return request<{ participation: ParticipationView }>(`/api/participations/${id}/vat`, {
-      method: "POST",
-      body: JSON.stringify(decision),
-    });
+    return send<{ participation: ParticipationView }>(
+      "POST",
+      `/api/participations/${id}/vat`,
+      decision,
+    );
   },
   listMemberParticipations(memberId: string) {
     return request<{ participations: ParticipationView[] }>(`/api/members/${memberId}/participations`);
