@@ -2,14 +2,15 @@ import { Hono } from "hono";
 import { createDb } from "../db";
 import { memberStore, type CardInput, type MemberInput } from "../domain/members";
 import type { AppContext } from "../types";
-import { domainHandler, readBody, requireActor } from "./http";
+import { domainHandler, queryFlag, readBody, requireActor } from "./http";
 
 export const membersRoutes = new Hono<AppContext>();
 
 membersRoutes.get("/", async (c) => {
   await requireActor(c);
-  const includeFormer = ["1", "true"].includes(c.req.query("includeFormer") ?? "");
-  const members = await memberStore(createDb(c.env)).list(c.req.query("query"), { includeFormer });
+  const members = await memberStore(createDb(c.env)).list(c.req.query("query"), {
+    includeFormer: queryFlag(c, "includeFormer"),
+  });
   return c.json({ members });
 });
 

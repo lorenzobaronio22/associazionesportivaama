@@ -3,7 +3,7 @@ import { createDb } from "../db";
 import type { EditionInput, ServiceInput } from "../domain/catalog-rules";
 import { catalogStore } from "../domain/catalog";
 import type { AppContext } from "../types";
-import { domainHandler, readBody, requireActor } from "./http";
+import { domainHandler, queryFlag, readBody, requireActor } from "./http";
 
 export const catalogRoutes = new Hono<AppContext>();
 
@@ -48,12 +48,10 @@ catalogRoutes.delete(
 
 catalogRoutes.get("/editions", async (c) => {
   await requireActor(c);
-  const upcoming = ["1", "true"].includes(c.req.query("upcoming") ?? "");
-  const includeDeleted = ["1", "true"].includes(c.req.query("includeDeleted") ?? "");
   const editions = await catalogStore(createDb(c.env)).listEditions({
     serviceId: c.req.query("serviceId"),
-    upcoming,
-    includeDeleted,
+    upcoming: queryFlag(c, "upcoming"),
+    includeDeleted: queryFlag(c, "includeDeleted"),
   });
   return c.json({ editions });
 });
@@ -90,7 +88,7 @@ catalogRoutes.delete(
   "/editions/:id",
   domainHandler<"/editions/:id">(async (c) => {
     const actor = await requireActor(c);
-    const cascade = ["1", "true"].includes(c.req.query("cascade") ?? "");
+    const cascade = queryFlag(c, "cascade");
     const edition = await catalogStore(createDb(c.env)).removeEdition(c.req.param("id"), actor, {
       cancelParticipations: cascade,
     });

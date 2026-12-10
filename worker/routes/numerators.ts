@@ -4,15 +4,16 @@ import { normalizeCardType } from "../domain/member-rules";
 import type { NumeratorInput } from "../domain/numerator-rules";
 import { numeratorStore } from "../domain/numerators";
 import type { AppContext } from "../types";
-import { domainHandler, readBody, requireActor } from "./http";
+import { domainHandler, queryFlag, readBody, requireActor } from "./http";
 
 export const numeratorRoutes = new Hono<AppContext>();
 
 /** Active numerators only, unless the UI asks for the archived ones to recover them. */
 numeratorRoutes.get("/", async (c) => {
   await requireActor(c);
-  const includeDeleted = ["1", "true"].includes(c.req.query("includeDeleted") ?? "");
-  const numerators = await numeratorStore(createDb(c.env)).list({ includeDeleted });
+  const numerators = await numeratorStore(createDb(c.env)).list({
+    includeDeleted: queryFlag(c, "includeDeleted"),
+  });
   return c.json({ numerators });
 });
 

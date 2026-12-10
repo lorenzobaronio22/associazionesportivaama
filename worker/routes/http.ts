@@ -22,6 +22,11 @@ export async function readBody<T extends object>(request: Request): Promise<T> {
   return body && typeof body === "object" && !Array.isArray(body) ? (body as T) : ({} as T);
 }
 
+/** The API's boolean flags: `?flag=1` and `?flag=true` both mean yes. */
+export function queryFlag(c: Context<AppContext>, name: string): boolean {
+  return ["1", "true"].includes(c.req.query(name) ?? "");
+}
+
 /**
  * The HTTP status a deliberate domain failure maps to. A missing aggregate is
  * 404, every other rule violation is 400. Shared with `onError` in the Worker
