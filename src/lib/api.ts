@@ -12,19 +12,10 @@ import type {
   RenewalState,
   Ruolo,
 } from "@/lib/member-fields";
+import type { MemberCard } from "@/lib/member-rules";
 
-export interface MemberCard {
-  id: string;
-  type: CardType;
-  tier: CardTier | null;
-  cardNumber: string | null;
-  issuedOn: string | null;
-  expiresOn: string;
-  amountCents: number | null;
-  feeCents: number | null;
-  createdAt: string;
-  updatedAt: string;
-}
+// Declared once, next to the renewal rule: the SPA and the server share it.
+export type { MemberCard };
 
 export interface Member {
   id: string;
