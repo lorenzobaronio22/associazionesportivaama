@@ -1,5 +1,8 @@
-import { Hash, Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 
+import { MemberCardForm } from "@/components/members/member-card-form";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,60 +16,141 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
-import type { Member, MemberCard } from "@/lib/api";
-import { formatDay, formatEuro } from "@/lib/format";
-import {
-  CARD_TIERS,
-  CARD_TIER_LABELS,
-  CARD_TYPES,
-  CARD_TYPE_LABELS,
-  type CardTier,
-  type CardType,
-} from "@/lib/member-fields";
-import type { CardForm } from "@/lib/member-form";
+import { api, type CardInput, type CardNumerator, type Member, type MemberCard } from "@/lib/api";
+import { formatDay, formatEuro, messageOf, readCents } from "@/lib/format";
+import { CARD_TIER_LABELS, CARD_TYPE_LABELS, type CardType } from "@/lib/member-fields";
+import { cardFormFrom, emptyCardForm, type CardForm } from "@/lib/member-form";
 
 export interface MemberCardsPanelProps {
   member: Member;
-  cardDraft: { id: string | null; form: CardForm } | null;
-  onStartAdd: () => void;
-  onStartEdit: (card: MemberCard) => void;
-  onChangeDraft: (patch: Partial<CardForm>) => void;
-  onCancelDraft: () => void;
-  onSave: () => void;
-  onRemove: (card: MemberCard) => void;
-  removingCardId: string | null;
-  onRemovingChange: (id: string | null) => void;
-  saving: boolean;
-  amountError: string | null;
-  feeError: string | null;
-  hasActiveNumerator: (type: CardType) => boolean;
-  fillingNumber: boolean;
-  onFillNextNumber: () => void;
+  /** The member as the write returned it, so the dialog and the list stay in step. */
+  onSaved: (member: Member) => void;
 }
 
-/** Card history plus the add/edit form for one member, inside the member dialog. */
-export function MemberCardsPanel({
-  member,
-  cardDraft,
-  onStartAdd,
-  onStartEdit,
-  onChangeDraft,
-  onCancelDraft,
-  onSave,
-  onRemove,
-  removingCardId,
-  onRemovingChange,
-  saving,
-  amountError,
-  feeError,
-  hasActiveNumerator,
-  fillingNumber,
-  onFillNextNumber,
-}: MemberCardsPanelProps) {
+/**
+ * Card history plus the add/edit form for one member. The panel owns its draft,
+ * its errors and its numerator probe: the member is the only thing it needs
+ * from outside, and it reports the saved record back up.
+ */
+export function MemberCardsPanel({ member, onSaved }: MemberCardsPanelProps) {
+  const [cardDraft, setCardDraft] = useState<{ id: string | null; form: CardForm } | null>(null);
+  const [removingCardId, setRemovingCardId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [amountError, setAmountError] = useState<string | null>(null);
+  const [feeError, setFeeError] = useState<string | null>(null);
+  /** Active numerators, so the card form only offers the number it can fill. */
+  const [numerators, setNumerators] = useState<CardNumerator[]>([]);
+  const [fillingNumber, setFillingNumber] = useState(false);
+
+  const loadNumerators = useCallback(async () => {
+    try {
+      const { numerators: list } = await api.listNumerators();
+      setNumerators(list);
+    } catch {
+      // The quick button is a convenience: without the list it stays hidden.
+      setNumerators([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadNumerators();
+  }, [loadNumerators]);
+
+  /** Only an active numerator can hand the card its next number. */
+  function hasActiveNumerator(type: CardType): boolean {
+    return numerators.some((numerator) => numerator.cardType === type && !numerator.deletedAt);
+  }
+
+  function startAddCard() {
+    setRemovingCardId(null);
+    setAmountError(null);
+    setFeeError(null);
+    setCardDraft({ id: null, form: emptyCardForm() });
+  }
+
+  function startEditCard(card: MemberCard) {
+    setRemovingCardId(null);
+    setAmountError(null);
+    setFeeError(null);
+    setCardDraft({ id: card.id, form: cardFormFrom(card) });
+  }
+
+  function updateCardDraft(patch: Partial<CardForm>) {
+    setAmountError(null);
+    setFeeError(null);
+    setCardDraft((current) => (current ? { ...current, form: { ...current.form, ...patch } } : current));
+  }
+
+  async function saveCard() {
+    if (!cardDraft) return;
+
+    const amount = readCents(cardDraft.form.amount, "Importo");
+    const fee = readCents(cardDraft.form.fee, "Mora");
+    setAmountError(amount.error);
+    setFeeError(fee.error);
+    if (amount.error || fee.error) return;
+
+    const payload: CardInput = {
+      type: cardDraft.form.type,
+      tier: cardDraft.form.type === "ama" ? cardDraft.form.tier || null : null,
+      cardNumber: cardDraft.form.cardNumber.trim() || null,
+      issuedOn: cardDraft.form.issuedOn || null,
+      expiresOn: cardDraft.form.expiresOn || null,
+      amountCents: amount.cents,
+      feeCents: fee.cents,
+    };
+
+    setSaving(true);
+    try {
+      const { member: saved } = cardDraft.id
+        ? await api.updateCard(member.id, cardDraft.id, payload)
+        : await api.addCard(member.id, payload);
+      onSaved(saved);
+      setCardDraft(null);
+      // A created card advanced the numerator: the next quick fill must see it.
+      void loadNumerators();
+      toast.success(cardDraft.id ? "Tessera aggiornata." : "Tessera aggiunta.");
+    } catch (error) {
+      toast.error(messageOf(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Fills the number with the numerator's next value; creating the card consumes it. */
+  async function fillNextNumber() {
+    if (!cardDraft) return;
+    setFillingNumber(true);
+    try {
+      const { nextNumber } = await api.nextCardNumber(cardDraft.form.type);
+      if (nextNumber === null) {
+        toast.error("Nessun numeratore attivo per questo tipo di tessera.");
+        await loadNumerators();
+        return;
+      }
+      updateCardDraft({ cardNumber: String(nextNumber) });
+    } catch (error) {
+      toast.error(messageOf(error));
+    } finally {
+      setFillingNumber(false);
+    }
+  }
+
+  async function removeCard(card: MemberCard) {
+    setSaving(true);
+    try {
+      const { member: saved } = await api.deleteCard(member.id, card.id);
+      onSaved(saved);
+      setRemovingCardId(null);
+      toast.success("Tessera rimossa.");
+    } catch (error) {
+      toast.error(messageOf(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <section className="grid gap-3 rounded-xl border bg-muted/30 p-3 sm:col-span-2 sm:p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -77,7 +161,7 @@ export function MemberCardsPanel({
           </p>
         </div>
         {!cardDraft && (
-          <Button type="button" variant="outline" size="sm" onClick={onStartAdd}>
+          <Button type="button" variant="outline" size="sm" onClick={startAddCard}>
             <Plus className="size-4" /> Aggiungi tessera
           </Button>
         )}
@@ -126,7 +210,7 @@ export function MemberCardsPanel({
                     variant="ghost"
                     size="icon"
                     aria-label={`Modifica tessera ${CARD_TYPE_LABELS[card.type]}`}
-                    onClick={() => onStartEdit(card)}
+                    onClick={() => startEditCard(card)}
                   >
                     <Pencil className="size-4" />
                   </Button>
@@ -137,8 +221,8 @@ export function MemberCardsPanel({
                     aria-label={`Rimuovi tessera ${CARD_TYPE_LABELS[card.type]}`}
                     className="text-muted-foreground hover:text-destructive"
                     onClick={() => {
-                      onCancelDraft();
-                      onRemovingChange(card.id);
+                      setCardDraft(null);
+                      setRemovingCardId(card.id);
                     }}
                   >
                     <Trash2 className="size-4" />
@@ -148,7 +232,7 @@ export function MemberCardsPanel({
 
               <AlertDialog
                 open={removingCardId === card.id}
-                onOpenChange={(open) => onRemovingChange(open ? card.id : null)}
+                onOpenChange={(open) => setRemovingCardId(open ? card.id : null)}
               >
                 <AlertDialogContent>
                   <AlertDialogHeader>
@@ -166,7 +250,7 @@ export function MemberCardsPanel({
                       disabled={saving}
                       onClick={(event) => {
                         event.preventDefault();
-                        onRemove(card);
+                        void removeCard(card);
                       }}
                     >
                       {saving && <Spinner />} Rimuovi
@@ -180,137 +264,18 @@ export function MemberCardsPanel({
       )}
 
       {cardDraft && (
-        <FieldGroup className="grid gap-3 rounded-lg border bg-card p-3 sm:grid-cols-2">
-          <Field className="sm:col-span-2">
-            <FieldLabel htmlFor="card-type">Tipo</FieldLabel>
-            <NativeSelect
-              id="card-type"
-              value={cardDraft.form.type}
-              onChange={(event) => onChangeDraft({ type: event.target.value as CardType })}
-            >
-              {CARD_TYPES.map((value) => (
-                <option key={value} value={value}>
-                  {CARD_TYPE_LABELS[value]}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-
-          {cardDraft.form.type === "ama" && (
-            <Field>
-              <FieldLabel htmlFor="card-tier">Livello</FieldLabel>
-              <NativeSelect
-                id="card-tier"
-                value={cardDraft.form.tier}
-                onChange={(event) => onChangeDraft({ tier: event.target.value as CardTier })}
-              >
-                <option value="">Scegli…</option>
-                {CARD_TIERS.map((value) => (
-                  <option key={value} value={value}>
-                    {CARD_TIER_LABELS[value]}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-          )}
-
-          <Field className="sm:col-span-2">
-            <FieldLabel htmlFor="card-number">Numero tessera</FieldLabel>
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                id="card-number"
-                maxLength={40}
-                className="min-w-0 flex-1"
-                value={cardDraft.form.cardNumber}
-                onChange={(event) => onChangeDraft({ cardNumber: event.target.value })}
-                placeholder="2262905"
-              />
-              {hasActiveNumerator(cardDraft.form.type) && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0"
-                  aria-label="Compila con il prossimo numero del numeratore"
-                  title="Compila con il prossimo numero del numeratore"
-                  disabled={fillingNumber}
-                  onClick={onFillNextNumber}
-                >
-                  {fillingNumber ? <Spinner /> : <Hash className="size-4" />}
-                  Prossimo numero
-                </Button>
-              )}
-            </div>
-            {hasActiveNumerator(cardDraft.form.type) && (
-              <FieldDescription>
-                Il numeratore assegna il prossimo numero e avanza con la creazione della tessera.
-              </FieldDescription>
-            )}
-          </Field>
-
-          <Field>
-            <FieldLabel htmlFor="card-issued">Data di rilascio</FieldLabel>
-            <Input
-              id="card-issued"
-              type="date"
-              value={cardDraft.form.issuedOn}
-              onChange={(event) => onChangeDraft({ issuedOn: event.target.value })}
-            />
-          </Field>
-
-          <Field>
-            <FieldLabel htmlFor="card-expires">Data di scadenza</FieldLabel>
-            <Input
-              id="card-expires"
-              type="date"
-              value={cardDraft.form.expiresOn}
-              onChange={(event) => onChangeDraft({ expiresOn: event.target.value })}
-            />
-            <FieldDescription>Se vuota: 365 anni dal rilascio</FieldDescription>
-          </Field>
-
-          <Field data-invalid={amountError ? true : undefined}>
-            <FieldLabel htmlFor="card-amount">Importo (€)</FieldLabel>
-            <Input
-              id="card-amount"
-              inputMode="decimal"
-              aria-invalid={amountError ? true : undefined}
-              aria-describedby={amountError ? "card-amount-error" : undefined}
-              value={cardDraft.form.amount}
-              onChange={(event) => onChangeDraft({ amount: event.target.value })}
-              placeholder="25,00"
-            />
-            {amountError && <FieldError id="card-amount-error">{amountError}</FieldError>}
-          </Field>
-
-          <Field data-invalid={feeError ? true : undefined}>
-            <FieldLabel htmlFor="card-fee">Mora (€)</FieldLabel>
-            <Input
-              id="card-fee"
-              inputMode="decimal"
-              aria-invalid={feeError ? true : undefined}
-              aria-describedby={feeError ? "card-fee-error" : undefined}
-              value={cardDraft.form.fee}
-              onChange={(event) => onChangeDraft({ fee: event.target.value })}
-              placeholder="10,00"
-            />
-            {feeError ? (
-              <FieldError id="card-fee-error">{feeError}</FieldError>
-            ) : (
-              <FieldDescription>Al massimo una per rinnovo</FieldDescription>
-            )}
-          </Field>
-
-          <div className="flex flex-wrap justify-end gap-2 pt-1 sm:col-span-2">
-            <Button type="button" variant="ghost" onClick={onCancelDraft}>
-              Annulla
-            </Button>
-            <Button type="button" onClick={onSave} disabled={saving}>
-              {saving && <Spinner />}
-              {cardDraft.id ? "Aggiorna tessera" : "Salva tessera"}
-            </Button>
-          </div>
-        </FieldGroup>
+        <MemberCardForm
+          draft={cardDraft}
+          onChange={updateCardDraft}
+          onCancel={() => setCardDraft(null)}
+          onSave={() => void saveCard()}
+          saving={saving}
+          amountError={amountError}
+          feeError={feeError}
+          showNumerator={hasActiveNumerator(cardDraft.form.type)}
+          fillingNumber={fillingNumber}
+          onFillNextNumber={() => void fillNextNumber()}
+        />
       )}
     </section>
   );
