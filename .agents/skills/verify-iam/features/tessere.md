@@ -52,9 +52,9 @@ never an edit of the old one.
   and stored as `12,51 €` (measured 2026-12-09). Only a non-numeric, negative or
   over-limit amount is refused.
 - Both dates empty → **Indica la data di rilascio o la scadenza della tessera.**
-  Both accept a future date: `worker/domain/members.ts` normalizes each with
-  `allowFuture`, so only the order is policed — the expiry may not precede the
-  issue date.
+  Both accept a future date: `worker/domain/member-cards.ts` normalizes each
+  with `allowFuture`, so only the order is policed — the expiry may not precede
+  the issue date.
 - `tier` on a non-AMA card → **Il livello Gold/Silver vale solo per la tessera AMA.**
   AMA without a tier → **Indica il livello della tessera AMA: gold o silver.**
 - An overlapping same-type card is refused by the domain, and the message shows

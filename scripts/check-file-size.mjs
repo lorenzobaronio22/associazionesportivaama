@@ -30,10 +30,6 @@ const LIMIT = 400;
  * `limit` is the measured size: the file cannot grow without an edit here.
  */
 const EXCEPTIONS = new Map([
-  [
-    "worker/domain/members.ts",
-    { limit: 644, reason: "memberStore, the single write path for members and their cards" },
-  ],
   ["worker/db/auth-schema.ts", { limit: 401, reason: "Better Auth table definitions, one block per table" }],
 ]);
 
