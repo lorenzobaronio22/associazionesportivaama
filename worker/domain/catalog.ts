@@ -21,9 +21,6 @@ import {
 import { editionStore } from "./editions";
 import { diffRecorder, formatChanges, hasField, type FieldChange } from "./member-rules";
 
-export { EDITION_NOT_FOUND, SERVICE_NOT_FOUND } from "./catalog-records";
-export type { Edition, EditionView, Service } from "./catalog-records";
-
 /**
  * The write path for catalogue services. An edition only exists inside a
  * service, so deleting a service that still has one is refused here.

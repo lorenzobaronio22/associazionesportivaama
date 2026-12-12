@@ -33,11 +33,10 @@ import {
   type MemberInput,
 } from "./member-rules";
 
-// The wire types the transports send, re-exported from the modules that own
+// The request shapes the transports send, re-exported from the modules that own
 // them, so a route imports them next to the store it calls.
 export type { MemberInput } from "./member-rules";
 export type { CardInput } from "./member-cards";
-export type { Member } from "./member-records";
 
 /** The optional text attributes `update` accepts; the audit label is per field. */
 type TextKey = Exclude<keyof MemberInput, "name" | "ruolo" | "status" | "whatsappGroup">;
