@@ -43,19 +43,20 @@ levels: service → edition → participation.
    `#service-category` = `event` → **Salva**. Assert the left column lists it
    with `0 edizioni`.
 3. Select it, click **Nuova edizione**, set `#edition-start` to a date and
-   `#edition-price` to `45,00` → **Salva**. Assert the row carries the date in
-   the **Data** column, `—` in **Luogo**/**Ente** where empty, `45,00 €` in
-   **Prezzo**, and an **Iscritti** button. The edition row has no registrant
-   count — the count lives in the roster dialog's tab.
+   `#edition-price` to `45,00` → **Salva**. Assert the new row: the date leads,
+   `45,00 €` sits beside it, and the line under them carries `location ·
+   issuer`, or `—` when both are empty. There are no **Data**/**Luogo**/
+   **Prezzo** columns, and the row ends with an **Iscritti** button. The edition
+   row has no registrant count — the count lives in the roster dialog's tab.
 4. Click **Iscritti** on that edition → tab **Iscrivi** → choose a member in
    `#enrol-member` (type to filter), keep `standard`, amount `45,00` →
    **Iscrivi** → the dialog's tab now reads `Iscritti (1)` and the roster lists
    the name.
-5. Assert the VAT cell under **Iscritti**: **Fuori campo** (the domain's
+5. Assert the VAT badge on the roster row: **Fuori campo** (the domain's
    `not_subject`) when the member is active and holds a card valid on the
    edition's first day, **Da determinare** otherwise — also when the member is
-   suspended, former or archived. The badge's tooltip carries the basis. Do not
-   accept a guess.
+   suspended, former or archived. The badge's tooltip carries the basis, and the
+   row's muted line repeats it next to the amount. Do not accept a guess.
 6. Cleanup: cancel the participation, then archive the edition. A service that
    has ever had an edition cannot be deleted — the domain counts archived
    editions too — so either reuse a service that already exists or name the new

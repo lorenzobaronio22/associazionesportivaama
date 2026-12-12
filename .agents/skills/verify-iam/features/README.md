@@ -9,7 +9,7 @@ file changes in the same commit (see the `AGENTS.md` table).
 | Associati | [`associati.md`](associati.md) | sidebar **Associati** (`/`) | register a member, see the row, `audit_log` gains `members.create` |
 | Tessere | [`tessere.md`](tessere.md) | **Modifica …** on a member, section **Tessere** | add an AMA card, see *in corso* instead of *senza tessera* |
 | Servizi | [`servizi.md`](servizi.md) | sidebar **Servizi** (`/servizi`) | add an edition to a service and enrol a member (a service stays once it has one) |
-| Numeratori | [`numeratori.md`](numeratori.md) | sidebar **Numeratori** (`/numeratori`) | create a counter, see it in the table, consume it from a card |
+| Numeratori | [`numeratori.md`](numeratori.md) | sidebar **Numeratori** (`/numeratori`) | create a counter, see it in the list, consume it from a card |
 | Connessioni AI | [`connessioni-ai.md`](connessioni-ai.md) | sidebar **Connessioni AI** (`/connessioni`) | the endpoint string is right and recent activity lists your own write |
 
 Prerequisites for every feature: Launch + Doctor from `../SKILL.md`, and a

@@ -7,8 +7,9 @@ whoever made it.
 
 - Read-only endpoint field: `${window.location.origin}/mcp`, with **Copia**.
 - Setup instructions for ChatGPT and Claude (connectors + OAuth consent).
-- **Attività recente**: table with **Quando**, **Chi**, **Origine**
-  (badge **Sito** or **Assistente AI**), **Dettaglio** — read from `/api/audit`.
+- **Attività recente**: a list, newest first. Each row shows the actor and the
+  date on its first line, then the badge **Sito** or **Assistente AI** beside the
+  **Dettaglio**. Read from `/api/audit`.
 - Consent screen at `/consent` (scope approval) is part of the OAuth flow.
 
 ## How to get to it (user POV)
@@ -24,8 +25,8 @@ whoever made it.
 2. Assert the endpoint field's value is exactly `http://localhost:5173/mcp`
    (`preview_evaluate` on
    `document.querySelector('input[aria-label="Indirizzo del server MCP"]').value`).
-3. Assert the activity table contains the write you made in another journey
-   (e.g. `Creato: …`) with the badge **Sito**, and the actor email.
+3. Assert the activity list contains the write you made in another journey
+   (e.g. `Creato: …`) with the badge **Sito**, the actor email and the detail.
 4. Nothing on this page writes state: an empty activity table is legal for a
    fresh local D1 (`Nessuna attività registrata.`).
 

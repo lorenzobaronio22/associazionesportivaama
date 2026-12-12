@@ -5,8 +5,9 @@ advances in the same operation that creates the card.
 
 ## Sub-features
 
-- Table of counters: **Tipo di tessera**, **Prossimo numero**, **Stato**
-  (Attivo/Archiviato).
+- List of counters, one row each: the card type with an **Attivo** or
+  **Archiviato** badge, then a muted line `Prossimo numero N`. There are no
+  columns and no table header.
 - **Nuovo numeratore** (disabled when all three card types already have one);
   the dialog pre-selects a free type.
 - Edit the next number (the type is locked when editing).
@@ -32,7 +33,8 @@ advances in the same operation that creates the card.
 2. If the type you want is taken, either edit the existing counter or archive it
    first — the type appears as `— già attivo` and cannot be selected.
 3. **Nuovo numeratore** → choose `#numerator-type`, set `#numerator-value` to
-   e.g. `1001` → **Salva**. Assert a row with that type and `1001`.
+   e.g. `1001` → **Salva**. Assert a row whose title is the card type and whose
+   muted line reads `Prossimo numero 1001`.
 4. Consume it: **Associati** → **Modifica <nome>** → **Aggiungi tessera** →
    same type → **Prossimo numero** fills `1001` → **Salva tessera**.
 5. Return to **Numeratori** and assert the row now reads `1002`.
