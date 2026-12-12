@@ -9,11 +9,16 @@
  * Local files only: no network, no credentials. It stays out of `npm run verify`
  * because a clone has no dump.
  *
- * Usage: node scripts/restore-backup-local.mjs [dump.sql] [--out file.sqlite] [--dev]
+ * `--clear-keys` drops only the `jwks` rows from the local dev database, for a
+ * restore loaded another way: sign-in fails with "Failed to decrypt private key"
+ * until they are gone. Stop `npm run dev` first, the same as `--dev`.
+ *
+ * Usage: node scripts/restore-backup-local.mjs [dump.sql] [--out file.sqlite]
+ *        [--dev] [--clear-keys]
  * Without a dump it takes the newest `backups/*.sql`.
  */
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
@@ -24,6 +29,7 @@ const devD1 = join(root, ".wrangler", "state", "v3", "d1", "miniflare-D1Database
 
 const argv = process.argv.slice(2);
 const intoDev = argv.includes("--dev");
+const clearKeysOnly = argv.includes("--clear-keys");
 const outAt = argv.indexOf("--out");
 const outFlag = outAt === -1 ? undefined : argv[outAt + 1];
 const dumpArg = argv.find((arg, i) => !arg.startsWith("--") && i !== outAt + 1);
@@ -35,6 +41,32 @@ function newestDump() {
     .map((name) => ({ name, at: statSync(join(backups, name)).mtimeMs }))
     .sort((a, b) => b.at - a.at);
   return dumps[0] && join(backups, dumps[0].name);
+}
+
+/** The sqlite file wrangler keeps the local dev database in, if it exists yet. */
+function localDevFile() {
+  if (!existsSync(devD1)) return undefined;
+  const name = readdirSync(devD1).find((file) => file.endsWith(".sqlite") && !file.startsWith("metadata"));
+  return name && join(devD1, name);
+}
+
+/**
+ * Better Auth encrypts the JWKS private key with BETTER_AUTH_SECRET, so a dump's
+ * key cannot be read on this machine: sign-in fails with "Failed to decrypt
+ * private key". Dropped, the next request makes a fresh key pair.
+ */
+function clearJwks(db) {
+  const exists = db.prepare("select 1 from sqlite_master where type = 'table' and name = 'jwks'").get();
+  return exists ? db.prepare("delete from jwks").run().changes : 0;
+}
+
+/** One message for both paths: how many keys went, and why that is safe. */
+function reportJwks(removed) {
+  console.log(
+    removed > 0
+      ? `jwks cleared (${removed} key(s)): a new key pair is made with your local BETTER_AUTH_SECRET.`
+      : "no jwks key to clear.",
+  );
 }
 
 /**
@@ -81,6 +113,20 @@ function summarise(db) {
   return true;
 }
 
+if (clearKeysOnly) {
+  const file = localDevFile();
+  if (!file) {
+    console.error(`no local database in ${devD1}: run \`npm run dev\` or \`--dev\` first`);
+    process.exit(1);
+  }
+  console.warn("--clear-keys writes to the local dev database: stop `npm run dev` first, a running server holds it open.");
+  const db = new DatabaseSync(file);
+  const removed = clearJwks(db);
+  db.close();
+  reportJwks(removed);
+  process.exit(0);
+}
+
 const dump = dumpArg ? resolve(dumpArg) : newestDump();
 if (!dump) {
   console.error("no dump found: run `npm run db:backup` first, or pass a .sql path");
@@ -116,23 +162,17 @@ if (made.status !== 0) {
   process.exit(made.status ?? 1);
 }
 
-const name = readdirSync(devD1).find((file) => file.endsWith(".sqlite") && !file.startsWith("metadata"));
-if (!name) {
+const file = localDevFile();
+if (!file) {
   console.error(`no local database appeared in ${devD1}`);
   process.exit(1);
 }
-const dev = load(join(devD1, name), sql);
+const dev = load(file, sql);
 
-// Better Auth encrypts the JWKS private key with BETTER_AUTH_SECRET, so this
-// dump carries a key only the production secret can read: local sign-in fails
-// with "Failed to decrypt private key". Drop it and the local instance makes a
-// fresh key pair on the next request.
-const hasJwks = dev.prepare("select count(*) as n from sqlite_master where type = 'table' and name = 'jwks'").get().n > 0;
-if (hasJwks) dev.exec("delete from jwks");
-
+const removedKeys = clearJwks(dev);
 const devOk = summarise(dev);
 dev.close();
-if (hasJwks) console.log("jwks cleared: a new key pair is made with your local BETTER_AUTH_SECRET.");
+reportJwks(removedKeys);
 
 console.log("`npm run dev` now serves this backup.");
 console.log("Empty local database again: rm -rf .wrangler/state && npm run db:migrate:local");

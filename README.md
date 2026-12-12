@@ -346,11 +346,14 @@ The window is 7 days on Workers Free and 30 days on Workers Paid. The restore ov
 npm run db:backup                  # writes backups/iam-app-<date>.sql
 npm run db:check-backup            # loads the newest dump into backups/<same name>.sqlite and prints the row count of every table
 npm run db:check-backup -- --dev   # also replaces the local dev database, so `npm run dev` serves the backup
+npm run db:check-backup -- --clear-keys   # drop the production `jwks` rows already in the local dev database
 ```
 
 `db:check-backup` takes a dump path and `--out <file>`, both optional, and never uses the network. It leaves `.wrangler/state` alone unless you pass `--dev`. **`--dev` replaces your local data with no undo: stop `npm run dev` first.**
 
 `--dev` also clears the `jwks` table it just loaded. Better Auth encrypts that private key with `BETTER_AUTH_SECRET`, and the production key cannot be read on your machine: without this, sign-in fails with `Failed to decrypt private key`. A fresh key pair is made on the next request, so passwords work; access tokens your assistants already hold do not.
+
+If you loaded a production dump another way and sign-in fails with that message, run `npm run db:check-backup -- --clear-keys`: it deletes only the `jwks` rows in `.wrangler/state`, and needs no dump. Stop `npm run dev` first, the same as `--dev`.
 
 The dump holds personal data. `backups/` is gitignored; delete old copies.
 
