@@ -16,6 +16,7 @@ import {
   ARCHIVED_MEMBER,
   MEMBER_NOT_FOUND,
   MemberError,
+  diffRecorder,
   formatChanges,
   formatEuro,
   formatItDate,
@@ -254,73 +255,56 @@ export function participationStore(db: AppDb) {
      * a different nature of contribution is a different decision).
      */
     async update(id: string, input: ParticipationInput, actor: Actor): Promise<ParticipationView> {
-      const existing = await readView(id);
-      if (!existing) throw new NotFoundError(PARTICIPATION_NOT_FOUND);
-
-      const changes: FieldChange[] = [];
-      const patch: Partial<typeof participations.$inferInsert> = {};
-
+      const existing = await readViewOrThrow(id);
       if (existing.cancelledAt && hasContributionChanges(input)) {
         throw new ParticipationError(CANCELLED_PARTICIPATION);
       }
 
-      let cancelledChanged = false;
+      const patch: Partial<typeof participations.$inferInsert> = {};
+      const changes: FieldChange[] = [];
+      const diff = diffRecorder(changes);
+
       if (input.cancelled !== undefined) {
         const cancelled = input.cancelled === true;
-        if (cancelled && !existing.cancelledAt) {
-          patch.cancelledAt = new Date();
-          cancelledChanged = true;
-        }
-        if (!cancelled && existing.cancelledAt) {
-          patch.cancelledAt = null;
-          cancelledChanged = true;
+        if (cancelled !== Boolean(existing.cancelledAt)) {
+          patch.cancelledAt = cancelled ? new Date() : null;
         }
       }
+      const cancelledChanged = patch.cancelledAt !== undefined;
 
       if (!existing.cancelledAt && hasContributionChanges(input)) {
+        // The contribution this request leaves behind: a field it does not send
+        // keeps its current value, so the whole next state is compared at once.
         const contributionKind = input.contributionKind
           ? normalizeContributionKind(input.contributionKind, existing.contributionKind)
           : existing.contributionKind;
+        const amountCents =
+          input.amountCents !== undefined
+            ? resolveAmount(contributionKind, input.amountCents)
+            : contributionKind === "free"
+              ? 0
+              : existing.amountCents;
+        const notes =
+          input.notes !== undefined ? normalizeParticipationNotes(input.notes) : existing.notes;
 
-        const amountProvided = input.amountCents !== undefined;
-        let amountCents = existing.amountCents;
-        if (amountProvided) amountCents = resolveAmount(contributionKind, input.amountCents);
-        else if (contributionKind === "free") amountCents = 0;
-
-        if (contributionKind !== existing.contributionKind) {
-          changes.push({
-            label: "Contribuzione",
-            before: existing.contributionKind,
-            after: contributionKind,
-          });
-        }
-        if ((existing.amountCents ?? null) !== (amountCents ?? null)) {
-          changes.push({
-            label: "Importo",
-            before: formatEuro(existing.amountCents),
-            after: formatEuro(amountCents),
-          });
-        }
-
-        if (input.notes !== undefined) {
-          const notes = normalizeParticipationNotes(input.notes);
-          if ((existing.notes ?? "") !== (notes ?? "")) {
-            changes.push({ label: "Note", before: existing.notes, after: notes });
-          }
-          patch.notes = notes;
-        }
+        diff("Contribuzione", existing.contributionKind, contributionKind);
+        diff("Importo", formatEuro(existing.amountCents), formatEuro(amountCents));
+        diff("Note", existing.notes, notes);
 
         patch.contributionKind = contributionKind;
         patch.amountCents = amountCents;
+        patch.notes = notes;
 
+        // A different nature of contribution is a different decision: the regime
+        // is re-derived and an earlier override is dropped on purpose.
         if (contributionKind !== existing.contributionKind) {
           const edition = await readEditionOrThrow(db, existing.editionId);
           const vat = await derive(existing.memberId, edition.startsOn, contributionKind);
-          changes.push({
-            label: "Regime IVA",
-            before: `${vatRegimeLabel(existing.vatRegime)} (${existing.vatBasis ?? "—"})`,
-            after: `${vatRegimeLabel(vat.vatRegime)} (${vat.vatBasis})`,
-          });
+          diff(
+            "Regime IVA",
+            `${vatRegimeLabel(existing.vatRegime)} (${existing.vatBasis ?? "—"})`,
+            `${vatRegimeLabel(vat.vatRegime)} (${vat.vatBasis})`,
+          );
           patch.vatRegime = vat.vatRegime;
           patch.vatBasis = vat.vatBasis;
         }
@@ -353,8 +337,7 @@ export function participationStore(db: AppDb) {
      * with its note. This is the only way a regime changes.
      */
     async decideVat(id: string, input: VatDecisionInput, actor: Actor): Promise<ParticipationView> {
-      const existing = await readView(id);
-      if (!existing) throw new NotFoundError(PARTICIPATION_NOT_FOUND);
+      const existing = await readViewOrThrow(id);
       if (existing.cancelledAt) throw new ParticipationError(CANCELLED_PARTICIPATION);
 
       let decision: { vatRegime: VatRegime | null; vatBasis: string };

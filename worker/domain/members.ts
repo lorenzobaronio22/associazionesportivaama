@@ -1,8 +1,7 @@
-import { and, asc, desc, eq, isNull, like, ne, or, type SQL } from "drizzle-orm";
+import { and, asc, eq, isNull, like, ne, or, type SQL } from "drizzle-orm";
 import type { AppDb } from "../db";
-import { auditLog, members } from "../db/schema";
+import { members } from "../db/schema";
 import { recordAudit, type Actor } from "./audit";
-import { NotFoundError } from "./errors";
 import { memberCardStore } from "./member-cards";
 import {
   loadCards,
@@ -14,7 +13,6 @@ import {
 import { DEFAULT_RUOLO, DEFAULT_STATUS, RUOLO_LABELS, STATUS_LABELS } from "./member-fields";
 import {
   COUNTRY_MAX,
-  MEMBER_NOT_FOUND,
   MemberError,
   PLACE_MAX,
   diffRecorder,
@@ -35,17 +33,14 @@ import {
   type MemberInput,
 } from "./member-rules";
 
-// The pure rules live in ./member-rules so they can be unit-tested in node;
-// these re-exports keep the existing import sites working unchanged.
-export { CARD_NOT_FOUND, MEMBER_NOT_FOUND, MemberError } from "./member-rules";
-export type { MemberCard, MemberInput } from "./member-rules";
+// The wire types the transports send, re-exported from the modules that own
+// them, so a route imports them next to the store it calls.
+export type { MemberInput } from "./member-rules";
 export type { CardInput } from "./member-cards";
 export type { Member } from "./member-records";
 
 /** The optional text attributes `update` accepts; the audit label is per field. */
 type TextKey = Exclude<keyof MemberInput, "name" | "ruolo" | "status" | "whatsappGroup">;
-
-export type { Actor };
 
 async function assertFiscalCodeFree(db: AppDb, codiceFiscale: string, ignoreId?: string) {
   const [row] = await db
@@ -138,8 +133,7 @@ function memberRecordStore(db: AppDb) {
     },
 
     async update(id: string, input: MemberInput, actor: Actor): Promise<Member> {
-      const existing = await readMember(db, id);
-      if (!existing) throw new NotFoundError(MEMBER_NOT_FOUND);
+      const existing = await readMemberOrThrow(db, id);
 
       const patch: Partial<typeof members.$inferInsert> = {};
       const changes: FieldChange[] = [];
@@ -152,8 +146,7 @@ function memberRecordStore(db: AppDb) {
         patch.name = name;
       }
 
-      const textFields: Partial<typeof members.$inferInsert> = {};
-      /** Normalizes one optional text field, diffs it against the record, keeps it. */
+      /** Normalizes one optional field, diffs it against the record, keeps it. */
       const patchText = (
         key: TextKey,
         label: string,
@@ -162,7 +155,7 @@ function memberRecordStore(db: AppDb) {
         if (!hasField(input, key)) return;
         const value = normalize(input[key]);
         diff(label, existing[key], value);
-        textFields[key] = value;
+        patch[key] = value;
       };
 
       patchText("birthDate", "Data di nascita", (value) => normalizeDate(value, "Data di nascita"));
@@ -184,7 +177,7 @@ function memberRecordStore(db: AppDb) {
           await assertFiscalCodeFree(db, codiceFiscale, id);
         }
         diff("Codice fiscale", existing.codiceFiscale, codiceFiscale);
-        textFields.codiceFiscale = codiceFiscale;
+        patch.codiceFiscale = codiceFiscale;
       }
 
       if (hasField(input, "ruolo")) {
@@ -225,7 +218,6 @@ function memberRecordStore(db: AppDb) {
 
       if (changes.length === 0) return existing;
 
-      Object.assign(patch, textFields);
       patch.updatedAt = new Date();
       await db.update(members).set(patch).where(eq(members.id, id));
       await recordAudit(db, actor, "members.update", id, formatChanges(changes));
@@ -238,8 +230,7 @@ function memberRecordStore(db: AppDb) {
      * the default list, and can be restored later.
      */
     async remove(id: string, actor: Actor): Promise<Member> {
-      const existing = await readMember(db, id);
-      if (!existing) throw new NotFoundError(MEMBER_NOT_FOUND);
+      const existing = await readMemberOrThrow(db, id);
       if (existing.deletedAt) return existing;
 
       const now = new Date();
@@ -258,8 +249,7 @@ function memberRecordStore(db: AppDb) {
     },
 
     async restore(id: string, actor: Actor): Promise<Member> {
-      const existing = await readMember(db, id);
-      if (!existing) throw new NotFoundError(MEMBER_NOT_FOUND);
+      const existing = await readMemberOrThrow(db, id);
       if (!existing.deletedAt) throw new MemberError("L'associato non è archiviato.");
 
       const now = new Date();
@@ -271,17 +261,6 @@ function memberRecordStore(db: AppDb) {
       return readMemberOrThrow(db, id);
     },
 
-    async recentActivity(limit = 50) {
-      const rows = await db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(limit);
-      return rows.map((row) => ({
-        id: row.id,
-        actorLabel: row.actorLabel,
-        source: row.source,
-        action: row.action,
-        detail: row.detail,
-        createdAt: new Date(row.createdAt).toISOString(),
-      }));
-    },
   };
 }
 

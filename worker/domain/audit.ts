@@ -1,3 +1,4 @@
+import { desc } from "drizzle-orm";
 import type { AppDb } from "../db";
 import { auditLog } from "../db/schema";
 
@@ -29,4 +30,20 @@ export async function recordAudit(
     memberId: entityId,
     detail,
   });
+}
+
+/**
+ * The trail, newest first: the activity feed the SPA shows. It reads the same
+ * table `recordAudit` writes, so it belongs here and not to any one aggregate.
+ */
+export async function recentActivity(db: AppDb, limit = 50) {
+  const rows = await db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(limit);
+  return rows.map((row) => ({
+    id: row.id,
+    actorLabel: row.actorLabel,
+    source: row.source,
+    action: row.action,
+    detail: row.detail,
+    createdAt: new Date(row.createdAt).toISOString(),
+  }));
 }

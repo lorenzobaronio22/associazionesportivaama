@@ -5,7 +5,6 @@ import { recordAudit, type Actor } from "./audit";
 import { ISSUER_LABELS } from "./catalog-fields";
 import {
   countParticipations,
-  EDITION_NOT_FOUND,
   readEdition,
   readEditionOrThrow,
   readService,
@@ -110,8 +109,7 @@ export function editionStore(db: AppDb) {
     },
 
     async updateEdition(id: string, input: EditionInput, actor: Actor): Promise<EditionView> {
-      const existing = await readEdition(db, id);
-      if (!existing) throw new NotFoundError(EDITION_NOT_FOUND);
+      const existing = await readEditionOrThrow(db, id);
       assertEditionEditable(existing.deletedAt);
 
       const patch: Partial<typeof editions.$inferInsert> = {};
@@ -200,8 +198,7 @@ export function editionStore(db: AppDb) {
       actor: Actor,
       options?: { cancelParticipations?: boolean },
     ): Promise<EditionView> {
-      const existing = await readEdition(db, id);
-      if (!existing) throw new NotFoundError(EDITION_NOT_FOUND);
+      const existing = await readEditionOrThrow(db, id);
       if (existing.deletedAt) return existing;
 
       const active = await countParticipations(db, id, { activeOnly: true });
@@ -240,8 +237,7 @@ export function editionStore(db: AppDb) {
     },
 
     async restoreEdition(id: string, actor: Actor): Promise<EditionView> {
-      const existing = await readEdition(db, id);
-      if (!existing) throw new NotFoundError(EDITION_NOT_FOUND);
+      const existing = await readEditionOrThrow(db, id);
       assertEditionArchived(existing.deletedAt);
 
       await db

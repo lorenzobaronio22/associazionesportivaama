@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import type { EditionView } from "@/lib/api";
 import { formatDay, formatEuro } from "@/lib/format";
 import { ISSUER_LABELS } from "@/lib/catalog-fields";
+import { cn } from "@/lib/utils";
 
 export interface EditionListProps {
   editions: EditionView[];
@@ -30,9 +31,10 @@ export function EditionList({ editions, emptyText, onRoster, onEdit, onDelete, o
       {editions.map((edition) => (
         <li
           key={edition.id}
-          className={`flex flex-wrap items-start justify-between gap-3 border-t px-4 py-3 first:border-t-0 ${
-            edition.deletedAt ? "opacity-60" : ""
-          }`}
+          className={cn(
+            "flex flex-wrap items-start justify-between gap-3 border-t px-4 py-3 first:border-t-0",
+            edition.deletedAt && "opacity-60",
+          )}
         >
           <div className="min-w-0 flex-1">
             <p className="flex flex-wrap items-center gap-2 font-medium">

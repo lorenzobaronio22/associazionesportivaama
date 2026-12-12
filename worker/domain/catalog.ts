@@ -7,7 +7,6 @@ import {
   countEditions,
   readService,
   readServiceOrThrow,
-  SERVICE_NOT_FOUND,
   toService,
   type Service,
 } from "./catalog-records";
@@ -20,7 +19,6 @@ import {
   type ServiceInput,
 } from "./catalog-rules";
 import { editionStore } from "./editions";
-import { NotFoundError } from "./errors";
 import { diffRecorder, formatChanges, hasField, type FieldChange } from "./member-rules";
 
 export { EDITION_NOT_FOUND, SERVICE_NOT_FOUND } from "./catalog-records";
@@ -53,8 +51,7 @@ export function serviceStore(db: AppDb) {
     },
 
     async updateService(id: string, input: ServiceInput, actor: Actor): Promise<Service> {
-      const existing = await readService(db, id);
-      if (!existing) throw new NotFoundError(SERVICE_NOT_FOUND);
+      const existing = await readServiceOrThrow(db, id);
 
       const patch: Partial<typeof services.$inferInsert> = {};
       const changes: FieldChange[] = [];
@@ -93,8 +90,7 @@ export function serviceStore(db: AppDb) {
 
     /** A service that already has editions stays: deleting it would orphan them. */
     async removeService(id: string, actor: Actor): Promise<Service> {
-      const existing = await readService(db, id);
-      if (!existing) throw new NotFoundError(SERVICE_NOT_FOUND);
+      const existing = await readServiceOrThrow(db, id);
 
       if ((await countEditions(db, id)) > 0) {
         throw new CatalogError(

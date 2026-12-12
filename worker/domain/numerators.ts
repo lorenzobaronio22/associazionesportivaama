@@ -2,7 +2,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import type { AppDb } from "../db";
 import { cardNumerators } from "../db/schema";
 import { recordAudit, type Actor } from "./audit";
-import { NotFoundError, orNotFound } from "./errors";
+import { orNotFound } from "./errors";
 import { CARD_TYPE_LABELS, type CardType } from "./member-fields";
 import { formatChanges, normalizeCardType, type FieldChange } from "./member-rules";
 import {
@@ -121,8 +121,7 @@ export function numeratorStore(db: AppDb) {
 
     /** Corrects the counter by hand: a human mistake must be fixable. */
     async update(id: string, input: NumeratorInput, actor: Actor): Promise<CardNumerator> {
-      const existing = await readNumerator(id);
-      if (!existing) throw new NotFoundError(NUMERATOR_NOT_FOUND);
+      const existing = await readNumeratorOrThrow(id);
       assertNumeratorEditable(existing.deletedAt);
 
       if (input.value === undefined) return existing;
@@ -157,8 +156,7 @@ export function numeratorStore(db: AppDb) {
      * stays in the audit trail and can be restored if nothing took its place.
      */
     async remove(id: string, actor: Actor): Promise<CardNumerator> {
-      const existing = await readNumerator(id);
-      if (!existing) throw new NotFoundError(NUMERATOR_NOT_FOUND);
+      const existing = await readNumeratorOrThrow(id);
       if (existing.deletedAt) return existing;
 
       const now = new Date();
@@ -178,8 +176,7 @@ export function numeratorStore(db: AppDb) {
     },
 
     async restore(id: string, actor: Actor): Promise<CardNumerator> {
-      const existing = await readNumerator(id);
-      if (!existing) throw new NotFoundError(NUMERATOR_NOT_FOUND);
+      const existing = await readNumeratorOrThrow(id);
       assertNumeratorArchived(existing.deletedAt);
       assertNumeratorRestorable(
         (await activeNumeratorFor(db, existing.cardType))?.id ?? null,

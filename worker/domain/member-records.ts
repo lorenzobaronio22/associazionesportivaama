@@ -87,12 +87,9 @@ export async function readMember(db: AppDb, id: string): Promise<Member | null> 
   const [row] = await db.select().from(members).where(eq(members.id, id)).limit(1);
   if (!row) return null;
 
-  const cardRows = await db
-    .select()
-    .from(memberCards)
-    .where(eq(memberCards.memberId, id))
-    .orderBy(asc(memberCards.type), desc(memberCards.expiresOn));
-  return toMember(row, cardRows.map(toCard));
+  // One card order for every read, so the detail and the list cannot disagree.
+  const cardsByMember = await loadCards(db, [id]);
+  return toMember(row, cardsByMember.get(id) ?? []);
 }
 
 /** A member that vanished mid-request is a 404, never a 500. */
