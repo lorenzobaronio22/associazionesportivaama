@@ -1,4 +1,4 @@
-import { CalendarDays, Pencil, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, ChevronLeft, Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -11,6 +11,7 @@ import { EditionDialog } from "@/components/services/edition-dialog";
 import { EditionList } from "@/components/services/edition-list";
 import { RosterDialog } from "@/components/services/roster-dialog";
 import { ServiceDialog } from "@/components/services/service-dialog";
+import { ServiceList } from "@/components/services/service-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -35,6 +36,7 @@ import {
   type EditionForm,
   type ServiceForm,
 } from "@/lib/service-form";
+import { cn } from "@/lib/utils";
 
 /**
  * The catalogue, its editions and their rosters. The page owns the data and
@@ -46,6 +48,8 @@ export default function ServicesPage() {
   const [editions, setEditions] = useState<EditionView[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** Below `lg` the list and the detail are one screen each: this says which. */
+  const [detailOpen, setDetailOpen] = useState(false);
 
   const [serviceDraft, setServiceDraft] = useState<ServiceForm | null>(null);
   const [editionDraft, setEditionDraft] = useState<EditionForm | null>(null);
@@ -120,7 +124,18 @@ export default function ServicesPage() {
   async function removeService() {
     setServiceToDelete(null);
     setSelectedId(null);
+    setDetailOpen(false);
     await loadAll();
+  }
+
+  /**
+   * Below `lg` the detail replaces the list, so the page goes back to the top:
+   * the tapped row can be far down. On a wider screen the page does not move.
+   */
+  function openService(service: Service) {
+    setSelectedId(service.id);
+    setDetailOpen(true);
+    if (window.innerWidth < 1024) window.scrollTo({ top: 0 });
   }
 
   /**
@@ -160,12 +175,22 @@ export default function ServicesPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Servizi</h1>
-          <p className="max-w-2xl text-sm text-muted-foreground">
+          {/* With a service open below `lg` the detail is the screen, so the
+              intro copy and the catalogue button step aside. */}
+          <p
+            className={cn(
+              "max-w-2xl text-sm text-muted-foreground",
+              detailOpen && "hidden lg:block",
+            )}
+          >
             Catalogo, edizioni e iscritti. Il regime IVA si calcola dalle tessere valide alla data
             dell'edizione e resta congelato sulla singola iscrizione.
           </p>
         </div>
-        <Button onClick={() => setServiceDraft(emptyServiceForm())}>
+        <Button
+          className={cn(detailOpen && "hidden lg:inline-flex")}
+          onClick={() => setServiceDraft(emptyServiceForm())}
+        >
           <Plus className="size-4" /> Nuovo servizio
         </Button>
       </div>
@@ -193,41 +218,40 @@ export default function ServicesPage() {
         </Empty>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[20rem_1fr]">
-          <ul className="grid content-start gap-2">
-            {services.map((service) => {
-              const active = service.id === selectedId;
-              return (
-                <li key={service.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedId(service.id)}
-                    className={`w-full rounded-xl border p-3 text-left transition-colors ${
-                      active ? "border-primary/40 bg-accent" : "bg-card hover:bg-accent/50"
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium break-words">{service.name}</span>
-                      <Badge variant="secondary" className="font-normal">
-                        {SERVICE_CATEGORY_LABELS[service.category]}
-                      </Badge>
-                    </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {editionCounts.get(service.id) === 1
-                        ? "1 edizione"
-                        : `${editionCounts.get(service.id) ?? 0} edizioni`}
-                    </p>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          {/* One screen at a time below `lg`: the list, then the detail it
+              opened. On a wider screen both columns show. */}
+          <div className={cn(detailOpen && "hidden lg:block")}>
+            <p className="mb-2 text-xs text-muted-foreground lg:hidden">
+              {services.length === 1 ? "1 servizio" : `${services.length} servizi`}
+            </p>
+            <ServiceList
+              services={services}
+              selectedId={selectedId}
+              editionCounts={editionCounts}
+              onSelect={openService}
+            />
+          </div>
 
-          <div className="grid content-start gap-4">
+          <div
+            className={
+              detailOpen ? "grid content-start gap-4" : "hidden content-start gap-4 lg:grid"
+            }
+          >
             {selected && (
               <>
-                <Card>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="-ml-2 w-fit lg:hidden"
+                  onClick={() => setDetailOpen(false)}
+                >
+                  <ChevronLeft className="size-4" /> Tutti i servizi
+                </Button>
+                {/* `py-0`: the content carries its own `p-4`. */}
+                <Card className="py-0">
                   <CardContent className="flex flex-wrap items-start justify-between gap-3 p-4">
-                    <div className="min-w-0">
+                    {/* `flex-1` keeps the actions on the name's line. */}
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-lg font-semibold break-words">{selected.name}</h2>
                         <Badge variant="secondary" className="font-normal">

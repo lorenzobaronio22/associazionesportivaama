@@ -5,8 +5,10 @@ levels: service → edition → participation.
 
 ## Sub-features
 
-- Service list (left column at `lg`, stacked below) with category badge and
-  edition count; selecting one shows its detail.
+- Service list with category badge and edition count. From `lg` up it is the
+  left column and selecting one shows its detail beside it. Below `lg` the two
+  are one screen each: the list is the page, a row opens the detail, and
+  **Tutti i servizi** (top of the detail) comes back to the list.
 - Create/edit/delete a service. Deletion is for real, and it is refused while
   the service has any edition — archived ones included.
 - Editions tab and archived-editions tab; create/edit, archive with
@@ -24,9 +26,9 @@ levels: service → edition → participation.
 2. **Nuovo servizio** (top right, or in the empty state) → dialog **Nuovo
    servizio**: `#service-name`, `#service-category`, `#service-description` →
    **Salva**.
-3. Select the service card in the left column → the detail card with
-   **Modifica <nome>** / **Elimina <nome>** and the **Edizioni** /
-   **Archiviate** tabs.
+3. Select the service card → the detail card with **Modifica <nome>** /
+   **Elimina <nome>** and the **Edizioni** / **Archiviate** tabs. In a narrow
+   window the detail replaces the list and **Tutti i servizi** returns to it.
 4. **Nuova edizione** → dialog **Nuova edizione**: `#edition-start` (required),
    `#edition-end`, `#edition-location`, `#edition-issuer`, `#edition-price` →
    **Salva**.

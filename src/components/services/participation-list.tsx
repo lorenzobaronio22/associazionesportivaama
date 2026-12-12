@@ -64,7 +64,9 @@ export function ParticipationList({ participations, loading, onEdit, onToggle }:
           className={`rounded-lg border bg-card p-3 ${participation.cancelledAt ? "opacity-60" : ""}`}
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
+            {/* `flex-1` keeps the two actions on the name's line; the badges
+                and the meta line wrap inside the text instead. */}
+            <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-sm font-medium break-words">{participation.member.name}</p>
                 {participation.cancelledAt && <Badge variant="outline">Annullata</Badge>}

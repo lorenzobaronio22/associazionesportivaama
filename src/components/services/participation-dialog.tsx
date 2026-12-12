@@ -237,7 +237,9 @@ function ParticipationFields({
               placeholder="Accordo con il commercialista, attività commerciale…"
             />
           </Field>
-          <div className="flex flex-wrap justify-end gap-2">
+          {/* On a phone the two labels do not fit on one line, so each takes a
+              full row, the primary action first, as in the dialog footer. */}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
             <Button
               variant="outline"
               size="sm"
