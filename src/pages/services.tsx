@@ -8,7 +8,7 @@ import {
 } from "@/components/services/delete-edition-dialog";
 import { DeleteServiceDialog } from "@/components/services/delete-service-dialog";
 import { EditionDialog } from "@/components/services/edition-dialog";
-import { EditionTable } from "@/components/services/edition-table";
+import { EditionList } from "@/components/services/edition-list";
 import { RosterDialog } from "@/components/services/roster-dialog";
 import { ServiceDialog } from "@/components/services/service-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -156,7 +156,7 @@ export default function ServicesPage() {
   }
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Servizi</h1>
@@ -284,7 +284,7 @@ export default function ServicesPage() {
                     <CardContent className="px-0">
                       {editionTabs.map(({ value, editions: rows, emptyText }) => (
                         <TabsContent key={value} value={value}>
-                          <EditionTable
+                          <EditionList
                             editions={rows}
                             emptyText={emptyText}
                             onRoster={setRoster}

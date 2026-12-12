@@ -7,7 +7,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type Activity } from "@/lib/api";
 import { formatDate, messageOf } from "@/lib/format";
 
@@ -33,7 +32,7 @@ export default function ConnectionsPage() {
   }
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Connessioni AI</h1>
         <p className="text-sm text-muted-foreground">
@@ -124,30 +123,26 @@ export default function ConnectionsPage() {
           ) : activity.length === 0 ? (
             <p className="px-6 pb-6 text-sm text-muted-foreground">Nessuna attività registrata.</p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="pl-6">Quando</TableHead>
-                  <TableHead>Chi</TableHead>
-                  <TableHead>Origine</TableHead>
-                  <TableHead className="pr-6">Dettaglio</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {activity.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="pl-6 whitespace-nowrap text-muted-foreground">{formatDate(item.createdAt)}</TableCell>
-                    <TableCell className="max-w-48 truncate">{item.actorLabel}</TableCell>
-                    <TableCell>
-                      <Badge variant={item.source === "mcp" ? "default" : "outline"}>
-                        {item.source === "mcp" ? "Assistente AI" : "Sito"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="max-w-72 truncate text-muted-foreground">{item.detail ?? item.action}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <ul className="flex flex-col">
+              {activity.map((item) => (
+                <li key={item.id} className="flex flex-col gap-1 border-t px-6 py-3 first:border-t-0">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 truncate text-sm font-medium">{item.actorLabel}</span>
+                    <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
+                      {formatDate(item.createdAt)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={item.source === "mcp" ? "default" : "outline"}>
+                      {item.source === "mcp" ? "Assistente AI" : "Sito"}
+                    </Badge>
+                    <p className="min-w-0 text-sm break-words text-muted-foreground">
+                      {item.detail ?? item.action}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
           )}
         </CardContent>
       </Card>

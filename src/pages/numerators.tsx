@@ -28,7 +28,6 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type CardNumerator } from "@/lib/api";
 import { messageOf, ruleMessage } from "@/lib/format";
 import { CARD_TYPES, CARD_TYPE_LABELS, type CardType } from "@/lib/member-fields";
@@ -135,7 +134,7 @@ export default function NumeratorsPage() {
   }
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Numeratori</h1>
@@ -145,7 +144,7 @@ export default function NumeratorsPage() {
             a mano.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {archived.length > 0 && (
             <Button variant="ghost" onClick={() => setShowArchived((value) => !value)}>
               {showArchived ? "Nascondi archiviati" : `Mostra archiviati (${archived.length})`}
@@ -187,75 +186,72 @@ export default function NumeratorsPage() {
       ) : (
         <Card className="gap-0 overflow-hidden py-0">
           <CardContent className="px-0">
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="pl-4">Tipo di tessera</TableHead>
-                    <TableHead>Prossimo numero</TableHead>
-                    <TableHead>Stato</TableHead>
-                    <TableHead className="pr-4 text-right">Azioni</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {visible.map((numerator) => (
-                    <TableRow key={numerator.id} className={numerator.deletedAt ? "opacity-60" : undefined}>
-                      <TableCell className="pl-4 whitespace-normal font-medium">
-                        {CARD_TYPE_LABELS[numerator.cardType]}
-                      </TableCell>
-                      <TableCell className="text-lg font-semibold tabular-nums">
+            <ul className="flex flex-col">
+              {visible.map((numerator) => (
+                <li
+                  key={numerator.id}
+                  className={`flex flex-wrap items-start justify-between gap-3 border-t px-4 py-3 first:border-t-0 ${
+                    numerator.deletedAt ? "opacity-60" : ""
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-medium">{CARD_TYPE_LABELS[numerator.cardType]}</p>
+                      <Badge
+                        variant={numerator.deletedAt ? "outline" : "secondary"}
+                        className="font-normal"
+                      >
+                        {numerator.deletedAt ? "Archiviato" : "Attivo"}
+                      </Badge>
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Prossimo numero{" "}
+                      <span className="text-base font-semibold tabular-nums text-foreground">
                         {numerator.nextValue}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={numerator.deletedAt ? "outline" : "secondary"} className="font-normal">
-                          {numerator.deletedAt ? "Archiviato" : "Attivo"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="pr-4">
-                        <div className="flex items-center justify-end gap-1">
-                          {numerator.deletedAt ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              aria-label={`Ripristina il numeratore di ${CARD_TYPE_LABELS[numerator.cardType]}`}
-                              onClick={() => void restore(numerator)}
-                            >
-                              <RotateCcw className="size-4" /> Ripristina
-                            </Button>
-                          ) : (
-                            <>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`Modifica il numeratore di ${CARD_TYPE_LABELS[numerator.cardType]}`}
-                                onClick={() =>
-                                  open({
-                                    id: numerator.id,
-                                    type: numerator.cardType,
-                                    value: String(numerator.nextValue),
-                                  })
-                                }
-                              >
-                                <Pencil className="size-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`Archivia il numeratore di ${CARD_TYPE_LABELS[numerator.cardType]}`}
-                                className="text-muted-foreground hover:text-destructive"
-                                onClick={() => setArchiving(numerator)}
-                              >
-                                <Trash2 className="size-4" />
-                              </Button>
-                            </>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                      </span>
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-end gap-1">
+                    {numerator.deletedAt ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        aria-label={`Ripristina il numeratore di ${CARD_TYPE_LABELS[numerator.cardType]}`}
+                        onClick={() => void restore(numerator)}
+                      >
+                        <RotateCcw className="size-4" /> Ripristina
+                      </Button>
+                    ) : (
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Modifica il numeratore di ${CARD_TYPE_LABELS[numerator.cardType]}`}
+                          onClick={() =>
+                            open({
+                              id: numerator.id,
+                              type: numerator.cardType,
+                              value: String(numerator.nextValue),
+                            })
+                          }
+                        >
+                          <Pencil className="size-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Archivia il numeratore di ${CARD_TYPE_LABELS[numerator.cardType]}`}
+                          className="text-muted-foreground hover:text-destructive"
+                          onClick={() => setArchiving(numerator)}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
       )}

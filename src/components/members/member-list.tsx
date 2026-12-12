@@ -18,10 +18,9 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { Member } from "@/lib/api";
 import { formatDay } from "@/lib/format";
-import { CARD_TYPE_LABELS, RUOLO_LABELS, type CardType } from "@/lib/member-fields";
+import { RUOLO_LABELS, type CardType } from "@/lib/member-fields";
 import { contactLine } from "@/lib/member-form";
 
 export interface MemberListProps {
@@ -41,7 +40,11 @@ export interface MemberListProps {
   onCreate: () => void;
 }
 
-/** The register itself: a table on wide screens, one card per member on narrow ones. */
+/**
+ * The register itself: one row per member, the same markup at every width. A
+ * row stacks its facts under the name and wraps them, so a phone shows the
+ * whole row instead of a table scrolled sideways.
+ */
 export function MemberList({
   members,
   totalCount,
@@ -63,7 +66,7 @@ export function MemberList({
           <div className="grid gap-2 p-4">
             <span className="sr-only">Caricamento…</span>
             {Array.from({ length: 6 }).map((_, index) => (
-              <Skeleton key={index} className="h-12 w-full" />
+              <Skeleton key={index} className="h-16 w-full" />
             ))}
           </div>
         ) : members.length === 0 ? (
@@ -109,100 +112,47 @@ export function MemberList({
             )}
           </Empty>
         ) : (
-          <>
-            <div className="hidden md:block">
-              <Table>
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="pl-6">Associato</TableHead>
-                    <TableHead>Ruolo</TableHead>
-                    <TableHead className="whitespace-nowrap">{CARD_TYPE_LABELS[cardTypeView]}</TableHead>
-                    <TableHead className="hidden lg:table-cell">Nascita</TableHead>
-                    <TableHead className="w-24 pr-6 text-right">Azioni</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {members.map((member) => (
-                    <TableRow key={member.id}>
-                      <TableCell className="pl-6 whitespace-normal">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium">{member.name}</span>
-                          {member.deletedAt ? (
-                            <Badge variant="outline">Cessato</Badge>
-                          ) : (
-                            <StatusBadge status={member.status} />
-                          )}
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                          <span className="max-w-56 truncate">
-                            {contactLine(member) || "Nessun contatto"}
-                          </span>
-                          <MissingHint fields={member.missingFields} />
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="secondary" className="font-normal">
-                          {RUOLO_LABELS[member.ruolo]}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <RenewalCell member={member} type={cardTypeView} />
-                      </TableCell>
-                      <TableCell className="hidden text-muted-foreground lg:table-cell">
-                        {formatDay(member.birthDate)}
-                      </TableCell>
-                      <TableCell className="pr-6">
-                        <MemberActions
-                          member={member}
-                          restoring={restoringId === member.id}
-                          onEdit={() => onEdit(member)}
-                          onDelete={() => onDelete(member)}
-                          onRestore={() => onRestore(member)}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-
-            <ul className="grid grid-cols-1 gap-3 p-4 md:hidden">
-              {members.map((member) => (
-                <li key={member.id} className="min-w-0 rounded-xl border p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-medium break-words">{member.name}</p>
-                        {member.deletedAt ? (
-                          <Badge variant="outline">Cessato</Badge>
-                        ) : (
-                          <StatusBadge status={member.status} />
-                        )}
-                      </div>
-                      <p className="mt-0.5 truncate text-sm text-muted-foreground">
-                        {contactLine(member) || "Nessun contatto"}
-                      </p>
-                    </div>
-                    <MemberActions
-                      member={member}
-                      restoring={restoringId === member.id}
-                      onEdit={() => onEdit(member)}
-                      onDelete={() => onDelete(member)}
-                      onRestore={() => onRestore(member)}
-                    />
+          <ul className="flex flex-col">
+            {members.map((member) => (
+              <li
+                key={member.id}
+                className="flex items-start justify-between gap-3 border-t px-4 py-3 first:border-t-0 md:px-6"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-medium break-words">{member.name}</p>
+                    {member.deletedAt ? (
+                      <Badge variant="outline">Cessato</Badge>
+                    ) : (
+                      <StatusBadge status={member.status} />
+                    )}
                   </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
+                  <p className="mt-0.5 truncate text-sm text-muted-foreground">
+                    {contactLine(member) || "Nessun contatto"}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
                     <Badge variant="secondary" className="font-normal">
                       {RUOLO_LABELS[member.ruolo]}
                     </Badge>
                     <RenewalCell member={member} type={cardTypeView} />
-                    <span>{member.birthDate ? formatDay(member.birthDate) : "Nascita non indicata"}</span>
+                    <span>
+                      {member.birthDate
+                        ? `Nascita ${formatDay(member.birthDate)}`
+                        : "Nascita non indicata"}
+                    </span>
                     <MissingHint fields={member.missingFields} />
                   </div>
-                </li>
-              ))}
-            </ul>
-          </>
+                </div>
+                <MemberActions
+                  member={member}
+                  restoring={restoringId === member.id}
+                  onEdit={() => onEdit(member)}
+                  onDelete={() => onDelete(member)}
+                  onRestore={() => onRestore(member)}
+                />
+              </li>
+            ))}
+          </ul>
         )}
       </CardContent>
     </Card>
