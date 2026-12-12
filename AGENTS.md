@@ -51,6 +51,7 @@ open `add <name> --diff` and port the part that matters.
 | `npm run verify:db` | Fail if migrations do not rebuild, match the journal, or cover `schema.ts` |
 | `npm run verify:immutable` | Fail if an applied migration was edited, deleted or never sealed |
 | `npm run verify:size` | Fail if a source file grew past its cap, or an exception line went stale |
+| `npm run verify:readme` | Fail if the README's role list no longer matches `RUOLI` (`-- --write` rewrites it) |
 | `npm run verify:test-files` | Fail if a test file sits outside vitest's `include` |
 | `npm run verify:test` | Vitest, dot reporter |
 | `npm run deploy` | Build and `wrangler deploy` |
@@ -81,7 +82,7 @@ one exists. Do not describe it as CI.
 
 ## Structural checks
 
-Two stages hold a shape that prose alone used to promise.
+These stages hold a shape that prose alone used to promise.
 
 `lint` carries `no-restricted-imports` zones in `eslint.config.js`. Their
 messages name the rule and the fix, so a failure is a correction, not a puzzle.
@@ -114,6 +115,11 @@ does both — a changed digest is the only thing that catches it, and by then th
 change is already on a remote database. Sealing only appends: it refuses an
 existing digest, and refuses to forget a migration that disappeared, so a real
 change needs the next numbered file.
+
+`readme` runs `scripts/check-readme-vocabulary.mjs`: the role list in the
+README sits between `<!-- ruoli:start -->` and `<!-- ruoli:end -->` and must
+equal `RUOLI`, so a new ruolo is one edit in `member-fields.ts` plus
+`node scripts/check-readme-vocabulary.mjs --write`.
 
 `test-files` runs `scripts/check-test-layout.mjs`: it reads `test.include` from
 `vitest.config.ts` and fails on a `*.test.*` or `*.spec.*` file that no pattern
@@ -173,7 +179,7 @@ test placed anywhere vitest's `include` does not reach.
 | a validation limit, regex or message | `worker/domain/member-rules.test.ts` |
 | the renewal window or expiry rules | `member-rules.test.ts` (`renewalOf`, `resolveExpiry`) |
 | the sign-up allowlist | `worker/domain/access.test.ts` |
-| a domain enum value or its Italian label | `worker/domain/member-fields.test.ts` |
+| a domain enum value or its Italian label | `worker/domain/member-fields.test.ts`, then `node scripts/check-readme-vocabulary.mjs --write` for the README |
 | an HTTP status mapping or an error message | `worker/routes/http.test.ts` |
 | `wrangler.jsonc` vars, bindings or `compatibility_date` | `npm run types`, then commit `worker-configuration.d.ts` |
 | `drizzle/migrations` or `worker/db/schema.ts` | `npm run verify:db`, then `npm run db:seal` for the new migration — never for an applied one |

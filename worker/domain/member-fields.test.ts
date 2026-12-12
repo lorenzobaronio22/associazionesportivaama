@@ -6,6 +6,8 @@ import {
   CARD_TYPE_LABELS,
   COMPLETION_FIELDS,
   COMPLETION_FIELD_LABELS,
+  DEFAULT_RUOLO,
+  DEFAULT_STATUS,
   MEMBER_STATUSES,
   RENEWAL_STATES,
   RENEWAL_STATE_LABELS,
@@ -48,5 +50,11 @@ describe("member vocabulary", () => {
 
   it("labels every completion field", () => {
     expectVocabulary(COMPLETION_FIELDS, COMPLETION_FIELD_LABELS);
+  });
+
+  /** A default outside its vocabulary would only fail at runtime, on a create. */
+  it("keeps each default inside its vocabulary", () => {
+    expect(RUOLI).toContain(DEFAULT_RUOLO);
+    expect(MEMBER_STATUSES).toContain(DEFAULT_STATUS);
   });
 });

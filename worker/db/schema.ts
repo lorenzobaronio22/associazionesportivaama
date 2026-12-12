@@ -6,7 +6,14 @@ import {
   SERVICE_CATEGORIES,
   VAT_REGIMES,
 } from "../domain/catalog-fields";
-import { CARD_TIERS, CARD_TYPES, MEMBER_STATUSES, RUOLI } from "../domain/member-fields";
+import {
+  CARD_TIERS,
+  CARD_TYPES,
+  DEFAULT_RUOLO,
+  DEFAULT_STATUS,
+  MEMBER_STATUSES,
+  RUOLI,
+} from "../domain/member-fields";
 
 /**
  * Association members. Identity, birthplace, contacts, the role the association
@@ -32,8 +39,8 @@ export const members = sqliteTable(
     phone: text("phone"),
     /** Fiscal code: the only reliable way to tell two same-named people apart. */
     codiceFiscale: text("codice_fiscale"),
-    ruolo: text("ruolo", { enum: RUOLI }).notNull().default("socio"),
-    status: text("status", { enum: MEMBER_STATUSES }).notNull().default("active"),
+    ruolo: text("ruolo", { enum: RUOLI }).notNull().default(DEFAULT_RUOLO),
+    status: text("status", { enum: MEMBER_STATUSES }).notNull().default(DEFAULT_STATUS),
     /** True once the person has been added to the association's WhatsApp group. */
     whatsappGroup: integer("whatsapp_group", { mode: "boolean" }).notNull().default(false),
     /** ISO date the welcome email was sent, null when it has not been sent. */

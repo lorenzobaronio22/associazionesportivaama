@@ -8,7 +8,7 @@ This is the primary surface of the app and the first thing a session sees.
 - List, newest additions appended sorted by name (`it` locale).
 - Search by name, email or codice fiscale (200 ms debounce).
 - **Cessati** toggle: include archived/former members.
-- Role filter (all six `RUOLI`) — client-side on the loaded list.
+- Role filter (every value of `RUOLI`) — client-side on the loaded list.
 - **Calcola su**: which card type drives the renewal column. Persisted per
   browser (`localStorage["iam-app.cardTypeView"]`) and mirrored in the URL as
   `?tipo=ama|csen_member|csen_technician`.

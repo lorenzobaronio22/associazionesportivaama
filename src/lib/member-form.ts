@@ -2,6 +2,8 @@ import type { Member, MemberCard, MemberInput } from "@/lib/api";
 import { centsToInput, ruleMessage } from "@/lib/format";
 import {
   CARD_TYPES,
+  DEFAULT_RUOLO,
+  DEFAULT_STATUS,
   type CardTier,
   type CardType,
   type MemberStatus,
@@ -43,8 +45,8 @@ export function emptyForm(): MemberForm {
     codiceFiscale: "",
     email: "",
     phone: "",
-    ruolo: "socio",
-    status: "active",
+    ruolo: DEFAULT_RUOLO,
+    status: DEFAULT_STATUS,
     // Often unknown at registration: the domain accepts an empty date.
     joinedAt: "",
     whatsappGroup: false,

@@ -11,7 +11,7 @@ import {
   toMember,
   type Member,
 } from "./member-records";
-import { RUOLO_LABELS, STATUS_LABELS } from "./member-fields";
+import { DEFAULT_RUOLO, DEFAULT_STATUS, RUOLO_LABELS, STATUS_LABELS } from "./member-fields";
 import {
   COUNTRY_MAX,
   MEMBER_NOT_FOUND,
@@ -103,7 +103,7 @@ function memberRecordStore(db: AppDb) {
       }
 
       const name = normalizeName(input.name);
-      const ruolo = normalizeRuolo(input.ruolo, "socio");
+      const ruolo = normalizeRuolo(input.ruolo, DEFAULT_RUOLO);
 
       const id = crypto.randomUUID();
       const values: typeof members.$inferInsert = {
@@ -117,7 +117,7 @@ function memberRecordStore(db: AppDb) {
         phone: normalizePhone(input.phone),
         codiceFiscale: normalizeCodiceFiscale(input.codiceFiscale),
         ruolo,
-        status: normalizeStatus(input.status, "active"),
+        status: normalizeStatus(input.status, DEFAULT_STATUS),
         whatsappGroup: normalizeBoolean(input.whatsappGroup),
         welcomeEmailSentAt: normalizeDate(input.welcomeEmailSentAt, "Email di benvenuto"),
         // Unknown at registration is normal: the field stays empty.

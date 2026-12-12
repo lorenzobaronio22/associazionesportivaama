@@ -269,10 +269,15 @@ describe("normalizeRuolo / normalizeStatus", () => {
     expect(normalizeRuolo(" socio ", "sponsor")).toBe("socio");
   });
 
+  it("accepts atleta", () => {
+    expect(normalizeRuolo("atleta", "socio")).toBe("atleta");
+    expect(normalizeRuolo(" ATLETA ", "socio")).toBe("atleta");
+  });
+
   it("rejects unknown keys with the allowed values", () => {
     expectMemberError(
-      () => normalizeRuolo("atleta", "socio"),
-      "Ruolo non valido: usa socio, tesserato, volontario, professionista, sponsor, associato.",
+      () => normalizeRuolo("dirigente", "socio"),
+      "Ruolo non valido: usa socio, tesserato, atleta, volontario, professionista, sponsor, associato.",
     );
     expectMemberError(
       () => normalizeStatus("archived", "active"),

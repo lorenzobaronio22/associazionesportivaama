@@ -10,13 +10,17 @@
  * What the association calls a person in its register. One role per member,
  * whether or not they hold cards (a socio can hold a technician card).
  */
-export const RUOLI = ["socio", "tesserato", "volontario", "professionista", "sponsor", "associato"] as const;
+export const RUOLI = ["socio", "tesserato", "atleta", "volontario", "professionista", "sponsor", "associato"] as const;
 
 export type Ruolo = (typeof RUOLI)[number];
+
+/** The role a record gets when the caller does not name one. */
+export const DEFAULT_RUOLO: Ruolo = "socio";
 
 export const RUOLO_LABELS: Record<Ruolo, string> = {
   socio: "Socio",
   tesserato: "Tesserato",
+  atleta: "Atleta",
   volontario: "Volontario",
   professionista: "Professionista",
   sponsor: "Sponsor",
@@ -27,6 +31,9 @@ export const RUOLO_LABELS: Record<Ruolo, string> = {
 export const MEMBER_STATUSES = ["active", "suspended", "former"] as const;
 
 export type MemberStatus = (typeof MEMBER_STATUSES)[number];
+
+/** The status a record gets when the caller does not name one. */
+export const DEFAULT_STATUS: MemberStatus = "active";
 
 export const STATUS_LABELS: Record<MemberStatus, string> = {
   active: "Attivo",

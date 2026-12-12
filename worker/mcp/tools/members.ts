@@ -1,7 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { CARD_TIERS, CARD_TYPES, MEMBER_STATUSES, RUOLI } from "../../domain/member-fields";
+import { CARD_TIERS, CARD_TYPES, DEFAULT_RUOLO, MEMBER_STATUSES, RUOLI } from "../../domain/member-fields";
 import { DATE_HINT, assertScope, json, type McpToolbox } from "../toolkit";
+
+/** The role keys as one line, with the default marked: the description below quotes it. */
+const RUOLO_CHOICES = RUOLI.map((key) => (key === DEFAULT_RUOLO ? `${key} (predefinito)` : key)).join(", ");
 
 /**
  * Optional member attributes, described for an assistant. The descriptions are
@@ -33,7 +36,7 @@ const optionalAttributes = {
     .nullable()
     .optional()
     .describe(
-      "Ruolo nell'associazione: socio (predefinito), tesserato, volontario, professionista, sponsor, associato. " +
+      `Ruolo nell'associazione: ${RUOLO_CHOICES}. ` +
         "Una persona ha un solo ruolo; le tessere sono separate e possono essere più di una.",
     ),
   status: z
