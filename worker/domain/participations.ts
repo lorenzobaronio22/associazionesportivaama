@@ -33,39 +33,14 @@ import {
   type ParticipationInput,
   type VatDecisionInput,
 } from "./participation-rules";
+import type { Participation, ParticipationView } from "./wire";
 
 export const PARTICIPATION_NOT_FOUND = "Iscrizione non trovata.";
 export const ALREADY_ENROLLED = "L'associato è già iscritto a questa edizione.";
 export const CANCELLED_PARTICIPATION =
   "L'iscrizione è annullata: ripristinala prima di modificarla.";
 
-export interface Participation {
-  id: string;
-  editionId: string;
-  memberId: string;
-  contributionKind: ContributionKind;
-  amountCents: number | null;
-  vatRegime: VatRegime | null;
-  vatBasis: string | null;
-  cancelledAt: string | null;
-  notes: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-/** A registration as both the roster and the member history need to read it. */
-export interface ParticipationView extends Participation {
-  member: { id: string; name: string };
-  edition: {
-    id: string;
-    startsOn: string;
-    endsOn: string | null;
-    location: string | null;
-    issuer: Issuer | null;
-    serviceId: string;
-  };
-  service: { id: string; name: string; category: ServiceCategory };
-}
+export type { Participation, ParticipationView };
 
 const viewSelection = {
   participation: participations,

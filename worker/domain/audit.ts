@@ -1,6 +1,7 @@
 import { desc } from "drizzle-orm";
 import type { AppDb } from "../db";
 import { auditLog } from "../db/schema";
+import type { Activity } from "./wire";
 
 /** Who made a change: the signed-in person or the assistant acting for them. */
 export interface Actor {
@@ -36,7 +37,7 @@ export async function recordAudit(
  * The trail, newest first: the activity feed the SPA shows. It reads the same
  * table `recordAudit` writes, so it belongs here and not to any one aggregate.
  */
-export async function recentActivity(db: AppDb, limit = 50) {
+export async function recentActivity(db: AppDb, limit = 50): Promise<Activity[]> {
   const rows = await db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(limit);
   return rows.map((row) => ({
     id: row.id,

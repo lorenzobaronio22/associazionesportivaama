@@ -1,40 +1,14 @@
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import type { AppDb } from "../db";
 import { editions, participations, services } from "../db/schema";
-import type { Issuer, ServiceCategory } from "./catalog-fields";
+import type { ServiceCategory } from "./catalog-fields";
 import { orNotFound } from "./errors";
+import type { Edition, EditionView, Service } from "./wire";
 
 export const SERVICE_NOT_FOUND = "Servizio non trovato.";
 export const EDITION_NOT_FOUND = "Edizione non trovata.";
 
-export interface Service {
-  id: string;
-  name: string;
-  category: ServiceCategory;
-  description: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface Edition {
-  id: string;
-  serviceId: string;
-  startsOn: string;
-  endsOn: string | null;
-  location: string | null;
-  issuer: Issuer | null;
-  priceCents: number | null;
-  notes: string | null;
-  /** Soft delete: an archived edition can be restored and its history read. */
-  deletedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-/** An edition always travels with the service it belongs to. */
-export interface EditionView extends Edition {
-  service: { id: string; name: string; category: ServiceCategory };
-}
+export type { Edition, EditionView, Service };
 
 export function toService(row: typeof services.$inferSelect): Service {
   return {

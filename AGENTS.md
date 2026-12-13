@@ -97,8 +97,8 @@ messages name the rule and the fix, so a failure is a correction, not a puzzle.
   and the pure rules here must stay unit-testable in node. `../env` and
   `../types` stay allowed — `access.ts` reads config values, type-only.
 - `src/**` may not import `worker/**` except `member-fields`, `member-rules`,
-  `catalog-fields`, `numerator-rules` and `password-rules`, through their
-  `src/lib/*` re-exports. Those five are exactly what `tsconfig.app.json`
+  `catalog-fields`, `numerator-rules`, `password-rules` and `wire`, through
+  their `src/lib/*` re-exports. Those six are exactly what `tsconfig.app.json`
   compiles. Sharing anything else with the browser is a new entry in the zone,
   which is a deliberate edit — not a new import.
 

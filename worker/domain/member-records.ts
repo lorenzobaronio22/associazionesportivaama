@@ -2,43 +2,15 @@ import { asc, desc, eq, sql } from "drizzle-orm";
 import type { AppDb } from "../db";
 import { memberCards, members } from "../db/schema";
 import { orNotFound } from "./errors";
-import type { CompletionField, MemberStatus, RenewalState, Ruolo } from "./member-fields";
 import { MEMBER_NOT_FOUND, missingFieldsOf, renewalOf, type MemberCard } from "./member-rules";
+import type { Member } from "./wire";
 
 /**
  * The member as every transport reads it: the register row, its cards and the
  * values derived from them. Nothing here writes, so both write paths (the
  * member's own attributes and its cards) can share one reader.
  */
-export interface Member {
-  id: string;
-  name: string;
-  birthDate: string | null;
-  birthPlace: string | null;
-  birthProvince: string | null;
-  birthCountry: string | null;
-  email: string | null;
-  phone: string | null;
-  codiceFiscale: string | null;
-  ruolo: Ruolo;
-  status: MemberStatus;
-  whatsappGroup: boolean;
-  welcomeEmailSentAt: string | null;
-  joinedAt: string | null;
-  notes: string | null;
-  /** Set when the member is archived (soft delete); the record is never removed. */
-  deletedAt: string | null;
-  /** Full card history, newest renewal first per type. */
-  cards: MemberCard[];
-  /** AMA card state, derived and never stored. */
-  renewalState: RenewalState;
-  /** Latest AMA card expiry, null when the member has no AMA card. */
-  validUntil: string | null;
-  /** Attributes still missing, so the UI (and the assistant) can nudge. */
-  missingFields: CompletionField[];
-  createdAt: string;
-  updatedAt: string;
-}
+export type { Member };
 
 function toCard(row: typeof memberCards.$inferSelect): MemberCard {
   return {

@@ -4,43 +4,37 @@ import type {
   ServiceCategory,
   VatRegime,
 } from "@/lib/catalog-fields";
-import type {
-  CardTier,
-  CardType,
-  CompletionField,
-  MemberStatus,
-  RenewalState,
-  Ruolo,
-} from "@/lib/member-fields";
+import type { CardTier, CardType, MemberStatus, Ruolo } from "@/lib/member-fields";
 import type { MemberCard } from "@/lib/member-rules";
+import type {
+  Activity,
+  CardNumerator,
+  Edition,
+  EditionView,
+  Member,
+  Participation,
+  ParticipationView,
+  Service,
+} from "@/lib/wire";
 
 // Declared once, next to the renewal rule: the SPA and the server share it.
 export type { MemberCard };
 
-export interface Member {
-  id: string;
-  name: string;
-  birthDate: string | null;
-  birthPlace: string | null;
-  birthProvince: string | null;
-  birthCountry: string | null;
-  email: string | null;
-  phone: string | null;
-  codiceFiscale: string | null;
-  ruolo: Ruolo;
-  status: MemberStatus;
-  whatsappGroup: boolean;
-  welcomeEmailSentAt: string | null;
-  joinedAt: string | null;
-  notes: string | null;
-  deletedAt: string | null;
-  cards: MemberCard[];
-  renewalState: RenewalState;
-  validUntil: string | null;
-  missingFields: CompletionField[];
-  createdAt: string;
-  updatedAt: string;
-}
+/**
+ * The response shapes are declared once in the domain layer; they are
+ * re-exported here so a page imports the calls and their types together. The
+ * `Input` shapes below are this side's request bodies, not the wire contract.
+ */
+export type {
+  Activity,
+  CardNumerator,
+  Edition,
+  EditionView,
+  Member,
+  Participation,
+  ParticipationView,
+  Service,
+};
 
 export interface MemberInput {
   name?: string;
@@ -69,75 +63,9 @@ export interface CardInput {
   feeCents?: number | null;
 }
 
-export interface CardNumerator {
-  id: string;
-  /** The numerator's name: one of the card types, one active per type. */
-  cardType: CardType;
-  /** The number the next card of this type will get. */
-  nextValue: number;
-  deletedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface NumeratorInput {
   type?: CardType;
   value?: number | string | null;
-}
-
-export interface Service {
-  id: string;
-  name: string;
-  category: ServiceCategory;
-  description: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface Edition {
-  id: string;
-  serviceId: string;
-  startsOn: string;
-  endsOn: string | null;
-  location: string | null;
-  issuer: Issuer | null;
-  priceCents: number | null;
-  notes: string | null;
-  /** Soft delete: an archived edition is hidden until it is restored. */
-  deletedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface EditionView extends Edition {
-  service: { id: string; name: string; category: ServiceCategory };
-}
-
-export interface Participation {
-  id: string;
-  editionId: string;
-  memberId: string;
-  contributionKind: ContributionKind;
-  amountCents: number | null;
-  vatRegime: VatRegime | null;
-  vatBasis: string | null;
-  cancelledAt: string | null;
-  notes: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface ParticipationView extends Participation {
-  member: { id: string; name: string };
-  edition: {
-    id: string;
-    startsOn: string;
-    endsOn: string | null;
-    location: string | null;
-    issuer: Issuer | null;
-    serviceId: string;
-  };
-  service: { id: string; name: string; category: ServiceCategory };
 }
 
 export interface ServiceInput {
@@ -162,15 +90,6 @@ export interface ParticipationInput {
   amountCents?: number | null;
   notes?: string | null;
   cancelled?: boolean;
-}
-
-export interface Activity {
-  id: string;
-  actorLabel: string;
-  source: "web" | "mcp";
-  action: string;
-  detail: string | null;
-  createdAt: string;
 }
 
 export class ApiError extends Error {

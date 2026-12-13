@@ -15,18 +15,9 @@ import {
   numeratorLabel,
   type NumeratorInput,
 } from "./numerator-rules";
+import type { CardNumerator } from "./wire";
 
-export interface CardNumerator {
-  id: string;
-  /** The numerator's name: one of the card types. */
-  cardType: CardType;
-  /** The number the next card of this type will get; card creation advances it. */
-  nextValue: number;
-  /** Soft delete: an archived numerator can be restored, never resurrected twice. */
-  deletedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
+export type { CardNumerator };
 
 function toNumerator(row: typeof cardNumerators.$inferSelect): CardNumerator {
   return {
