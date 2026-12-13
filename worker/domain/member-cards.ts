@@ -127,39 +127,38 @@ export function memberCardStore(db: AppDb) {
         updatedAt: now,
       };
 
+      // The number the card actually carries, for the audit line: the insert
+      // returns the row it wrote, so this holds even when a concurrent creation
+      // moved the counter since it was read above.
+      let assignedNumber = plan.cardNumber;
       if (plan.consume) {
-        /**
-         * The insert reads the number inside the statement, and the increment
-         * runs in the same D1 batch: one batch is one transaction, so a card
-         * that fails to save leaves no hole in the numbering.
-         */
-        await db.batch([
-          db.insert(memberCards).values({
-            ...values,
-            cardNumber: sql`(select cast(next_value as text) from card_numerators where card_type = ${type} and deleted_at is null)`,
-          }),
+        // The insert draws the number inside its own statement and the
+        // increment runs in the same batch: one batch is one transaction, so a
+        // card that fails to save leaves no hole in the numbering.
+        const [inserted] = await db.batch([
+          db
+            .insert(memberCards)
+            .values({
+              ...values,
+              cardNumber: sql`(select cast(next_value as text) from card_numerators where card_type = ${type} and deleted_at is null)`,
+            })
+            .returning({ cardNumber: memberCards.cardNumber }),
           db
             .update(cardNumerators)
             .set({ nextValue: sql`${cardNumerators.nextValue} + 1`, updatedAt: now })
             .where(and(eq(cardNumerators.cardType, type), isNull(cardNumerators.deletedAt))),
         ]);
+        assignedNumber = inserted[0]?.cardNumber ?? assignedNumber;
       } else {
-        await db.insert(memberCards).values({ ...values, cardNumber: plan.cardNumber });
+        await db.insert(memberCards).values({ ...values, cardNumber: assignedNumber });
       }
 
-      // The number the card actually received, for the audit line: a concurrent
-      // creation may have advanced the counter since it was read here.
-      const [stored] = await db
-        .select({ cardNumber: memberCards.cardNumber })
-        .from(memberCards)
-        .where(eq(memberCards.id, cardId))
-        .limit(1);
       await recordAudit(
         db,
         actor,
         "members.cards.create",
         memberId,
-        `Aggiunta: ${cardSummary(type, tier, stored?.cardNumber ?? plan.cardNumber, expiresOn)}`,
+        `Aggiunta: ${cardSummary(type, tier, assignedNumber, expiresOn)}`,
       );
 
       return readMemberOrThrow(db, memberId);

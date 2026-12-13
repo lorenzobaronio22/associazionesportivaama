@@ -152,6 +152,10 @@ not a warning.
 - Every behavior change ships with tests in the same change. No "tests in a
   follow-up".
 - Every bug fix ships with a regression test that fails before the fix.
+- A test that needs real SQL uses `worker/test/d1-memory.ts`: an in-memory
+  SQLite with the committed migrations applied, wrapped in the D1 shape Drizzle
+  calls. It needs no network and no `.wrangler/` state, so it belongs in
+  `verify` like any other test.
 - Tests sit next to the code they cover: `worker/**/*.test.ts`. New pure logic
 goes into `worker/domain/member-rules.ts` (no drizzle, no env, no I/O) so it
 stays unit-testable in node. Do not test private helpers of `members.ts`; move
@@ -188,11 +192,12 @@ test placed anywhere vitest's `include` does not reach.
 | a source file crossing 400 lines | `scripts/check-file-size.mjs` — split the file, do not raise the cap |
 | a user-facing route, label, aria-label/id or precondition (env var, table, allowlist entry) | the matching file in `.agents/skills/verify-iam/features/` |
 
-Covered today: the pure domain rules, the vocabulary and the `/api` error
-contract (`worker/routes/http.test.ts`: `toHttpError`, `app.onError`,
-`app.notFound`, plus the `/api/health` regression). Not covered: `memberStore`
-(needs D1), the `/api/auth/*` and `/mcp` surfaces (need a real D1 and
-credentials), and the SPA.
+Covered today: the pure domain rules, the vocabulary, the `/api` error contract
+(`worker/routes/http.test.ts`: `toHttpError`, `app.onError`, `app.notFound`,
+plus the `/api/health` regression) and the card numbering path, which runs the
+real batch against an in-memory database (`worker/domain/member-cards.test.ts`).
+Not covered: the rest of `memberStore` (needs D1), the `/api/auth/*` and `/mcp`
+surfaces (need a real D1 and credentials), and the SPA.
 
 ## Boundaries
 
