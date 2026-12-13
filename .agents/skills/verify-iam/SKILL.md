@@ -88,37 +88,47 @@ Interpretation:
 
 ## Drive
 
-Harness: the agent's Chromium browser over CDP — `preview_open`,
-`preview_snapshot`, `preview_click`, `preview_type`, `preview_wait`,
-`preview_evaluate`, `preview_screenshot`, `preview_logs`. Playwright and Cypress
+Harness: the agent's Chromium browser, through three tools —
+`preview {action:"open", url}` for the tab, `preview_page` for the page
+(`snapshot`, `click`, `type`, `press`, `wait`) and `preview_debug` for what a
+snapshot cannot show (`screenshot`, `logs`, `evaluate`). Playwright and Cypress
 are **not** installed in this repo; do not add them for a one-off proof.
 
 Rules that make the difference here:
 
-- `preview_snapshot` returns a `uid` per node. Every re-render invalidates them:
-  after each click, type or navigation, take a fresh snapshot before the next
-  action.
-- Prefer stable handles: `id` (`#member-name`, `#card-amount`, `#edition-start`),
+- `preview_page {action:"snapshot"}` returns a `uid` per node. Every re-render
+  invalidates them: after each click, type or navigation, take a fresh snapshot
+  before the next action.
+- Pass that `uid` to `preview_page {action:"click"}` and
+  `preview_page {action:"type"}`, or a CSS selector such as `#member-name`.
+  Prefer stable handles: `id` (`#member-name`, `#card-amount`, `#edition-start`),
   or the accessible name. Interactive controls carry Italian `aria-label`s
   (`Modifica <nome>`, `Archivia <nome>`, `Aggiungi associato`,
   `Tipo di tessera su cui calcolare lo stato`).
-- Forms are React controlled. `preview_type` sends real input events and is the
-  only correct way to fill them; setting `element.value` in
-  `preview_evaluate` leaves state untouched and the form submits empty.
+- Forms are React controlled. `preview_page {action:"type"}` sends real input
+  events and is the only correct way to fill them; setting `element.value` in
+  `preview_debug {action:"evaluate"}` leaves state untouched and the form
+  submits empty.
+- `preview_page {action:"wait"}` answers `met:false` when the target never
+  appears, so read `met` and wait on visible text or a selector, not an
+  `aria-label`: the 2026-12-13 run waited on `Aggiungi associato` and got
+  `met:false`.
 - The members list is one list at every width: `<ul>` with one `<li>` per
   member, no table. The row stacks its facts under the name and wraps them, so
   a phone shows the whole row instead of a table scrolled sideways. The
   `aria-label`s are the same at every width, so one recipe covers all.
-- After a journey, read `preview_logs` (console + network). A failed `/api` call
-  shows up there before it shows up in the UI toast.
+- After a journey, read `preview_debug {action:"logs"}` (console + network). A
+  failed `/api` call shows up there before it shows up in the UI toast.
 
 Sign in or create an account (local; any address works while `ALLOWED_EMAILS`
 is empty):
 
-1. `preview_open http://localhost:5173/login`.
-2. Click **Crea un account** (button under the form).
-3. Fill `#name`, `#email` (use `<something>@example.test`), `#password`
-   (minimum 8 characters — `worker/domain/password-rules.ts`).
+1. `preview {action:"open", url:"http://localhost:5173/login"}`.
+2. `preview_page {action:"snapshot"}`, then click **Crea un account** (the button
+   under the form) with `preview_page {action:"click"}`.
+3. Snapshot again, then fill `#name`, `#email` (use `<something>@example.test`)
+   and `#password` (minimum 8 characters — `worker/domain/password-rules.ts`)
+   with `preview_page {action:"type"}`.
 4. Click **Registrati**. Success lands on `/` with the sidebar and the members
    list.
 
@@ -130,8 +140,9 @@ inside `.agents/skills/` and never committed.
 For each proof capture all three:
 
 1. **The action**: what you clicked/typed, with the exact handle used.
-2. **The visible end state**: `preview_screenshot` into the evidence directory,
-   plus the exact strings read from the snapshot (e.g. the count line
+2. **The visible end state**: `preview_debug {action:"screenshot",
+   savePath:".verification/<run>/<name>.png"}` into the evidence directory, plus
+   the exact strings read from the snapshot (e.g. the count line
    `4 associati.` and the row `Collaudo Verifica`).
 3. **The side effect**: this app appends every mutation to `audit_log`, which is
    the strongest proof that the write went through the real path:

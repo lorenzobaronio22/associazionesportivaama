@@ -38,7 +38,8 @@ levels: service → edition → participation.
 
 ## Driving it with the browser harness
 
-1. `preview_open http://localhost:5173/servizi`; wait for the heading **Servizi**.
+1. `preview {action:"open", url:"http://localhost:5173/servizi"}`; wait for the heading
+   **Servizi**.
 2. **Nuovo servizio** → fill `#service-name` = `Collaudo Servizio` and
    `#service-category` = `event` → **Salva**. Assert the left column lists it
    with `0 edizioni`.

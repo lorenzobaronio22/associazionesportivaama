@@ -29,7 +29,8 @@ advances in the same operation that creates the card.
 
 ## Driving it with the browser harness
 
-1. `preview_open http://localhost:5173/numeratori`; wait for the heading.
+1. `preview {action:"open", url:"http://localhost:5173/numeratori"}`; wait for the
+   heading.
 2. If the type you want is taken, either edit the existing counter or archive it
    first — the type appears as `— già attivo` and cannot be selected.
 3. **Nuovo numeratore** → choose `#numerator-type`, set `#numerator-value` to

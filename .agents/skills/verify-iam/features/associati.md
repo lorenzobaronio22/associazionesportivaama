@@ -29,12 +29,13 @@ This is the primary surface of the app and the first thing a session sees.
 
 ## Driving it with the browser harness
 
-1. `preview_open http://localhost:5173/` and wait for the heading **Associati**.
+1. `preview {action:"open", url:"http://localhost:5173/"}` and wait for the heading
+   **Associati**.
 2. Read the count line: `N associati.` (`1 associato` in the singular), with
    ` (inclusi cessati)` while **Cessati** is pressed and ` · filtrato per ruolo`
    while a role is chosen. Note it before creating anything.
 3. Click **Aggiungi associato**; wait for `role=dialog[name="Nuovo associato"]`.
-4. `preview_type` into `#member-name` (`Nome e cognome`) and, optionally,
+4. `preview_page {action:"type"}` into `#member-name` (`Nome e cognome`) and, optionally,
    `#member-email`. Leave the rest at defaults: ruolo **Socio**, stato **Attivo**,
    paese **IT**.
 5. Click **Registra**. Wait for the dialog to disappear.
@@ -44,7 +45,7 @@ This is the primary surface of the app and the first thing a session sees.
    with the name, the contact line and the badges wrapped under it (measured
    2026-12-12 at 1281 px: the page has no `<table>`). Match on text and
    aria-labels.
-7. `preview_screenshot` into `.verification/<date>-associati/`.
+7. `preview_debug {action:"screenshot", savePath:".verification/<date>-associati/<name>.png"}`.
 8. Prove the write in D1: `audit_log` has `members.create`, `source = web`,
    `actor_label` = the signed-in email, `detail` = `Creato: <nome> (Socio)`.
 9. Cleanup: **Archivia <nome>** → **Archivia**, then assert the row is gone from

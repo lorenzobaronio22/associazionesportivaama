@@ -21,9 +21,10 @@ whoever made it.
 
 ## Driving it with the browser harness
 
-1. `preview_open http://localhost:5173/connessioni`; wait for the heading.
+1. `preview {action:"open", url:"http://localhost:5173/connessioni"}`; wait for the
+   heading.
 2. Assert the endpoint field's value is exactly `http://localhost:5173/mcp`
-   (`preview_evaluate` on
+   (`preview_debug {action:"evaluate"}` on
    `document.querySelector('input[aria-label="Indirizzo del server MCP"]').value`).
 3. Assert the activity list contains the write you made in another journey
    (e.g. `Creato: …`) with the badge **Sito**, the actor email and the detail.
