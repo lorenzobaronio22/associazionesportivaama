@@ -105,8 +105,10 @@ Rules that make the difference here:
 - Forms are React controlled. `preview_type` sends real input events and is the
   only correct way to fill them; setting `element.value` in
   `preview_evaluate` leaves state untouched and the form submits empty.
-- The members list switches layouts at `md` (768px): cards below, a table above.
-  Both expose the same `aria-label`s, so one recipe covers both.
+- The members list is one list at every width: `<ul>` with one `<li>` per
+  member, no table. The row stacks its facts under the name and wraps them, so
+  a phone shows the whole row instead of a table scrolled sideways. The
+  `aria-label`s are the same at every width, so one recipe covers all.
 - After a journey, read `preview_logs` (console + network). A failed `/api` call
   shows up there before it shows up in the UI toast.
 
