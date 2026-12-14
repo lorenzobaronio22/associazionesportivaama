@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { createDb } from "../db";
 import { normalizeCardType } from "../domain/member-rules";
 import type { NumeratorInput } from "../domain/numerator-rules";
 import { numeratorStore } from "../domain/numerators";
@@ -11,7 +10,7 @@ export const numeratorRoutes = new Hono<AppContext>();
 /** Active numerators only, unless the UI asks for the archived ones to recover them. */
 numeratorRoutes.get("/", async (c) => {
   await requireActor(c);
-  const numerators = await numeratorStore(createDb(c.env)).list({
+  const numerators = await numeratorStore(c.var.db).list({
     includeDeleted: queryFlag(c, "includeDeleted"),
   });
   return c.json({ numerators });
@@ -26,7 +25,7 @@ numeratorRoutes.get(
   domainHandler<"/next">(async (c) => {
     await requireActor(c);
     const type = normalizeCardType(c.req.query("type"));
-    return c.json(await numeratorStore(createDb(c.env)).nextNumber(type));
+    return c.json(await numeratorStore(c.var.db).nextNumber(type));
   }),
 );
 
@@ -35,7 +34,7 @@ numeratorRoutes.post(
   domainHandler<"/">(async (c) => {
     const actor = await requireActor(c);
     const body = await readBody<NumeratorInput>(c.req.raw);
-    const numerator = await numeratorStore(createDb(c.env)).create(body, actor);
+    const numerator = await numeratorStore(c.var.db).create(body, actor);
     return c.json({ numerator }, 201);
   }),
 );
@@ -45,7 +44,7 @@ numeratorRoutes.patch(
   domainHandler<"/:id">(async (c) => {
     const actor = await requireActor(c);
     const body = await readBody<NumeratorInput>(c.req.raw);
-    const numerator = await numeratorStore(createDb(c.env)).update(c.req.param("id"), body, actor);
+    const numerator = await numeratorStore(c.var.db).update(c.req.param("id"), body, actor);
     return c.json({ numerator });
   }),
 );
@@ -55,7 +54,7 @@ numeratorRoutes.delete(
   "/:id",
   domainHandler<"/:id">(async (c) => {
     const actor = await requireActor(c);
-    const numerator = await numeratorStore(createDb(c.env)).remove(c.req.param("id"), actor);
+    const numerator = await numeratorStore(c.var.db).remove(c.req.param("id"), actor);
     return c.json({ numerator });
   }),
 );
@@ -64,7 +63,7 @@ numeratorRoutes.post(
   "/:id/restore",
   domainHandler<"/:id/restore">(async (c) => {
     const actor = await requireActor(c);
-    const numerator = await numeratorStore(createDb(c.env)).restore(c.req.param("id"), actor);
+    const numerator = await numeratorStore(c.var.db).restore(c.req.param("id"), actor);
     return c.json({ numerator });
   }),
 );

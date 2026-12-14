@@ -1,7 +1,12 @@
 import type { Auth } from "./auth";
+import type { AppDb } from "./db";
 import type { Env } from "./env";
 
 export type AppContext = {
   Bindings: Env;
-  Variables: { auth: Auth };
+  /**
+   * `db` is built once per `/api` request by the middleware in `index.ts`, so a
+   * route hands the same handle to every store it calls.
+   */
+  Variables: { auth: Auth; db: AppDb };
 };

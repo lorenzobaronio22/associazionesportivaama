@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { createDb } from "../db";
 import type { EditionInput, ServiceInput } from "../domain/catalog-rules";
 import { catalogStore } from "../domain/catalog";
 import type { AppContext } from "../types";
@@ -9,7 +8,7 @@ export const catalogRoutes = new Hono<AppContext>();
 
 catalogRoutes.get("/services", async (c) => {
   await requireActor(c);
-  const services = await catalogStore(createDb(c.env)).listServices();
+  const services = await catalogStore(c.var.db).listServices();
   return c.json({ services });
 });
 
@@ -18,7 +17,7 @@ catalogRoutes.post(
   domainHandler<"/services">(async (c) => {
     const actor = await requireActor(c);
     const body = await readBody<ServiceInput>(c.req.raw);
-    const service = await catalogStore(createDb(c.env)).createService(body, actor);
+    const service = await catalogStore(c.var.db).createService(body, actor);
     return c.json({ service }, 201);
   }),
 );
@@ -28,11 +27,7 @@ catalogRoutes.patch(
   domainHandler<"/services/:id">(async (c) => {
     const actor = await requireActor(c);
     const body = await readBody<ServiceInput>(c.req.raw);
-    const service = await catalogStore(createDb(c.env)).updateService(
-      c.req.param("id"),
-      body,
-      actor,
-    );
+    const service = await catalogStore(c.var.db).updateService(c.req.param("id"), body, actor);
     return c.json({ service });
   }),
 );
@@ -41,14 +36,14 @@ catalogRoutes.delete(
   "/services/:id",
   domainHandler<"/services/:id">(async (c) => {
     const actor = await requireActor(c);
-    const service = await catalogStore(createDb(c.env)).removeService(c.req.param("id"), actor);
+    const service = await catalogStore(c.var.db).removeService(c.req.param("id"), actor);
     return c.json({ service });
   }),
 );
 
 catalogRoutes.get("/editions", async (c) => {
   await requireActor(c);
-  const editions = await catalogStore(createDb(c.env)).listEditions({
+  const editions = await catalogStore(c.var.db).listEditions({
     serviceId: c.req.query("serviceId"),
     upcoming: queryFlag(c, "upcoming"),
     includeDeleted: queryFlag(c, "includeDeleted"),
@@ -61,7 +56,7 @@ catalogRoutes.post(
   domainHandler<"/editions">(async (c) => {
     const actor = await requireActor(c);
     const body = await readBody<EditionInput>(c.req.raw);
-    const edition = await catalogStore(createDb(c.env)).createEdition(body, actor);
+    const edition = await catalogStore(c.var.db).createEdition(body, actor);
     return c.json({ edition }, 201);
   }),
 );
@@ -71,11 +66,7 @@ catalogRoutes.patch(
   domainHandler<"/editions/:id">(async (c) => {
     const actor = await requireActor(c);
     const body = await readBody<EditionInput>(c.req.raw);
-    const edition = await catalogStore(createDb(c.env)).updateEdition(
-      c.req.param("id"),
-      body,
-      actor,
-    );
+    const edition = await catalogStore(c.var.db).updateEdition(c.req.param("id"), body, actor);
     return c.json({ edition });
   }),
 );
@@ -89,7 +80,7 @@ catalogRoutes.delete(
   domainHandler<"/editions/:id">(async (c) => {
     const actor = await requireActor(c);
     const cascade = queryFlag(c, "cascade");
-    const edition = await catalogStore(createDb(c.env)).removeEdition(c.req.param("id"), actor, {
+    const edition = await catalogStore(c.var.db).removeEdition(c.req.param("id"), actor, {
       cancelParticipations: cascade,
     });
     return c.json({ edition });
@@ -100,7 +91,7 @@ catalogRoutes.post(
   "/editions/:id/restore",
   domainHandler<"/editions/:id/restore">(async (c) => {
     const actor = await requireActor(c);
-    const edition = await catalogStore(createDb(c.env)).restoreEdition(c.req.param("id"), actor);
+    const edition = await catalogStore(c.var.db).restoreEdition(c.req.param("id"), actor);
     return c.json({ edition });
   }),
 );

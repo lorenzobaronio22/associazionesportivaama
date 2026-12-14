@@ -3,6 +3,7 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { Hono, type Context, type ErrorHandler, type NotFoundHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { getAuth, mcpResource } from "./auth";
+import { createDb } from "./db";
 import { DomainError } from "./domain/errors";
 import type { Env } from "./env";
 import { buildServer } from "./mcp/server";
@@ -146,6 +147,7 @@ const app = new Hono<AppContext>();
 app.onError(onError);
 
 app.use("/api/*", async (c, next) => {
+  c.set("db", createDb(c.env));
   c.set("auth", getAuth(c.env, c.req.raw, backgroundTasks(c)));
   await next();
 });

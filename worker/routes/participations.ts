@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { createDb } from "../db";
 import type { ParticipationInput, VatDecisionInput } from "../domain/participation-rules";
 import { participationStore } from "../domain/participations";
 import type { AppContext } from "../types";
@@ -13,7 +12,7 @@ export const participationRoutes = new Hono<AppContext>();
 
 participationRoutes.get("/editions/:editionId/participations", async (c) => {
   await requireActor(c);
-  const participations = await participationStore(createDb(c.env)).listByEdition(
+  const participations = await participationStore(c.var.db).listByEdition(
     c.req.param("editionId"),
   );
   return c.json({ participations });
@@ -24,7 +23,7 @@ participationRoutes.post(
   domainHandler<"/editions/:editionId/participations">(async (c) => {
     const actor = await requireActor(c);
     const body = await readBody<ParticipationInput>(c.req.raw);
-    const participation = await participationStore(createDb(c.env)).create(
+    const participation = await participationStore(c.var.db).create(
       c.req.param("editionId"),
       body,
       actor,
@@ -35,9 +34,7 @@ participationRoutes.post(
 
 participationRoutes.get("/members/:id/participations", async (c) => {
   await requireActor(c);
-  const participations = await participationStore(createDb(c.env)).listByMember(
-    c.req.param("id"),
-  );
+  const participations = await participationStore(c.var.db).listByMember(c.req.param("id"));
   return c.json({ participations });
 });
 
@@ -46,7 +43,7 @@ participationRoutes.patch(
   domainHandler<"/participations/:id">(async (c) => {
     const actor = await requireActor(c);
     const body = await readBody<ParticipationInput>(c.req.raw);
-    const participation = await participationStore(createDb(c.env)).update(
+    const participation = await participationStore(c.var.db).update(
       c.req.param("id"),
       body,
       actor,
@@ -61,7 +58,7 @@ participationRoutes.post(
   domainHandler<"/participations/:id/vat">(async (c) => {
     const actor = await requireActor(c);
     const body = await readBody<VatDecisionInput>(c.req.raw);
-    const participation = await participationStore(createDb(c.env)).decideVat(
+    const participation = await participationStore(c.var.db).decideVat(
       c.req.param("id"),
       body,
       actor,
