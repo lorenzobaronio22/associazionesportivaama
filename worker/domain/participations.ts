@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { AppDb } from "../db";
-import { editions, memberCards, members, participations, services } from "../db/schema";
+import { editions, members, participations, services } from "../db/schema";
 import { recordAudit, type Actor } from "./audit";
 import { readEditionOrThrow } from "./catalog-records";
 import { assertEditionEditable } from "./catalog-rules";
@@ -11,10 +11,10 @@ import {
   type ServiceCategory,
   type VatRegime,
 } from "./catalog-fields";
-import { NotFoundError, orNotFound } from "./errors";
+import { orNotFound } from "./errors";
+import { readMemberOrThrow } from "./member-records";
 import {
   ARCHIVED_MEMBER,
-  MEMBER_NOT_FOUND,
   MemberError,
   diffRecorder,
   formatChanges,
@@ -101,22 +101,14 @@ function toView(row: ViewRow): ParticipationView {
  * documents the member screen shows.
  */
 export function participationStore(db: AppDb) {
-  /** Everything the VAT rule needs about one member, read once. */
+  /**
+   * Everything the VAT rule needs about one member, read through the member's
+   * own reader so the documents the rule sees are the ones the screen shows.
+   */
   const membershipOf = async (memberId: string) => {
-    const [row] = await db.select().from(members).where(eq(members.id, memberId)).limit(1);
-    if (!row) throw new NotFoundError(MEMBER_NOT_FOUND);
-    if (row.deletedAt) throw new MemberError(ARCHIVED_MEMBER);
-
-    const cards = await db.select().from(memberCards).where(eq(memberCards.memberId, memberId));
-    return {
-      member: {
-        status: row.status,
-        joinedAt: row.joinedAt,
-        deletedAt: row.deletedAt ? new Date(row.deletedAt).toISOString() : null,
-      },
-      cards,
-      name: row.name,
-    };
+    const { name, status, joinedAt, deletedAt, cards } = await readMemberOrThrow(db, memberId);
+    if (deletedAt) throw new MemberError(ARCHIVED_MEMBER);
+    return { member: { status, joinedAt, deletedAt }, cards, name };
   };
 
   /**
