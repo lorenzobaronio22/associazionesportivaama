@@ -92,6 +92,11 @@ export function serviceLabel(name: string, category: ServiceCategory): string {
   return `${name} (${SERVICE_CATEGORY_LABELS[category]})`;
 }
 
+export const SERVICE_ARCHIVED = "Il servizio è archiviato: ripristinalo prima di modificarlo.";
+export const SERVICE_NOT_ARCHIVED = "Il servizio non è archiviato.";
+export const SERVICE_HAS_ACTIVE_EDITIONS =
+  "Il servizio ha edizioni non archiviate: archivia o elimina prima quelle.";
+
 export const EDITION_ARCHIVED = "L'edizione è archiviata: ripristinala prima di modificarla.";
 export const EDITION_NOT_ARCHIVED = "L'edizione non è archiviata.";
 export const EDITION_HAS_ACTIVE_PARTICIPATIONS =
@@ -100,6 +105,16 @@ export const EDITION_HAS_ACTIVE_PARTICIPATIONS =
 /** An archived edition is read-only until it is restored. */
 export function assertEditionEditable(deletedAt: string | null): void {
   if (deletedAt) throw new CatalogError(EDITION_ARCHIVED);
+}
+
+/** An archived service is read-only until it is restored, as for editions. */
+export function assertServiceEditable(deletedAt: string | null): void {
+  if (deletedAt) throw new CatalogError(SERVICE_ARCHIVED);
+}
+
+/** Restoring only makes sense for an archived service. */
+export function assertServiceArchived(deletedAt: string | null): void {
+  if (!deletedAt) throw new CatalogError(SERVICE_NOT_ARCHIVED);
 }
 
 /**

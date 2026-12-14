@@ -51,6 +51,8 @@ export interface Service {
   name: string;
   category: ServiceCategory;
   description: string | null;
+  /** Soft delete: an archived service can be restored, never resurrected twice. */
+  deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

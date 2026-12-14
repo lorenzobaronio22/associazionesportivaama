@@ -24,6 +24,10 @@
     {
       "file": "0005_clumsy_wilson_fisk.sql",
       "sha256": "daa6aea2158082c84d0c7d0f550a63b294d3472d212ef048b9520a0225e75a3c"
+    },
+    {
+      "file": "0006_graceful_jimmy_woo.sql",
+      "sha256": "63a251bf1a2eb4f67f181429c5879dcdb4526aebb9c048cf3c2de9221951435b"
     }
   ]
 }

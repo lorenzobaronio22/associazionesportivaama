@@ -16,6 +16,7 @@ export function toService(row: typeof services.$inferSelect): Service {
     name: row.name,
     category: row.category,
     description: row.description,
+    deletedAt: row.deletedAt ? new Date(row.deletedAt).toISOString() : null,
     createdAt: new Date(row.createdAt).toISOString(),
     updatedAt: new Date(row.updatedAt).toISOString(),
   };
@@ -78,11 +79,15 @@ export function readEditionOrThrow(db: AppDb, id: string): Promise<EditionView> 
   return orNotFound(readEdition(db, id), EDITION_NOT_FOUND);
 }
 
+/**
+ * Editions of one service still in the catalogue. Archived editions are
+ * history, so they do not keep the service in the catalogue.
+ */
 export async function countEditions(db: AppDb, serviceId: string): Promise<number> {
   const [row] = await db
     .select({ count: sql<number>`count(*)` })
     .from(editions)
-    .where(eq(editions.serviceId, serviceId));
+    .where(and(eq(editions.serviceId, serviceId), isNull(editions.deletedAt)));
   return Number(row.count);
 }
 

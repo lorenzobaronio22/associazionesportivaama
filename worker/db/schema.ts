@@ -152,6 +152,12 @@ export const services = sqliteTable(
     name: text("name").notNull(),
     category: text("category", { enum: SERVICE_CATEGORIES }).notNull(),
     description: text("description"),
+    /**
+     * Soft delete, as for every other record. Archiving hides the service from
+     * the catalogue and keeps its editions readable; a restore brings it back.
+     * Only a service without editions still in the catalogue can be archived.
+     */
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
       .default(sql`(unixepoch() * 1000)`),

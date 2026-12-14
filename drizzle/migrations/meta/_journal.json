@@ -43,6 +43,13 @@
       "when": 1796326859491,
       "tag": "0005_clumsy_wilson_fisk",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797266889524,
+      "tag": "0006_graceful_jimmy_woo",
+      "breakpoints": true
     }
   ]
 }

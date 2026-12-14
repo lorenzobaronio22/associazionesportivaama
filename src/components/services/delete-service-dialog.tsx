@@ -16,34 +16,35 @@ import { api, type Service } from "@/lib/api";
 import { messageOf } from "@/lib/format";
 
 export interface DeleteServiceDialogProps {
-  /** The service to delete; `null` keeps the dialog closed. */
+  /** The service to archive; `null` keeps the dialog closed. */
   service: Service | null;
-  /** Editions already registered, archived ones included: they block deletion. */
-  editionCount: number;
+  /** Editions still in the catalogue: archived ones do not block the archive. */
+  activeEditionCount: number;
   onClose: () => void;
-  /** Reloads the catalogue and clears the selection once the service is gone. */
-  onDeleted: () => Promise<void>;
+  /** Reloads the catalogue and clears the selection once the service is archived. */
+  onArchived: () => Promise<void>;
 }
 
 /**
- * A catalogue entry is deleted for real, so this is the only confirmation the
- * user gets; a service that still has editions is refused by the API.
+ * A service is archived, never removed: this is the confirmation, and the
+ * restore goes through «Archiviati». An edition still in the catalogue keeps
+ * the service in place, so the action waits until those are archived.
  */
 export function DeleteServiceDialog({
   service,
-  editionCount,
+  activeEditionCount,
   onClose,
-  onDeleted,
+  onArchived,
 }: DeleteServiceDialogProps) {
   const [busy, setBusy] = useState(false);
 
-  async function remove() {
+  async function archive() {
     if (!service) return;
     setBusy(true);
     try {
       await api.deleteService(service.id);
-      toast.success("Servizio eliminato.");
-      await onDeleted();
+      toast.success("Servizio archiviato: lo trovi in «Archiviati».");
+      await onArchived();
     } catch (error) {
       toast.error(messageOf(error));
     } finally {
@@ -51,29 +52,35 @@ export function DeleteServiceDialog({
     }
   }
 
+  const blocked = activeEditionCount > 0;
+
   return (
     <AlertDialog open={service !== null} onOpenChange={(open) => !open && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Eliminare il servizio dal catalogo?</AlertDialogTitle>
+          <AlertDialogTitle>Archiviare il servizio dal catalogo?</AlertDialogTitle>
           <AlertDialogDescription>
             {service &&
-              (editionCount > 0
-                ? `"${service.name}" ha edizioni registrate, anche archiviate: il servizio si elimina solo dopo aver eliminato quelle.`
-                : `"${service.name}" sparirà dal catalogo.`)}
+              (blocked
+                ? `"${service.name}" ha ${
+                    activeEditionCount === 1
+                      ? "un'edizione non archiviata"
+                      : `${activeEditionCount} edizioni non archiviate`
+                  }: archivia prima quelle, poi il servizio può essere archiviato.`
+                : `"${service.name}" non comparirà più nel catalogo, ma resta archiviato con le sue edizioni e puoi ripristinarlo da «Archiviati».`)}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Annulla</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
-            disabled={busy}
+            disabled={busy || blocked}
             onClick={(event) => {
               event.preventDefault();
-              void remove();
+              void archive();
             }}
           >
-            {busy && <Spinner />} Elimina servizio
+            {busy && <Spinner />} Archivia servizio
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

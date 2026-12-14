@@ -84,7 +84,7 @@ export function EditionList({ editions, emptyText, onRoster, onEdit, onDelete, o
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`Elimina edizione del ${formatDay(edition.startsOn)}`}
+                  aria-label={`Archivia edizione del ${formatDay(edition.startsOn)}`}
                   className="text-muted-foreground hover:text-destructive"
                   onClick={() => onDelete(edition)}
                 >

@@ -182,8 +182,10 @@ export const api = {
   listActivity() {
     return request<{ activity: Activity[] }>("/api/audit");
   },
-  listServices() {
-    return request<{ services: Service[] }>("/api/services");
+  listServices(includeDeleted = false) {
+    return request<{ services: Service[] }>(
+      `/api/services${includeDeleted ? "?includeDeleted=1" : ""}`,
+    );
   },
   createService(input: ServiceInput) {
     return send<{ service: Service }>("POST", "/api/services", input);
@@ -191,8 +193,12 @@ export const api = {
   updateService(id: string, changes: ServiceInput) {
     return send<{ service: Service }>("PATCH", `/api/services/${id}`, changes);
   },
+  /** Soft delete: the service is archived and can be restored. */
   deleteService(id: string) {
     return send<{ service: Service }>("DELETE", `/api/services/${id}`);
+  },
+  restoreService(id: string) {
+    return send<{ service: Service }>("POST", `/api/services/${id}/restore`);
   },
   listEditions(params?: { serviceId?: string; upcoming?: boolean; includeDeleted?: boolean }) {
     const search = new URLSearchParams();

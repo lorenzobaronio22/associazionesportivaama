@@ -13,13 +13,19 @@ export function registerCatalogTools(server: McpServer, toolbox: McpToolbox): vo
       title: "Elenca servizi",
       description:
         "Restituisce il catalogo dei servizi (Evento, Retreat, Formazione, Team building) con descrizione. " +
+        "I servizi archiviati sono esclusi a meno che `includeArchived` sia true. " +
         "Per le date e i luoghi usa editions_list.",
-      inputSchema: z.object({}),
+      inputSchema: z.object({
+        includeArchived: z
+          .boolean()
+          .optional()
+          .describe("Includi i servizi archiviati (predefinito false) per consultarli o ripristinarli."),
+      }),
       annotations: { readOnlyHint: true },
     },
-    async () => {
+    async ({ includeArchived }) => {
       assertScope(identity, "members:read");
-      const services = await catalog.listServices();
+      const services = await catalog.listServices({ includeDeleted: includeArchived });
       return json({ count: services.length, services });
     },
   );
@@ -70,8 +76,8 @@ export function registerCatalogTools(server: McpServer, toolbox: McpToolbox): vo
     {
       title: "Elimina servizio",
       description:
-        "Elimina una voce di catalogo senza edizioni. Se ha edizioni registrate l'operazione è rifiutata: " +
-        "le iscrizioni passate non si cancellano.",
+        "Archivia una voce di catalogo: si può ripristinare con service_restore. Le edizioni archiviate non " +
+        "la trattengono; se ha edizioni non archiviate l'operazione è rifiutata, perché vanno archiviate prima.",
       inputSchema: z.object({ id: z.string().describe("Id del servizio") }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
@@ -79,6 +85,23 @@ export function registerCatalogTools(server: McpServer, toolbox: McpToolbox): vo
       assertScope(identity, "members:write");
       const service = await catalog.removeService(id, actor);
       return json({ deleted: true, service });
+    },
+  );
+
+  server.registerTool(
+    "service_restore",
+    {
+      title: "Ripristina servizio",
+      description:
+        "Riporta in catalogo un servizio archiviato. Le sue edizioni restano archiviate: usa edition_restore per " +
+        "quelle.",
+      inputSchema: z.object({ id: z.string().describe("Id del servizio archiviato") }),
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    async ({ id }) => {
+      assertScope(identity, "members:write");
+      const service = await catalog.restoreService(id, actor);
+      return json({ restored: true, service });
     },
   );
 

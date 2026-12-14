@@ -11,7 +11,7 @@ import { EditionDialog } from "@/components/services/edition-dialog";
 import { EditionList } from "@/components/services/edition-list";
 import { RosterDialog } from "@/components/services/roster-dialog";
 import { ServiceDialog } from "@/components/services/service-dialog";
-import { ServiceList } from "@/components/services/service-list";
+import { ServiceSidebar } from "@/components/services/service-sidebar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -45,6 +45,7 @@ import { cn } from "@/lib/utils";
  */
 export default function ServicesPage() {
   const [services, setServices] = useState<Service[]>([]);
+  const [archivedServices, setArchivedServices] = useState<Service[]>([]);
   const [editions, setEditions] = useState<EditionView[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -60,15 +61,15 @@ export default function ServicesPage() {
 
   const loadAll = useCallback(async () => {
     const [serviceList, editionList] = await Promise.all([
-      api.listServices(),
+      api.listServices(true),
       api.listEditions({ includeDeleted: true }),
     ]);
-    setServices(serviceList.services);
+    const active = serviceList.services.filter((service) => !service.deletedAt);
+    setServices(active);
+    setArchivedServices(serviceList.services.filter((service) => service.deletedAt));
     setEditions(editionList.editions);
     setSelectedId((current) =>
-      current && serviceList.services.some((service) => service.id === current)
-        ? current
-        : (serviceList.services[0]?.id ?? null),
+      current && active.some((service) => service.id === current) ? current : (active[0]?.id ?? null),
     );
   }, []);
 
@@ -121,11 +122,21 @@ export default function ServicesPage() {
     return counts;
   }, [editions]);
 
-  async function removeService() {
+  async function archiveService() {
     setServiceToDelete(null);
     setSelectedId(null);
     setDetailOpen(false);
     await loadAll();
+  }
+
+  async function restoreService(service: Service) {
+    try {
+      await api.restoreService(service.id);
+      toast.success("Servizio ripristinato.");
+      await loadAll();
+    } catch (error) {
+      toast.error(messageOf(error));
+    }
   }
 
   /**
@@ -199,7 +210,7 @@ export default function ServicesPage() {
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
           <Spinner /> Caricamento…
         </div>
-      ) : services.length === 0 ? (
+      ) : services.length === 0 && archivedServices.length === 0 ? (
         <Empty className="border bg-card">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -221,14 +232,13 @@ export default function ServicesPage() {
           {/* One screen at a time below `lg`: the list, then the detail it
               opened. On a wider screen both columns show. */}
           <div className={cn(detailOpen && "hidden lg:block")}>
-            <p className="mb-2 text-xs text-muted-foreground lg:hidden">
-              {services.length === 1 ? "1 servizio" : `${services.length} servizi`}
-            </p>
-            <ServiceList
+            <ServiceSidebar
               services={services}
+              archivedServices={archivedServices}
               selectedId={selectedId}
               editionCounts={editionCounts}
               onSelect={openService}
+              onRestore={(service) => void restoreService(service)}
             />
           </div>
 
@@ -274,7 +284,7 @@ export default function ServicesPage() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        aria-label={`Elimina ${selected.name}`}
+                        aria-label={`Archivia ${selected.name}`}
                         className="text-muted-foreground hover:text-destructive"
                         onClick={() => setServiceToDelete(selected)}
                       >
@@ -349,9 +359,9 @@ export default function ServicesPage() {
 
       <DeleteServiceDialog
         service={serviceToDelete}
-        editionCount={serviceToDelete ? (editionCounts.get(serviceToDelete.id) ?? 0) : 0}
+        activeEditionCount={serviceToDelete ? (editionCounts.get(serviceToDelete.id) ?? 0) : 0}
         onClose={() => setServiceToDelete(null)}
-        onDeleted={removeService}
+        onArchived={archiveService}
       />
 
       <DeleteEditionDialog

@@ -18,6 +18,7 @@ import {
   assertEditionDeletable,
   assertEditionEditable,
   assertEditionOrder,
+  assertServiceEditable,
   normalizeEditionDate,
   normalizeEditionLocation,
   normalizeEditionPrice,
@@ -72,6 +73,7 @@ export function editionStore(db: AppDb) {
       if (!serviceId) throw new CatalogError("Indica il servizio dell'edizione.");
       const service = await readService(db, serviceId);
       if (!service) throw new NotFoundError(SERVICE_NOT_FOUND);
+      assertServiceEditable(service.deletedAt);
 
       const startsOn = normalizeEditionDate(input.startsOn, "Data dell'edizione");
       if (!startsOn) throw new CatalogError("Indica la data dell'edizione.");
@@ -239,6 +241,8 @@ export function editionStore(db: AppDb) {
     async restoreEdition(id: string, actor: Actor): Promise<EditionView> {
       const existing = await readEditionOrThrow(db, id);
       assertEditionArchived(existing.deletedAt);
+      // An archived service hides its editions, so it comes back first.
+      assertServiceEditable((await readService(db, existing.serviceId))?.deletedAt ?? null);
 
       await db
         .update(editions)

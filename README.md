@@ -159,7 +159,7 @@ did it (`web` vs `mcp`) and a field-by-field diff of what changed
 | `member_card_update` | `members:write` | fixes a card entered wrongly |
 | `member_card_delete` | `members:write` | removes a card entered by mistake |
 | `services_list` | `members:read` | catalogue with category and description |
-| `service_create` / `service_update` / `service_delete` | `members:write` | catalogue entries |
+| `service_create` / `service_update` / `service_delete` | `members:write` | catalogue entries (`service_delete` archives; `service_restore` brings one back) |
 | `editions_list` | `members:read` | dated editions, optional `serviceId` / `upcoming` / `includeArchived` |
 | `edition_create` / `edition_update` | `members:write` | when and where |
 | `edition_delete` / `edition_restore` | `members:write` | archive (cancelling active registrations with `cascade`) and restore |

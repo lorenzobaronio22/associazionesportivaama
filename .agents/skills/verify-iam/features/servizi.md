@@ -58,19 +58,21 @@ levels: service → edition → participation.
    edition's first day, **Da determinare** otherwise — also when the member is
    suspended, former or archived. The badge's tooltip carries the basis, and the
    row's muted line repeats it next to the amount. Do not accept a guess.
-6. Cleanup: cancel the participation, then archive the edition. A service that
-   has ever had an edition cannot be deleted — the domain counts archived
-   editions too — so either reuse a service that already exists or name the new
-   one `Collaudo Servizio` and leave it as known residue.
+6. Cleanup: cancel the participation, then archive the edition. Archive the
+   service too: an edition still in the catalogue blocks it, an archived one does
+   not. The service is soft-deleted and comes back from **Archiviati** in the
+   left column, next to the catalogue.
 
 ## Gotchas
 
-- **Elimina <nome>** fails on purpose while the service has any edition, and the
-  message is in the toast: *Il servizio ha edizioni registrate: elimina prima le
-  edizioni o lascialo nel catalogo.* Archiving them does not free it —
-  `countEditions` has no `deletedAt` filter — so after the first edition the
-  service is permanent. The dialog can still promise *«…» sparirà dal catalogo.*
-  because it counts only the editions not yet archived (measured 2026-12-09).
+- **Archivia servizio** is refused only while the service has an edition still
+  in the catalogue; the message is in the toast: *Il servizio ha edizioni non
+  archiviate: archivia o elimina prima quelle.* With archived editions only it
+  succeeds: the service stays as an archived row and can be restored from
+  **Archiviati**.
+- A service is never removed: `DELETE /api/services/:id` sets `deletedAt`, and
+  `POST /api/services/:id/restore` clears it. An archived service cannot get a
+  new edition and cannot be edited until it is restored.
 - Archiving an edition with active registrations opens a second confirmation and
   cancels them in the same call — the roster keeps their history.
 - `#edition-price` is euro text parsed to cents (`readCents`); the price is a

@@ -69,7 +69,7 @@ export function DeleteEditionDialog({ draft, onClose, onArchived }: DeleteEditio
             Annulla
           </Button>
           <Button variant="destructive" onClick={() => void archive()} disabled={busy}>
-            {busy && <Spinner />} Annulla iscrizioni ed elimina
+            {busy && <Spinner />} Annulla iscrizioni e archivia
           </Button>
         </DialogFooter>
       </DialogContent>

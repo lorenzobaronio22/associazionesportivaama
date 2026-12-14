@@ -6,9 +6,12 @@ import { domainHandler, queryFlag, readBody, requireActor } from "./http";
 
 export const catalogRoutes = new Hono<AppContext>();
 
+/** Active services only, unless the UI asks for the archived ones to restore them. */
 catalogRoutes.get("/services", async (c) => {
   await requireActor(c);
-  const services = await catalogStore(c.var.db).listServices();
+  const services = await catalogStore(c.var.db).listServices({
+    includeDeleted: queryFlag(c, "includeDeleted"),
+  });
   return c.json({ services });
 });
 
@@ -32,11 +35,21 @@ catalogRoutes.patch(
   }),
 );
 
+/** Archives the service (soft delete); its archived editions stay readable. */
 catalogRoutes.delete(
   "/services/:id",
   domainHandler<"/services/:id">(async (c) => {
     const actor = await requireActor(c);
     const service = await catalogStore(c.var.db).removeService(c.req.param("id"), actor);
+    return c.json({ service });
+  }),
+);
+
+catalogRoutes.post(
+  "/services/:id/restore",
+  domainHandler<"/services/:id/restore">(async (c) => {
+    const actor = await requireActor(c);
+    const service = await catalogStore(c.var.db).restoreService(c.req.param("id"), actor);
     return c.json({ service });
   }),
 );

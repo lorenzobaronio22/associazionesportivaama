@@ -106,7 +106,10 @@ export interface CardForm {
 
 export function emptyCardForm(): CardForm {
   return {
-    type: "csen_member",
+    // AMA is the card the association issues most, and the only one whose
+    // numerator is normally active: a new card starts from the type that can
+    // give it a number.
+    type: "ama",
     tier: "",
     cardNumber: "",
     issuedOn: "",
