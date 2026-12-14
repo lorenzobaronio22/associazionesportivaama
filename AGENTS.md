@@ -194,8 +194,10 @@ test placed anywhere vitest's `include` does not reach.
 
 Covered today: the pure domain rules, the vocabulary, the `/api` error contract
 (`worker/routes/http.test.ts`: `app.onError`, `app.notFound`,
-plus the `/api/health` regression) and the card numbering path, which runs the
-real batch against an in-memory database (`worker/domain/member-cards.test.ts`).
+plus the `/api/health` regression), the card numbering path, which runs the
+real batch against an in-memory database (`worker/domain/member-cards.test.ts`),
+and `memberStore.update` — which fields change, the audit line, and the no-op
+that writes nothing (`worker/domain/members.test.ts`).
 Not covered: the rest of `memberStore` (needs D1), the `/api/auth/*` and `/mcp`
 surfaces (need a real D1 and credentials), and the SPA.
 
