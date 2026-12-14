@@ -66,14 +66,14 @@ function httpExceptionMessage(error: HTTPException): string {
 /** Every failure answers JSON `{ message }`, so no `/api` client falls back to text. */
 export const onError: ErrorHandler<AppContext> = (error, c) => {
   if (error instanceof HTTPException) {
-    // `toHttpError` already built the JSON body; `getResponse()` would render
-    // a bare exception as plain text, so only the no-`res` case is rebuilt.
+    // A handler may have built its own body; `getResponse()` would render a
+    // bare exception as plain text, so only the no-`res` case is rebuilt.
     if (error.res) return error.getResponse();
     return c.json({ message: httpExceptionMessage(error) }, error.status);
   }
 
-  // Routes map domain failures through `toHttpError`; this keeps a route that
-  // forgets on the same 404/400 rule instead of turning it into a 500.
+  // Every deliberate domain failure becomes 404 or 400 here, with the domain's
+  // Italian message: no route needs to catch or map it.
   if (error instanceof DomainError) {
     return c.json({ message: error.message }, domainStatus(error));
   }

@@ -193,7 +193,7 @@ test placed anywhere vitest's `include` does not reach.
 | a user-facing route, label, aria-label/id or precondition (env var, table, allowlist entry) | the matching file in `.agents/skills/verify-iam/features/` |
 
 Covered today: the pure domain rules, the vocabulary, the `/api` error contract
-(`worker/routes/http.test.ts`: `toHttpError`, `app.onError`, `app.notFound`,
+(`worker/routes/http.test.ts`: `app.onError`, `app.notFound`,
 plus the `/api/health` regression) and the card numbering path, which runs the
 real batch against an in-memory database (`worker/domain/member-cards.test.ts`).
 Not covered: the rest of `memberStore` (needs D1), the `/api/auth/*` and `/mcp`

@@ -1,9 +1,8 @@
-import { HTTPException } from "hono/http-exception";
+import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { DomainError, NotFoundError } from "../domain/errors";
-import app from "../index";
+import app, { onError } from "../index";
 import type { AppContext } from "../types";
-import { toHttpError } from "./http";
 
 /**
  * The auth middleware builds Better Auth (and touches D1) on every `/api`
@@ -49,41 +48,49 @@ function brokenEnv(): AppContext["Bindings"] {
   } as unknown as AppContext["Bindings"];
 }
 
-function thrownBy(work: () => void): unknown {
-  try {
-    work();
-  } catch (error) {
-    return error;
-  }
-  throw new Error("expected the call to throw");
-}
+/**
+ * A probe app that uses the real `onError`, so the domain-failure contract is
+ * tested through the handler the API runs. `app` itself cannot be used here:
+ * every `/api` route asks for a session before the domain code runs, so a
+ * missing or invalid record is never reached without a real D1 and login.
+ */
+const probe = new Hono<AppContext>();
+probe.onError(onError);
+probe.get("/missing", () => {
+  throw new NotFoundError("Associato non trovato.");
+});
+probe.get("/invalid", () => {
+  throw new DomainError("Il nome è obbligatorio.");
+});
+probe.get("/boom", () => {
+  throw new Error("boom");
+});
 
-describe("toHttpError", () => {
+describe("the domain failure contract", () => {
   it("maps a missing aggregate to a 404 with its Italian message", async () => {
-    const caught = thrownBy(() => toHttpError(new NotFoundError("Associato non trovato.")));
+    const response = await probe.request("/missing");
 
-    expect(caught).toBeInstanceOf(HTTPException);
-    const error = caught as HTTPException;
-    expect(error.status).toBe(404);
-    expect(error.message).toBe("Associato non trovato.");
-    // The JSON body is built once, by `onError`, for every HTTPException.
-    expect(error.res).toBeUndefined();
+    expect(response.status).toBe(404);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(await response.json()).toEqual({ message: "Associato non trovato." });
   });
 
   it("maps any other domain failure to a 400 with its Italian message", async () => {
-    const caught = thrownBy(() => toHttpError(new DomainError("Il nome è obbligatorio.")));
+    const response = await probe.request("/invalid");
 
-    expect(caught).toBeInstanceOf(HTTPException);
-    const error = caught as HTTPException;
-    expect(error.status).toBe(400);
-    expect(error.message).toBe("Il nome è obbligatorio.");
-    expect(error.res).toBeUndefined();
+    expect(response.status).toBe(400);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(await response.json()).toEqual({ message: "Il nome è obbligatorio." });
   });
 
-  it("rethrows anything that is not a domain error untouched", () => {
-    const boom = new Error("boom");
+  it("keeps any other error a generic JSON 500 that leaks nothing", async () => {
+    const response = await probe.request("/boom");
 
-    expect(thrownBy(() => toHttpError(boom))).toBe(boom);
+    expect(response.status).toBe(500);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    const text = await response.text();
+    expect(text).not.toContain("boom");
+    expect(JSON.parse(text)).toEqual({ message: "Errore interno del server." });
   });
 });
 
