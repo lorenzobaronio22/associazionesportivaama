@@ -18,6 +18,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { api, type Member } from "@/lib/api";
 import { messageOf } from "@/lib/format";
 import {
+  emailErrorOf,
   emptyForm,
   formFrom,
   nameErrorOf,
@@ -46,6 +47,7 @@ export function MemberFormDialog({ open, member, onOpenChange, onSaved }: Member
   const [saving, setSaving] = useState(false);
   /** Field-level validation: the message stays under the control, not in a toast. */
   const [nameError, setNameError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
 
   /**
    * Opening starts a fresh session: the record's values, no stale error. Seeded
@@ -60,10 +62,14 @@ export function MemberFormDialog({ open, member, onOpenChange, onSaved }: Member
       setEditing(member);
       setForm(member ? formFrom(member) : emptyForm());
       setNameError(null);
+      setEmailError(null);
     }
   }
 
+  /** Editing a field retires its error as soon as the person types. */
   function update<K extends keyof MemberForm>(key: K, value: MemberForm[K]) {
+    if (key === "name") setNameError(null);
+    if (key === "email") setEmailError(null);
     setForm((current) => ({ ...current, [key]: value }));
   }
 
@@ -76,10 +82,10 @@ export function MemberFormDialog({ open, member, onOpenChange, onSaved }: Member
   async function save(event: React.FormEvent) {
     event.preventDefault();
     const nameError = nameErrorOf(form.name);
-    if (nameError) {
-      setNameError(nameError);
-      return;
-    }
+    const emailError = emailErrorOf(form.email);
+    setNameError(nameError);
+    setEmailError(emailError);
+    if (nameError || emailError) return;
 
     setSaving(true);
     try {
@@ -104,7 +110,7 @@ export function MemberFormDialog({ open, member, onOpenChange, onSaved }: Member
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
-        <form onSubmit={save} className="grid gap-5">
+        <form onSubmit={save} noValidate className="grid gap-5">
           <DialogHeader>
             <DialogTitle>{editing ? "Modifica associato" : "Nuovo associato"}</DialogTitle>
             <DialogDescription>
@@ -118,8 +124,8 @@ export function MemberFormDialog({ open, member, onOpenChange, onSaved }: Member
             <MemberFormFields
               form={form}
               nameError={nameError}
+              emailError={emailError}
               onChange={update}
-              onNameChange={() => setNameError(null)}
             />
 
             {editing && <MemberCardsPanel member={editing} onSaved={cardSaved} />}

@@ -9,7 +9,7 @@ import {
   type MemberStatus,
   type Ruolo,
 } from "@/lib/member-fields";
-import { normalizeName } from "@/lib/member-rules";
+import { normalizeEmail, normalizeName } from "@/lib/member-rules";
 
 /** The card type driving the "Tessera …" column, stored per browser. */
 export const CARD_TYPE_VIEW_KEY = "iam-app.cardTypeView";
@@ -134,6 +134,11 @@ export function cardFormFrom(card: MemberCard): CardForm {
 /** The domain's own rule, so an empty name shows the API's message. */
 export function nameErrorOf(name: string): string | null {
   return ruleMessage(() => normalizeName(name));
+}
+
+/** Empty is allowed; anything else must pass the API's own email rule. */
+export function emailErrorOf(email: string): string | null {
+  return ruleMessage(() => normalizeEmail(email));
 }
 
 export function contactLine(member: Member): string {

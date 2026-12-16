@@ -17,13 +17,13 @@ export interface MemberFormFieldsProps {
   form: MemberForm;
   /** Shown under the name input, where the control can point at it. */
   nameError: string | null;
+  /** Shown under the email input, where the control can point at it. */
+  emailError: string | null;
   onChange: <K extends keyof MemberForm>(key: K, value: MemberForm[K]) => void;
-  /** Editing the name retires its error as soon as the person types. */
-  onNameChange: () => void;
 }
 
 /** The member's own attributes, in the order the editor lays them out. */
-export function MemberFormFields({ form, nameError, onChange, onNameChange }: MemberFormFieldsProps) {
+export function MemberFormFields({ form, nameError, emailError, onChange }: MemberFormFieldsProps) {
   return (
     <>
       <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase sm:col-span-2">
@@ -40,10 +40,7 @@ export function MemberFormFields({ form, nameError, onChange, onNameChange }: Me
           aria-invalid={nameError ? true : undefined}
           aria-describedby={nameError ? "member-name-error" : undefined}
           value={form.name}
-          onChange={(event) => {
-            onNameChange();
-            onChange("name", event.target.value);
-          }}
+          onChange={(event) => onChange("name", event.target.value)}
           placeholder="Marco Bianchi"
         />
         {nameError && <FieldError id="member-name-error">{nameError}</FieldError>}
@@ -109,16 +106,19 @@ export function MemberFormFields({ form, nameError, onChange, onNameChange }: Me
         <FieldDescription>16 caratteri</FieldDescription>
       </Field>
 
-      <Field>
+      <Field data-invalid={emailError ? true : undefined}>
         <FieldLabel htmlFor="member-email">Email</FieldLabel>
         <Input
           id="member-email"
           type="email"
           autoComplete="email"
+          aria-invalid={emailError ? true : undefined}
+          aria-describedby={emailError ? "member-email-error" : undefined}
           value={form.email}
           onChange={(event) => onChange("email", event.target.value)}
           placeholder="marco.bianchi@mail.it"
         />
+        {emailError && <FieldError id="member-email-error">{emailError}</FieldError>}
       </Field>
 
       <Field>
