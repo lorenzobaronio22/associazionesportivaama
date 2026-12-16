@@ -25,7 +25,12 @@ export default function ConnectionsPage() {
   }, []);
 
   async function copyEndpoint() {
-    await navigator.clipboard.writeText(endpoint);
+    try {
+      await navigator.clipboard.writeText(endpoint);
+    } catch {
+      toast.error("Copia non riuscita. Seleziona l'indirizzo e copialo a mano.");
+      return;
+    }
     setCopied(true);
     toast.success("Indirizzo copiato.");
     setTimeout(() => setCopied(false), 2000);
