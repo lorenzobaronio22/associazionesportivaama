@@ -133,18 +133,8 @@ export function participationStore(db: AppDb) {
 
   const derive = async (memberId: string, editionDate: string, kind: ContributionKind) => {
     const { member, cards } = await membershipOf(memberId);
-    return deriveVatRegime({
-      contributionKind: kind,
-      member,
-      cards: cards.map((card) => ({
-        type: card.type,
-        tier: card.tier,
-        cardNumber: card.cardNumber,
-        issuedOn: card.issuedOn,
-        expiresOn: card.expiresOn,
-      })),
-      editionDate,
-    });
+    // The member's cards already carry every field the VAT rule reads.
+    return deriveVatRegime({ contributionKind: kind, member, cards, editionDate });
   };
 
   return {
