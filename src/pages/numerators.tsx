@@ -147,11 +147,16 @@ export default function NumeratorsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {archived.length > 0 && (
-            <Button variant="ghost" onClick={() => setShowArchived((value) => !value)}>
+            <Button
+              variant="ghost"
+              className="h-11 md:h-9"
+              onClick={() => setShowArchived((value) => !value)}
+            >
               {showArchived ? "Nascondi archiviati" : `Mostra archiviati (${archived.length})`}
             </Button>
           )}
           <Button
+            className="h-11 md:h-9"
             onClick={() => {
               const free = CARD_TYPES.find((type) => !activeTypes.has(type)) ?? "ama";
               open({ type: free, value: "1" });
@@ -228,6 +233,7 @@ export default function NumeratorsPage() {
                         <Button
                           variant="ghost"
                           size="icon"
+                          className="size-11 md:size-9"
                           aria-label={`Modifica il numeratore di ${CARD_TYPE_LABELS[numerator.cardType]}`}
                           onClick={() =>
                             open({
@@ -243,7 +249,7 @@ export default function NumeratorsPage() {
                           variant="ghost"
                           size="icon"
                           aria-label={`Archivia il numeratore di ${CARD_TYPE_LABELS[numerator.cardType]}`}
-                          className="text-muted-foreground hover:text-destructive"
+                          className="size-11 text-muted-foreground hover:text-destructive md:size-9"
                           onClick={() => setArchiving(numerator)}
                         >
                           <Trash2 className="size-4" />

@@ -199,7 +199,7 @@ export default function ServicesPage() {
           </p>
         </div>
         <Button
-          className={cn(detailOpen && "hidden lg:inline-flex")}
+          className={cn("h-11 md:h-9", detailOpen && "hidden lg:inline-flex")}
           onClick={() => setServiceDraft(emptyServiceForm())}
         >
           <Plus className="size-4" /> Nuovo servizio

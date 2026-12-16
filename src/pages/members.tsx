@@ -157,11 +157,12 @@ export default function MembersPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <InputGroup className="min-w-0 flex-1 sm:w-64 sm:flex-none">
+          <InputGroup className="h-11 min-w-0 flex-1 sm:w-64 sm:flex-none md:h-9">
             <InputGroupAddon>
               <Search />
             </InputGroupAddon>
             <InputGroupInput
+              className="h-full"
               placeholder="Nome, email o codice fiscale"
               aria-label="Cerca associati"
               value={query}
@@ -214,7 +215,7 @@ export default function MembersPage() {
             value={cardTypeView}
             onChange={(event) => changeCardTypeView(event.target.value as CardType)}
             aria-label="Tipo di tessera su cui calcolare lo stato"
-            className="w-full"
+            className="h-11 w-full md:h-9"
           >
             {CARD_TYPES.map((type) => (
               <option key={type} value={type}>
@@ -232,7 +233,7 @@ export default function MembersPage() {
             value={ruoloFilter}
             onChange={(event) => setRuoloFilter(event.target.value as Ruolo | "")}
             aria-label="Filtra gli associati per ruolo"
-            className="w-full"
+            className="h-11 w-full md:h-9"
           >
             <option value="">Tutti i ruoli</option>
             {RUOLI.map((value) => (
