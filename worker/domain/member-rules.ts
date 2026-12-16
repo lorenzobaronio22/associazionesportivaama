@@ -191,22 +191,31 @@ export function normalizeDate(
   return iso;
 }
 
-export function normalizeRuolo(value: string | null | undefined, fallback: Ruolo): Ruolo {
+/**
+ * The one lookup for every closed vocabulary: a caller value matches a stored
+ * key after trimming and lowercasing, or it does not. The list narrows the
+ * result, so no caller needs a cast.
+ */
+export function choiceOf<T extends string>(
+  choices: readonly T[],
+  value: string | null | undefined,
+): T | null {
   const key = value?.trim().toLowerCase();
-  if (!key) return fallback;
-  if (!RUOLI.includes(key as Ruolo)) {
-    throw new MemberError(`Ruolo non valido: usa ${RUOLI.join(", ")}.`);
-  }
-  return key as Ruolo;
+  return choices.find((choice) => choice === key) ?? null;
+}
+
+export function normalizeRuolo(value: string | null | undefined, fallback: Ruolo): Ruolo {
+  if (!value?.trim()) return fallback;
+  const ruolo = choiceOf(RUOLI, value);
+  if (!ruolo) throw new MemberError(`Ruolo non valido: usa ${RUOLI.join(", ")}.`);
+  return ruolo;
 }
 
 export function normalizeStatus(value: string | null | undefined, fallback: MemberStatus): MemberStatus {
-  const key = value?.trim().toLowerCase();
-  if (!key) return fallback;
-  if (!MEMBER_STATUSES.includes(key as MemberStatus)) {
-    throw new MemberError(`Stato non valido: usa ${MEMBER_STATUSES.join(", ")}.`);
-  }
-  return key as MemberStatus;
+  if (!value?.trim()) return fallback;
+  const status = choiceOf(MEMBER_STATUSES, value);
+  if (!status) throw new MemberError(`Stato non valido: usa ${MEMBER_STATUSES.join(", ")}.`);
+  return status;
 }
 
 export function normalizeBoolean(value: boolean | null | undefined): boolean {
@@ -229,11 +238,9 @@ export function normalizeCents(value: number | string | null | undefined, label:
 }
 
 export function normalizeCardType(value: string | null | undefined): CardType {
-  const key = value?.trim().toLowerCase();
-  if (!key || !CARD_TYPES.includes(key as CardType)) {
-    throw new MemberError(`Tipo tessera non valido: usa ${CARD_TYPES.join(", ")}.`);
-  }
-  return key as CardType;
+  const type = choiceOf(CARD_TYPES, value);
+  if (!type) throw new MemberError(`Tipo tessera non valido: usa ${CARD_TYPES.join(", ")}.`);
+  return type;
 }
 
 export function normalizeCardTier(value: string | null | undefined, type: CardType): CardTier | null {
@@ -243,10 +250,9 @@ export function normalizeCardTier(value: string | null | undefined, type: CardTy
     return null;
   }
   if (!key) throw new MemberError("Indica il livello della tessera AMA: gold o silver.");
-  if (!CARD_TIERS.includes(key as CardTier)) {
-    throw new MemberError(`Livello tessera non valido: usa ${CARD_TIERS.join(", ")}.`);
-  }
-  return key as CardTier;
+  const tier = choiceOf(CARD_TIERS, key);
+  if (!tier) throw new MemberError(`Livello tessera non valido: usa ${CARD_TIERS.join(", ")}.`);
+  return tier;
 }
 
 export function normalizeCardNumber(value: string | null | undefined): string | null {
@@ -295,7 +301,7 @@ export function formatEuro(cents: number | null): string | null {
 
 /** True when the caller sent the key at all, `null` included. */
 export function hasField<T extends object>(input: T, key: keyof T): boolean {
-  return (input as Record<string, unknown>)[key as string] !== undefined;
+  return input[key] !== undefined;
 }
 
 export function cardLabel(type: CardType, tier: CardTier | null): string {

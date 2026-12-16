@@ -17,6 +17,7 @@ import { DomainError } from "./errors";
 import type { CardTier, CardType, MemberStatus } from "./member-fields";
 import {
   cardLabel,
+  choiceOf,
   formatItDate,
   hasField,
   normalizeCents,
@@ -130,12 +131,12 @@ export function normalizeContributionKind(
   value: string | null | undefined,
   fallback: ContributionKind,
 ): ContributionKind {
-  const key = value?.trim().toLowerCase();
-  if (!key) return fallback;
-  if (!CONTRIBUTION_KINDS.includes(key as ContributionKind)) {
+  if (!value?.trim()) return fallback;
+  const kind = choiceOf(CONTRIBUTION_KINDS, value);
+  if (!kind) {
     throw new ParticipationError(`Contribuzione non valida: usa ${CONTRIBUTION_KINDS.join(", ")}.`);
   }
-  return key as ContributionKind;
+  return kind;
 }
 
 /** `free` always means zero, and a zero-amount "free" is not a discount. */
@@ -152,11 +153,11 @@ export function resolveAmount(
 }
 
 export function normalizeVatRegime(value: string | null | undefined): VatRegime {
-  const key = value?.trim().toLowerCase();
-  if (!key || !VAT_REGIMES.includes(key as VatRegime)) {
+  const regime = choiceOf(VAT_REGIMES, value);
+  if (!regime) {
     throw new ParticipationError(`Regime IVA non valido: usa ${VAT_REGIMES.join(", ")}.`);
   }
-  return key as VatRegime;
+  return regime;
 }
 
 /** Overriding the derived regime is always a deliberate, documented choice. */

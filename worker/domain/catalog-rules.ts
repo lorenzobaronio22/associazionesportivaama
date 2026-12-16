@@ -14,7 +14,7 @@ import {
   type ServiceCategory,
 } from "./catalog-fields";
 import { DomainError } from "./errors";
-import { normalizeCents, normalizeDate, normalizeNotes, normalizeText } from "./member-rules";
+import { choiceOf, normalizeCents, normalizeDate, normalizeNotes, normalizeText } from "./member-rules";
 
 /** A rule about the catalogue itself, not about a field of it. */
 export class CatalogError extends DomainError {}
@@ -45,20 +45,18 @@ export function normalizeServiceName(value: string | null | undefined): string {
 }
 
 export function normalizeServiceCategory(value: string | null | undefined): ServiceCategory {
-  const key = value?.trim().toLowerCase();
-  if (!key || !SERVICE_CATEGORIES.includes(key as ServiceCategory)) {
+  const category = choiceOf(SERVICE_CATEGORIES, value);
+  if (!category) {
     throw new CatalogError(`Categoria non valida: usa ${SERVICE_CATEGORIES.join(", ")}.`);
   }
-  return key as ServiceCategory;
+  return category;
 }
 
 export function normalizeIssuer(value: string | null | undefined): Issuer | null {
-  const key = value?.trim().toLowerCase();
-  if (!key) return null;
-  if (!ISSUERS.includes(key as Issuer)) {
-    throw new CatalogError(`Ente non valido: usa ${ISSUERS.join(", ")}.`);
-  }
-  return key as Issuer;
+  if (!value?.trim()) return null;
+  const issuer = choiceOf(ISSUERS, value);
+  if (!issuer) throw new CatalogError(`Ente non valido: usa ${ISSUERS.join(", ")}.`);
+  return issuer;
 }
 
 export function normalizeServiceDescription(value: string | null | undefined): string | null {

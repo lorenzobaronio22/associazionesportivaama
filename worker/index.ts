@@ -5,7 +5,6 @@ import { HTTPException } from "hono/http-exception";
 import { getAuth, mcpResource } from "./auth";
 import { createDb } from "./db";
 import { DomainError } from "./domain/errors";
-import type { Env } from "./env";
 import { buildServer } from "./mcp/server";
 import { auditRoutes } from "./routes/audit";
 import { catalogRoutes } from "./routes/catalog";
@@ -201,7 +200,7 @@ async function handleMcpPost(c: Context<AppContext>) {
     auth,
     async (request, claims) => {
       const scopes = new Set(String(claims.scope ?? "").split(" ").filter(Boolean));
-      const server = buildServer(c.env as Env, {
+      const server = buildServer(c.env, {
         userId: claims.sub ?? null,
         userLabel: String(claims.email ?? claims.sub ?? "assistente AI"),
         clientId: String(claims.client_id ?? claims.azp ?? "sconosciuto"),
@@ -213,7 +212,7 @@ async function handleMcpPost(c: Context<AppContext>) {
     {
       // Without this the audience defaults to the auth base URL, and every
       // token issued for the /mcp resource would be rejected.
-      resource: mcpResource(c.env as Env),
+      resource: mcpResource(c.env),
       requiredScopes: ["members:read"],
       challengeScopes: ["members:read", "members:write"],
     },
