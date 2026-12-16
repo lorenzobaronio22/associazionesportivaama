@@ -45,6 +45,13 @@ export type EditionRow = {
   serviceCategory: ServiceCategory;
 };
 
+/** The columns of an edition read: the row and the service it belongs to. */
+export const editionSelection = {
+  edition: editions,
+  serviceName: services.name,
+  serviceCategory: services.category,
+};
+
 export function toEditionView(row: EditionRow): EditionView {
   return {
     ...toEdition(row.edition),
@@ -67,7 +74,7 @@ export function readServiceOrThrow(db: AppDb, id: string): Promise<Service> {
 
 export async function readEdition(db: AppDb, id: string): Promise<EditionView | null> {
   const [row] = await db
-    .select({ edition: editions, serviceName: services.name, serviceCategory: services.category })
+    .select(editionSelection)
     .from(editions)
     .innerJoin(services, eq(editions.serviceId, services.id))
     .where(eq(editions.id, id))

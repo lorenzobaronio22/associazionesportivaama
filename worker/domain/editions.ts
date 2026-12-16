@@ -5,6 +5,7 @@ import { recordAudit, type Actor } from "./audit";
 import { ISSUER_LABELS } from "./catalog-fields";
 import {
   countParticipations,
+  editionSelection,
   readEdition,
   readEditionOrThrow,
   readService,
@@ -57,7 +58,7 @@ export function editionStore(db: AppDb) {
       if (!options?.includeDeleted) conditions.push(isNull(editions.deletedAt));
 
       const rows = await db
-        .select({ edition: editions, serviceName: services.name, serviceCategory: services.category })
+        .select(editionSelection)
         .from(editions)
         .innerJoin(services, eq(editions.serviceId, services.id))
         .where(and(...conditions))
