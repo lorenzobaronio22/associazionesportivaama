@@ -90,15 +90,11 @@ export function MemberFormDialog({ open, member, onOpenChange, onSaved }: Member
     setSaving(true);
     try {
       const payload = toPayload(form);
-      if (editing) {
-        const { member: saved } = await api.updateMember(editing.id, payload);
-        onSaved(saved);
-        toast.success("Associato aggiornato.");
-      } else {
-        const { member: saved } = await api.createMember(payload);
-        onSaved(saved);
-        toast.success("Associato registrato.");
-      }
+      const { member: saved } = editing
+        ? await api.updateMember(editing.id, payload)
+        : await api.createMember(payload);
+      onSaved(saved);
+      toast.success(editing ? "Associato aggiornato." : "Associato registrato.");
       onOpenChange(false);
     } catch (error) {
       toast.error(messageOf(error));
