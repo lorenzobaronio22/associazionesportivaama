@@ -7,7 +7,6 @@
  * the SPA and the assistant show them verbatim.
  */
 import { DomainError } from "./errors";
-import { CARD_TYPE_LABELS, type CardType } from "./member-fields";
 
 /** A rule about the counter itself, not about a field of it. */
 export class NumeratorError extends DomainError {}
@@ -84,10 +83,6 @@ export function planCardNumber(supplied: string | null, nextValue: number | null
   const next = String(nextValue);
   if (supplied === null) return { cardNumber: next, consume: true };
   return { cardNumber: supplied, consume: supplied === next };
-}
-
-export function numeratorLabel(type: CardType): string {
-  return CARD_TYPE_LABELS[type];
 }
 
 export function assertTypeFreeOfNumerator(activeExists: boolean): void {

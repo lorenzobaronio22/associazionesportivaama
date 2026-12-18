@@ -12,7 +12,6 @@ import {
   assertNumeratorRestorable,
   assertTypeFreeOfNumerator,
   normalizeNumeratorValue,
-  numeratorLabel,
   type NumeratorInput,
 } from "./numerator-rules";
 import type { CardNumerator } from "./wire";
@@ -104,7 +103,7 @@ export function numeratorStore(db: AppDb) {
         actor,
         "numerators.create",
         null,
-        `Creato: ${numeratorLabel(type)} — prossimo numero ${nextValue}`,
+        `Creato: ${CARD_TYPE_LABELS[type]} — prossimo numero ${nextValue}`,
       );
 
       return readNumeratorOrThrow(id);
@@ -160,7 +159,7 @@ export function numeratorStore(db: AppDb) {
         actor,
         "numerators.delete",
         null,
-        `Archiviato: ${numeratorLabel(existing.cardType)} (prossimo numero ${existing.nextValue})`,
+        `Archiviato: ${CARD_TYPE_LABELS[existing.cardType]} (prossimo numero ${existing.nextValue})`,
       );
 
       return readNumeratorOrThrow(id);
@@ -183,7 +182,7 @@ export function numeratorStore(db: AppDb) {
         actor,
         "numerators.restore",
         null,
-        `Ripristinato: ${numeratorLabel(existing.cardType)} (prossimo numero ${existing.nextValue})`,
+        `Ripristinato: ${CARD_TYPE_LABELS[existing.cardType]} (prossimo numero ${existing.nextValue})`,
       );
 
       return readNumeratorOrThrow(id);
