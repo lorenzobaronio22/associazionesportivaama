@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { CARD_TIERS, CARD_TYPES, DEFAULT_RUOLO, MEMBER_STATUSES, RUOLI } from "../../domain/member-fields";
+import { MEMBER_NOT_FOUND } from "../../domain/member-rules";
 import { DATE_HINT, assertScope, json, type McpToolbox } from "../toolkit";
 
 /** The role keys as one line, with the default marked: the description below quotes it. */
@@ -146,7 +147,7 @@ export function registerMemberTools(server: McpServer, toolbox: McpToolbox): voi
     async ({ id }) => {
       assertScope(identity, "members:read");
       const member = await store.get(id);
-      if (!member) return json({ found: false, id, message: "Associato non trovato." });
+      if (!member) return json({ found: false, id, message: MEMBER_NOT_FOUND });
       return json({ found: true, member });
     },
   );
@@ -239,7 +240,7 @@ export function registerMemberTools(server: McpServer, toolbox: McpToolbox): voi
     async ({ memberId }) => {
       assertScope(identity, "members:read");
       const member = await store.get(memberId);
-      if (!member) return json({ found: false, memberId, message: "Associato non trovato." });
+      if (!member) return json({ found: false, memberId, message: MEMBER_NOT_FOUND });
       return json({
         found: true,
         memberId,
