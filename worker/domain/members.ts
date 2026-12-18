@@ -181,25 +181,13 @@ function memberRecordStore(db: AppDb) {
 
       if (hasField(input, "ruolo")) {
         const ruolo = normalizeRuolo(input.ruolo, existing.ruolo);
-        if (ruolo !== existing.ruolo) {
-          changes.push({
-            label: "Ruolo",
-            before: RUOLO_LABELS[existing.ruolo],
-            after: RUOLO_LABELS[ruolo],
-          });
-        }
+        diff("Ruolo", RUOLO_LABELS[existing.ruolo], RUOLO_LABELS[ruolo]);
         patch.ruolo = ruolo;
       }
 
       if (hasField(input, "status")) {
         const status = normalizeStatus(input.status, existing.status);
-        if (status !== existing.status) {
-          changes.push({
-            label: "Stato",
-            before: STATUS_LABELS[existing.status],
-            after: STATUS_LABELS[status],
-          });
-        }
+        diff("Stato", STATUS_LABELS[existing.status], STATUS_LABELS[status]);
         patch.status = status;
       }
 
