@@ -1,5 +1,10 @@
 import type { Env } from "../env";
 
+/** A local origin is development, not the deployed app. */
+export function isLocalAppUrl(appUrl: string): boolean {
+  return appUrl.startsWith("http://localhost") || appUrl.startsWith("http://127.0.0.1");
+}
+
 /**
  * Who may create an account.
  *
@@ -8,7 +13,7 @@ import type { Env } from "../env";
  * and an empty list closes sign-up entirely.
  */
 export function isSignupAllowed(env: Env, email: string): boolean {
-  const isLocal = env.APP_URL.startsWith("http://localhost") || env.APP_URL.startsWith("http://127.0.0.1");
+  const isLocal = isLocalAppUrl(env.APP_URL);
   const allowed = env.ALLOWED_EMAILS.split(",")
     .map((value) => value.trim().toLowerCase())
     .filter(Boolean);

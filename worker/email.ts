@@ -1,3 +1,4 @@
+import { isLocalAppUrl } from "./domain/access";
 import type { Env } from "./env";
 
 export interface OutgoingEmail {
@@ -10,11 +11,6 @@ export interface OutgoingEmail {
 export type SendOutcome =
   | { delivered: true }
   | { delivered: false; reason: "local" | "no-binding" | "error" };
-
-/** Same switch `isSignupAllowed` uses: a local origin is not the deployed app. */
-function isLocalAppUrl(appUrl: string): boolean {
-  return appUrl.startsWith("http://localhost") || appUrl.startsWith("http://127.0.0.1");
-}
 
 /**
  * Prints the message instead of sending it. Local development needs the reset
