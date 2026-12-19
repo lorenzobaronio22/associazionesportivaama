@@ -20,6 +20,7 @@ import {
   formatChanges,
   formatEuro,
   formatItDate,
+  isoDateTime,
   normalizeNotes,
   type FieldChange,
 } from "./member-rules";
@@ -77,11 +78,11 @@ function toView(row: ViewRow): ParticipationView {
     vatRegime: rowParticipation.vatRegime,
     vatBasis: rowParticipation.vatBasis,
     cancelledAt: rowParticipation.cancelledAt
-      ? new Date(rowParticipation.cancelledAt).toISOString()
+      ? isoDateTime(rowParticipation.cancelledAt)
       : null,
     notes: rowParticipation.notes,
-    createdAt: new Date(rowParticipation.createdAt).toISOString(),
-    updatedAt: new Date(rowParticipation.updatedAt).toISOString(),
+    createdAt: isoDateTime(rowParticipation.createdAt),
+    updatedAt: isoDateTime(rowParticipation.updatedAt),
     member: { id: rowParticipation.memberId, name: row.memberName },
     edition: {
       id: rowParticipation.editionId,

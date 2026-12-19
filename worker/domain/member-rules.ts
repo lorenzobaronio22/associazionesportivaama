@@ -289,6 +289,11 @@ export function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** A stored timestamp as the ISO string the wire contract sends. */
+export function isoDateTime(value: Date | string): string {
+  return new Date(value).toISOString();
+}
+
 export function formatItDate(iso: string): string {
   const [year, month, day] = iso.split("-");
   return `${day}/${month}/${year}`;

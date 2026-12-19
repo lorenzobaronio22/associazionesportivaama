@@ -3,6 +3,7 @@ import type { AppDb } from "../db";
 import { editions, participations, services } from "../db/schema";
 import type { ServiceCategory } from "./catalog-fields";
 import { orNotFound } from "./errors";
+import { isoDateTime } from "./member-rules";
 import type { Edition, EditionView, Service } from "./wire";
 
 export const SERVICE_NOT_FOUND = "Servizio non trovato.";
@@ -16,9 +17,9 @@ export function toService(row: typeof services.$inferSelect): Service {
     name: row.name,
     category: row.category,
     description: row.description,
-    deletedAt: row.deletedAt ? new Date(row.deletedAt).toISOString() : null,
-    createdAt: new Date(row.createdAt).toISOString(),
-    updatedAt: new Date(row.updatedAt).toISOString(),
+    deletedAt: row.deletedAt ? isoDateTime(row.deletedAt) : null,
+    createdAt: isoDateTime(row.createdAt),
+    updatedAt: isoDateTime(row.updatedAt),
   };
 }
 
@@ -32,9 +33,9 @@ function toEdition(row: typeof editions.$inferSelect): Edition {
     issuer: row.issuer,
     priceCents: row.priceCents,
     notes: row.notes,
-    deletedAt: row.deletedAt ? new Date(row.deletedAt).toISOString() : null,
-    createdAt: new Date(row.createdAt).toISOString(),
-    updatedAt: new Date(row.updatedAt).toISOString(),
+    deletedAt: row.deletedAt ? isoDateTime(row.deletedAt) : null,
+    createdAt: isoDateTime(row.createdAt),
+    updatedAt: isoDateTime(row.updatedAt),
   };
 }
 

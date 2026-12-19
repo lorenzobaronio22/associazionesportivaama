@@ -1,6 +1,7 @@
 import { desc } from "drizzle-orm";
 import type { AppDb } from "../db";
 import { auditLog } from "../db/schema";
+import { isoDateTime } from "./member-rules";
 import type { Activity } from "./wire";
 
 /** Who made a change: the signed-in person or the assistant acting for them. */
@@ -45,6 +46,6 @@ export async function recentActivity(db: AppDb, limit = 50): Promise<Activity[]>
     source: row.source,
     action: row.action,
     detail: row.detail,
-    createdAt: new Date(row.createdAt).toISOString(),
+    createdAt: isoDateTime(row.createdAt),
   }));
 }

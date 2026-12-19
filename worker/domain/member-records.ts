@@ -2,7 +2,13 @@ import { asc, desc, eq, sql } from "drizzle-orm";
 import type { AppDb } from "../db";
 import { memberCards, members } from "../db/schema";
 import { orNotFound } from "./errors";
-import { MEMBER_NOT_FOUND, missingFieldsOf, renewalOf, type MemberCard } from "./member-rules";
+import {
+  MEMBER_NOT_FOUND,
+  isoDateTime,
+  missingFieldsOf,
+  renewalOf,
+  type MemberCard,
+} from "./member-rules";
 import type { Member } from "./wire";
 
 /**
@@ -22,8 +28,8 @@ function toCard(row: typeof memberCards.$inferSelect): MemberCard {
     expiresOn: row.expiresOn,
     amountCents: row.amountCents,
     feeCents: row.feeCents,
-    createdAt: new Date(row.createdAt).toISOString(),
-    updatedAt: new Date(row.updatedAt).toISOString(),
+    createdAt: isoDateTime(row.createdAt),
+    updatedAt: isoDateTime(row.updatedAt),
   };
 }
 
@@ -44,14 +50,14 @@ export function toMember(row: typeof members.$inferSelect, cards: MemberCard[]):
     welcomeEmailSentAt: row.welcomeEmailSentAt,
     joinedAt: row.joinedAt,
     notes: row.notes,
-    deletedAt: row.deletedAt ? new Date(row.deletedAt).toISOString() : null,
+    deletedAt: row.deletedAt ? isoDateTime(row.deletedAt) : null,
     cards,
     // The API's renewalState is always the AMA card: the SPA recomputes it for
     // whichever card type the list is currently showing.
     ...renewalOf(cards, "ama"),
     missingFields: missingFieldsOf(row),
-    createdAt: new Date(row.createdAt).toISOString(),
-    updatedAt: new Date(row.updatedAt).toISOString(),
+    createdAt: isoDateTime(row.createdAt),
+    updatedAt: isoDateTime(row.updatedAt),
   };
 }
 

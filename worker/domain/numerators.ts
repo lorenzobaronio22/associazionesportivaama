@@ -4,7 +4,7 @@ import { cardNumerators } from "../db/schema";
 import { recordAudit, type Actor } from "./audit";
 import { orNotFound } from "./errors";
 import { CARD_TYPE_LABELS, type CardType } from "./member-fields";
-import { formatChanges, normalizeCardType, type FieldChange } from "./member-rules";
+import { formatChanges, isoDateTime, normalizeCardType, type FieldChange } from "./member-rules";
 import {
   NUMERATOR_NOT_FOUND,
   assertNumeratorArchived,
@@ -23,9 +23,9 @@ function toNumerator(row: typeof cardNumerators.$inferSelect): CardNumerator {
     id: row.id,
     cardType: row.cardType,
     nextValue: row.nextValue,
-    deletedAt: row.deletedAt ? new Date(row.deletedAt).toISOString() : null,
-    createdAt: new Date(row.createdAt).toISOString(),
-    updatedAt: new Date(row.updatedAt).toISOString(),
+    deletedAt: row.deletedAt ? isoDateTime(row.deletedAt) : null,
+    createdAt: isoDateTime(row.createdAt),
+    updatedAt: isoDateTime(row.updatedAt),
   };
 }
 
