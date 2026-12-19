@@ -259,14 +259,17 @@ export function normalizeCardNumber(value: string | null | undefined): string | 
   return normalizeText(value, CARD_NUMBER_MAX, "Numero tessera")?.toUpperCase() ?? null;
 }
 
-export function addYears(iso: string, years: number): string {
+function shiftIsoDate(iso: string, years: number, days: number): string {
   const [year, month, day] = iso.split("-").map(Number);
-  return new Date(Date.UTC(year + years, month - 1, day)).toISOString().slice(0, 10);
+  return new Date(Date.UTC(year + years, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+export function addYears(iso: string, years: number): string {
+  return shiftIsoDate(iso, years, 0);
 }
 
 export function addDays(iso: string, days: number): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+  return shiftIsoDate(iso, 0, days);
 }
 
 /**
