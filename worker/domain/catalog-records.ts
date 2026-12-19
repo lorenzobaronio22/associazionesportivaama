@@ -87,16 +87,23 @@ export function readEditionOrThrow(db: AppDb, id: string): Promise<EditionView> 
   return orNotFound(readEdition(db, id), EDITION_NOT_FOUND);
 }
 
+/** One row count, read from the query that produced it. */
+async function countRows(query: Promise<{ count: number }[]>): Promise<number> {
+  const [row] = await query;
+  return Number(row.count);
+}
+
 /**
  * Editions of one service still in the catalogue. Archived editions are
  * history, so they do not keep the service in the catalogue.
  */
 export async function countEditions(db: AppDb, serviceId: string): Promise<number> {
-  const [row] = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(editions)
-    .where(and(eq(editions.serviceId, serviceId), isNull(editions.deletedAt)));
-  return Number(row.count);
+  return countRows(
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(editions)
+      .where(and(eq(editions.serviceId, serviceId), isNull(editions.deletedAt))),
+  );
 }
 
 export async function countParticipations(
@@ -107,9 +114,10 @@ export async function countParticipations(
   const conditions: SQL[] = [eq(participations.editionId, editionId)];
   if (options?.activeOnly) conditions.push(isNull(participations.cancelledAt));
 
-  const [row] = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(participations)
-    .where(and(...conditions));
-  return Number(row.count);
+  return countRows(
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(participations)
+      .where(and(...conditions)),
+  );
 }
