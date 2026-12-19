@@ -15,14 +15,13 @@ import {
   assertServiceArchived,
   assertServiceEditable,
   normalizeServiceCategory,
-  normalizeServiceDescription,
   normalizeServiceName,
   SERVICE_HAS_ACTIVE_EDITIONS,
   serviceLabel,
   type ServiceInput,
 } from "./catalog-rules";
 import { editionStore } from "./editions";
-import { diffRecorder, formatChanges, hasField, type FieldChange } from "./member-rules";
+import { diffRecorder, formatChanges, hasField, normalizeNotes, type FieldChange } from "./member-rules";
 
 /**
  * The write path for catalogue services. A service is archived, never removed,
@@ -46,7 +45,7 @@ export function serviceStore(db: AppDb) {
     async createService(input: ServiceInput, actor: Actor): Promise<Service> {
       const name = normalizeServiceName(input.name);
       const category = normalizeServiceCategory(input.category);
-      const description = normalizeServiceDescription(input.description);
+      const description = normalizeNotes(input.description);
 
       const now = new Date();
       const id = crypto.randomUUID();
@@ -81,7 +80,7 @@ export function serviceStore(db: AppDb) {
       }
 
       if (hasField(input, "description")) {
-        const description = normalizeServiceDescription(input.description);
+        const description = normalizeNotes(input.description);
         diff("Descrizione", existing.description, description);
         patch.description = description;
       }

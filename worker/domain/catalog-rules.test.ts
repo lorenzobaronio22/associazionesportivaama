@@ -10,10 +10,10 @@ import {
   normalizeEditionPrice,
   normalizeIssuer,
   normalizeServiceCategory,
-  normalizeServiceDescription,
   normalizeServiceName,
 } from "./catalog-rules";
 import { DomainError } from "./errors";
+import { normalizeNotes } from "./member-rules";
 
 /** The Italian message is the contract; DomainError is the family the routes map. */
 function expectError(run: () => unknown, message: string): void {
@@ -132,14 +132,14 @@ describe("normalizeEditionPrice", () => {
   });
 });
 
-describe("normalizeServiceDescription", () => {
+describe("service and edition notes", () => {
   it("treats whitespace as absent", () => {
-    expect(normalizeServiceDescription("   ")).toBeNull();
+    expect(normalizeNotes("   ")).toBeNull();
   });
 
   it("accepts 500 characters and rejects 501", () => {
-    expect(normalizeServiceDescription("a".repeat(500))).toHaveLength(500);
-    expectError(() => normalizeServiceDescription("a".repeat(501)), "Note: massimo 500 caratteri.");
+    expect(normalizeNotes("a".repeat(500))).toHaveLength(500);
+    expectError(() => normalizeNotes("a".repeat(501)), "Note: massimo 500 caratteri.");
   });
 });
 

@@ -24,7 +24,6 @@ import {
   normalizeEditionLocation,
   normalizeEditionPrice,
   normalizeIssuer,
-  normalizeServiceDescription,
   type EditionInput,
 } from "./catalog-rules";
 import { NotFoundError } from "./errors";
@@ -34,6 +33,7 @@ import {
   formatEuro,
   formatItDate,
   hasField,
+  normalizeNotes,
   todayIso,
   type FieldChange,
 } from "./member-rules";
@@ -84,7 +84,7 @@ export function editionStore(db: AppDb) {
       const location = normalizeEditionLocation(input.location);
       const issuer = normalizeIssuer(input.issuer);
       const priceCents = normalizeEditionPrice(input.priceCents);
-      const notes = normalizeServiceDescription(input.notes);
+      const notes = normalizeNotes(input.notes);
 
       const now = new Date();
       const id = crypto.randomUUID();
@@ -171,7 +171,7 @@ export function editionStore(db: AppDb) {
       }
 
       if (hasField(input, "notes")) {
-        const notes = normalizeServiceDescription(input.notes);
+        const notes = normalizeNotes(input.notes);
         diff("Note", existing.notes, notes);
         patch.notes = notes;
       }

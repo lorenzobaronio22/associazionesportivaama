@@ -21,7 +21,6 @@ import {
   formatItDate,
   hasField,
   normalizeCents,
-  normalizeNotes,
   normalizeText,
 } from "./member-rules";
 
@@ -169,10 +168,6 @@ export function overrideVatRegime(
   const reason = normalizeText(note, VAT_NOTE_MAX, "Motivo del regime IVA");
   if (!reason) throw new ParticipationError("Indica il motivo della scelta del regime IVA.");
   return { vatRegime, vatBasis: `Forzato: ${reason}` };
-}
-
-export function normalizeParticipationNotes(value: string | null | undefined): string | null {
-  return normalizeNotes(value);
 }
 
 /** True when the caller asked to change something other than the cancel flag. */

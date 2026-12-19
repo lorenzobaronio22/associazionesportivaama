@@ -14,7 +14,7 @@ import {
   type ServiceCategory,
 } from "./catalog-fields";
 import { DomainError } from "./errors";
-import { choiceOf, normalizeCents, normalizeDate, normalizeNotes, normalizeText } from "./member-rules";
+import { choiceOf, normalizeCents, normalizeDate, normalizeText } from "./member-rules";
 
 /** A rule about the catalogue itself, not about a field of it. */
 export class CatalogError extends DomainError {}
@@ -57,10 +57,6 @@ export function normalizeIssuer(value: string | null | undefined): Issuer | null
   const issuer = choiceOf(ISSUERS, value);
   if (!issuer) throw new CatalogError(`Ente non valido: usa ${ISSUERS.join(", ")}.`);
   return issuer;
-}
-
-export function normalizeServiceDescription(value: string | null | undefined): string | null {
-  return normalizeNotes(value);
 }
 
 /** A location is a short label, not free-form notes: it keeps its own limit. */

@@ -20,6 +20,7 @@ import {
   formatChanges,
   formatEuro,
   formatItDate,
+  normalizeNotes,
   type FieldChange,
 } from "./member-rules";
 import {
@@ -27,7 +28,6 @@ import {
   deriveVatRegime,
   hasContributionChanges,
   normalizeContributionKind,
-  normalizeParticipationNotes,
   overrideVatRegime,
   resolveAmount,
   type ParticipationInput,
@@ -178,7 +178,7 @@ export function participationStore(db: AppDb) {
 
       const contributionKind = normalizeContributionKind(input.contributionKind, "standard");
       const amountCents = resolveAmount(contributionKind, input.amountCents);
-      const notes = normalizeParticipationNotes(input.notes);
+      const notes = normalizeNotes(input.notes);
       const vat = await derive(memberId, edition.startsOn, contributionKind);
 
       const now = new Date();
@@ -242,7 +242,7 @@ export function participationStore(db: AppDb) {
               ? 0
               : existing.amountCents;
         const notes =
-          input.notes !== undefined ? normalizeParticipationNotes(input.notes) : existing.notes;
+          input.notes !== undefined ? normalizeNotes(input.notes) : existing.notes;
 
         diff("Contribuzione", existing.contributionKind, contributionKind);
         diff("Importo", formatEuro(existing.amountCents), formatEuro(amountCents));
