@@ -9,7 +9,7 @@ import {
   readEdition,
   readEditionOrThrow,
   readService,
-  SERVICE_NOT_FOUND,
+  readServiceOrThrow,
   toEditionView,
   type EditionView,
 } from "./catalog-records";
@@ -26,7 +26,6 @@ import {
   normalizeIssuer,
   type EditionInput,
 } from "./catalog-rules";
-import { NotFoundError } from "./errors";
 import {
   diffRecorder,
   formatChanges,
@@ -72,8 +71,7 @@ export function editionStore(db: AppDb) {
     async createEdition(input: EditionInput, actor: Actor): Promise<EditionView> {
       const serviceId = input.serviceId?.trim();
       if (!serviceId) throw new CatalogError("Indica il servizio dell'edizione.");
-      const service = await readService(db, serviceId);
-      if (!service) throw new NotFoundError(SERVICE_NOT_FOUND);
+      const service = await readServiceOrThrow(db, serviceId);
       assertServiceEditable(service.deletedAt);
 
       const startsOn = normalizeEditionDate(input.startsOn, "Data dell'edizione");
@@ -126,8 +124,7 @@ export function editionStore(db: AppDb) {
           if ((await countParticipations(db, id)) > 0) {
             throw new CatalogError("L'edizione ha iscrizioni: non puoi cambiare servizio.");
           }
-          const service = await readService(db, serviceId);
-          if (!service) throw new NotFoundError(SERVICE_NOT_FOUND);
+          const service = await readServiceOrThrow(db, serviceId);
           diff("Servizio", existing.service.name, service.name);
           patch.serviceId = serviceId;
         }
