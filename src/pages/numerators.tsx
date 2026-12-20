@@ -70,6 +70,8 @@ export default function NumeratorsPage() {
     [numerators],
   );
   const archived = useMemo(() => numerators.filter((numerator) => numerator.deletedAt), [numerators]);
+  /** No card type is free for another counter. */
+  const allTaken = CARD_TYPES.every((type) => activeTypes.has(type));
   const visible = useMemo(
     () => (showArchived ? numerators : numerators.filter((numerator) => !numerator.deletedAt)),
     [numerators, showArchived],
@@ -161,9 +163,9 @@ export default function NumeratorsPage() {
               const free = CARD_TYPES.find((type) => !activeTypes.has(type)) ?? "ama";
               open({ type: free, value: "1" });
             }}
-            disabled={CARD_TYPES.every((type) => activeTypes.has(type))}
+            disabled={allTaken}
             title={
-              CARD_TYPES.every((type) => activeTypes.has(type))
+              allTaken
                 ? "Ogni tipo di tessera ha già un numeratore attivo."
                 : "Crea il numeratore di un tipo di tessera"
             }
