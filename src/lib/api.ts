@@ -125,14 +125,25 @@ function send<T>(method: "POST" | "PATCH" | "DELETE", path: string, payload?: un
   });
 }
 
+/** A path with the query parameters that are set, and no `?` when none is. */
+function withQuery(path: string, params: Record<string, string | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value) search.set(key, value);
+  }
+  const query = search.toString();
+  return query ? `${path}?${query}` : path;
+}
+
 export const api = {
   listMembers(query?: string, includeFormer = false) {
-    const params = new URLSearchParams();
     const term = query?.trim();
-    if (term) params.set("query", term);
-    if (includeFormer) params.set("includeFormer", "1");
-    const search = params.toString();
-    return request<{ members: Member[] }>(`/api/members${search ? `?${search}` : ""}`);
+    return request<{ members: Member[] }>(
+      withQuery("/api/members", {
+        query: term,
+        includeFormer: includeFormer ? "1" : undefined,
+      }),
+    );
   },
   createMember(input: MemberInput) {
     return send<{ member: Member }>("POST", "/api/members", input);
@@ -158,7 +169,9 @@ export const api = {
   },
   listNumerators(includeDeleted = false) {
     return request<{ numerators: CardNumerator[] }>(
-      `/api/card-numerators${includeDeleted ? "?includeDeleted=1" : ""}`,
+      withQuery("/api/card-numerators", {
+        includeDeleted: includeDeleted ? "1" : undefined,
+      }),
     );
   },
   createNumerator(input: NumeratorInput) {
@@ -184,7 +197,7 @@ export const api = {
   },
   listServices(includeDeleted = false) {
     return request<{ services: Service[] }>(
-      `/api/services${includeDeleted ? "?includeDeleted=1" : ""}`,
+      withQuery("/api/services", { includeDeleted: includeDeleted ? "1" : undefined }),
     );
   },
   createService(input: ServiceInput) {
@@ -201,12 +214,13 @@ export const api = {
     return send<{ service: Service }>("POST", `/api/services/${id}/restore`);
   },
   listEditions(params?: { serviceId?: string; upcoming?: boolean; includeDeleted?: boolean }) {
-    const search = new URLSearchParams();
-    if (params?.serviceId) search.set("serviceId", params.serviceId);
-    if (params?.upcoming) search.set("upcoming", "1");
-    if (params?.includeDeleted) search.set("includeDeleted", "1");
-    const query = search.toString();
-    return request<{ editions: EditionView[] }>(`/api/editions${query ? `?${query}` : ""}`);
+    return request<{ editions: EditionView[] }>(
+      withQuery("/api/editions", {
+        serviceId: params?.serviceId,
+        upcoming: params?.upcoming ? "1" : undefined,
+        includeDeleted: params?.includeDeleted ? "1" : undefined,
+      }),
+    );
   },
   createEdition(input: EditionInput) {
     return send<{ edition: EditionView }>("POST", "/api/editions", input);
