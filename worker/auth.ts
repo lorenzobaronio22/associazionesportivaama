@@ -6,7 +6,7 @@ import { APIError } from "better-auth/api";
 import { jwt } from "better-auth/plugins";
 import { createDb, schema } from "./db";
 import { isSignupAllowed } from "./domain/access";
-import { resetPasswordEmail } from "./domain/email-templates";
+import { RESET_TOKEN_MINUTES, resetPasswordEmail } from "./domain/email-templates";
 import { PASSWORD_MIN_LENGTH } from "./domain/password-rules";
 import { sendEmail } from "./email";
 import type { Env } from "./env";
@@ -41,7 +41,7 @@ export function createAuth(env: Env, background?: BackgroundTask) {
       minPasswordLength: PASSWORD_MIN_LENGTH,
       // The emailed link is the only way back in, so it stays short-lived, and
       // Better Auth spends the token when the password is changed.
-      resetPasswordTokenExpiresIn: 60 * 60,
+      resetPasswordTokenExpiresIn: RESET_TOKEN_MINUTES * 60,
       // A reset means someone else may know the old password: every browser
       // session is dropped when the new one is saved.
       revokeSessionsOnPasswordReset: true,
