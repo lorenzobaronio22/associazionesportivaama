@@ -48,7 +48,7 @@ export function ServiceSidebar({
           variant={showArchived ? "secondary" : "ghost"}
           aria-pressed={showArchived}
           aria-label={showArchived ? "Nascondi i servizi archiviati" : "Mostra i servizi archiviati"}
-          className="h-11 shrink-0 px-2.5 md:h-9"
+          className="shrink-0 px-2.5"
           onClick={() => setShowArchived((value) => !value)}
         >
           <History className="size-4" /> Archiviati

@@ -194,7 +194,7 @@ export function MemberFormFields({ form, nameError, emailError, onChange }: Memb
         <FieldLabel htmlFor="member-whatsapp">Gruppo WhatsApp</FieldLabel>
         <label
           htmlFor="member-whatsapp"
-          className="flex h-9 w-fit cursor-pointer items-center gap-2 rounded-md border border-input px-3 text-sm transition-colors hover:bg-accent/40"
+          className="flex min-h-11 w-fit cursor-pointer items-center gap-2 rounded-md border border-input px-3 text-sm transition-colors hover:bg-accent/40 md:min-h-9"
         >
           <Checkbox
             id="member-whatsapp"

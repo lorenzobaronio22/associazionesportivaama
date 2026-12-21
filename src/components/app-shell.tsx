@@ -37,7 +37,7 @@ export default function AppShell() {
         <AppSidebar />
         <main className="flex min-w-0 flex-1 flex-col bg-background">
           <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-4 sm:px-6">
-            <SidebarTrigger className="size-11 md:size-8" />
+            <SidebarTrigger className="md:size-8" />
             <AccountMenu />
           </header>
           <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
@@ -106,7 +106,7 @@ function AccountMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-11 gap-2 px-2 md:h-8">
+        <Button variant="ghost" size="sm" className="gap-2 px-2">
           <span className="grid size-7 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
             {email.slice(0, 2).toUpperCase()}
           </span>

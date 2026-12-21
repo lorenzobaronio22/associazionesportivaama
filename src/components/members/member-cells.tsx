@@ -69,7 +69,7 @@ export function MemberActions({
           type="button"
           variant="outline"
           size="sm"
-          className="h-11 px-2.5 sm:px-3 md:h-8"
+          className="px-2.5 sm:px-3"
           aria-label={`Ripristina ${member.name}`}
           disabled={restoring}
           onClick={onRestore}
@@ -86,7 +86,6 @@ export function MemberActions({
       <Button
         variant="ghost"
         size="icon"
-        className="size-11 md:size-9"
         aria-label={`Modifica ${member.name}`}
         onClick={onEdit}
       >
@@ -96,7 +95,7 @@ export function MemberActions({
         variant="ghost"
         size="icon"
         aria-label={`Archivia ${member.name}`}
-        className="size-11 text-muted-foreground hover:text-destructive md:size-9"
+        className="text-muted-foreground hover:text-destructive"
         onClick={onDelete}
       >
         <Trash2 className="size-4" />

@@ -157,12 +157,11 @@ export default function MembersPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <InputGroup className="h-11 min-w-0 flex-1 sm:w-64 sm:flex-none md:h-9">
+          <InputGroup className="min-w-0 flex-1 sm:w-64 sm:flex-none">
             <InputGroupAddon>
               <Search />
             </InputGroupAddon>
             <InputGroupInput
-              className="h-full"
               placeholder="Nome, email o codice fiscale"
               aria-label="Cerca associati"
               value={query}
@@ -176,7 +175,7 @@ export default function MembersPage() {
                 variant={showFormer ? "secondary" : "outline"}
                 aria-pressed={showFormer}
                 aria-label={showFormer ? "Nascondi i cessati" : "Mostra i cessati"}
-                className="h-11 shrink-0 px-2.5 sm:px-3 md:h-9"
+                className="min-w-11 shrink-0 px-2.5 sm:px-3"
                 onClick={() => setShowFormer((value) => !value)}
               >
                 <History className="size-4" />
@@ -187,7 +186,7 @@ export default function MembersPage() {
               {showFormer ? "Nascondi cessati e archiviati" : "Mostra cessati e archiviati"}
             </TooltipContent>
           </Tooltip>
-          <Button onClick={openCreate} className="h-11 shrink-0 md:h-9" aria-label="Aggiungi associato">
+          <Button onClick={openCreate} className="min-w-11 shrink-0" aria-label="Aggiungi associato">
             <Plus className="size-4" />
             <span className="hidden sm:inline">Aggiungi</span>
           </Button>
@@ -215,7 +214,7 @@ export default function MembersPage() {
             value={cardTypeView}
             onChange={(event) => changeCardTypeView(event.target.value as CardType)}
             aria-label="Tipo di tessera su cui calcolare lo stato"
-            className="h-11 w-full md:h-9"
+            className="w-full"
           >
             {CARD_TYPES.map((type) => (
               <option key={type} value={type}>
@@ -233,7 +232,7 @@ export default function MembersPage() {
             value={ruoloFilter}
             onChange={(event) => setRuoloFilter(event.target.value as Ruolo | "")}
             aria-label="Filtra gli associati per ruolo"
-            className="h-11 w-full md:h-9"
+            className="w-full"
           >
             <option value="">Tutti i ruoli</option>
             {RUOLI.map((value) => (
