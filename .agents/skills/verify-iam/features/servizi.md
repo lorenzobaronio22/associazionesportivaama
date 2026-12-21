@@ -88,7 +88,9 @@ levels: service → edition → participation.
 - `#edition-price` is euro text parsed to cents (`readCents`); the price is a
   proposal, the participation amount is what a person owes.
 - `#enrol-member` is a combobox: typing filters, an empty list says **Nessun
-  associato trovato.** Deleted members are not offered.
+  associato trovato.** Deleted members are not offered. It starts empty on
+  every open (placeholder **Scegli…**): choose a member before **Iscrivi**, or
+  the field shows **Scegli l'associato da iscrivere.**
 - VAT is frozen on the participation: correcting a card later does not rewrite
   it. The only way to change it is **decideVat**, which demands a note for an
   override.

@@ -79,6 +79,7 @@ function RosterBody({
   const [members, setMembers] = useState<Member[]>([]);
   const [participations, setParticipations] = useState<ParticipationView[]>([]);
   const [loading, setLoading] = useState(true);
+  /** Starts empty on purpose: choosing the member is a deliberate step. */
   const [enrol, setEnrol] = useState<EnrolForm>(emptyEnrol());
   const [memberError, setMemberError] = useState<string | null>(null);
   const [amountError, setAmountError] = useState<string | null>(null);
@@ -99,10 +100,6 @@ function RosterBody({
         if (!active) return;
         setParticipations(list.participations);
         setMembers(memberList);
-        const firstActive = memberList.find((member) => !member.deletedAt)?.id ?? "";
-        setEnrol((current) =>
-          current.memberId ? current : { ...current, memberId: firstActive },
-        );
       })
       .catch((error: unknown) => {
         if (active) toast.error(messageOf(error));
