@@ -28,7 +28,7 @@ whoever made it.
    `document.querySelector('input[aria-label="Indirizzo del server MCP"]').value`).
 3. Assert the activity list contains the write you made in another journey
    (e.g. `Creato: …`) with the badge **Sito**, the actor email and the detail.
-4. Nothing on this page writes state: an empty activity table is legal for a
+4. Nothing on this page writes state: an empty activity list is legal for a
    fresh local D1 (`Nessuna attività registrata.`).
 
 ## Gotchas
@@ -43,7 +43,9 @@ whoever made it.
 - The endpoint shown is the **current origin**, so on a preview deployment it
   reads that deployment's host: comparing it to `wrangler.jsonc`'s `APP_URL` on
   localhost is a mistake.
-- Copy uses the clipboard API; a headless context may refuse it. Verify the
-  field's value, not the toast.
+- Copy uses the clipboard API; a headless context may refuse it. A refused
+  write shows the toast *Copia non riuscita. Seleziona l'indirizzo e copialo a
+  mano.* and the button does not switch to **Copiato**
+  (`src/pages/connections.tsx`). Verify the field's value, not the toast.
 - `/consent` is session-protected and normally reached only by an assistant's
   authorization request; opening it directly is not proof of the flow.

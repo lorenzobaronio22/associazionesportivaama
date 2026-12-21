@@ -49,7 +49,8 @@ This is the primary surface of the app and the first thing a session sees.
 8. Prove the write in D1: `audit_log` has `members.create`, `source = web`,
    `actor_label` = the signed-in email, `detail` = `Creato: <nome> (Socio)`.
 9. Cleanup: **Archivia <nome>** → **Archivia**, then assert the row is gone from
-   the default list and present with **Mostra i cessati** pressed. The archive
+   the default list and present after pressing **Cessati** (aria-label **Mostra
+   i cessati** while unpressed). The archive
    writes `members.delete` (a soft delete, `detail` starting `Archiviato: …`);
    **Ripristina <nome>** writes `members.restore`.
 
@@ -72,3 +73,6 @@ This is the primary surface of the app and the first thing a session sees.
   name; `codiceFiscale` is the unique field when set.
 - Empty optional fields are sent as `null` (see `toPayload` in
   `src/lib/member-form.ts`) — an empty date is "unknown", not "today".
+- The form is `noValidate`: the email is checked in the browser with the API's
+  own rule before submit, and a bad address shows the message under
+  `#member-email` (`#member-email-error`), not a browser bubble.

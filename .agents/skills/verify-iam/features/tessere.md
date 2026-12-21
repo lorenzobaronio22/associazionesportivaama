@@ -61,6 +61,9 @@ never an edit of the old one.
   in a toast, not under the field.
 - **Prossimo numero** creates nothing: it only fills the input. The counter
   advances when the card is created.
+- A new card starts with `#card-type` = **Tessera AMA** (`emptyCardForm` in
+  `src/lib/member-form.ts`), so the tier select is shown at once; the other types
+  hide it.
 - Removing a card is a hard delete of that row (the operation stays in
   `audit_log` as `members.cards.delete`); renewing means adding a new card, not
   editing.

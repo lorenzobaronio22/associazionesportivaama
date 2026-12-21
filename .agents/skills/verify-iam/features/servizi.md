@@ -5,12 +5,15 @@ levels: service → edition → participation.
 
 ## Sub-features
 
-- Service list with category badge and edition count. From `lg` up it is the
-  left column and selecting one shows its detail beside it. Below `lg` the two
-  are one screen each: the list is the page, a row opens the detail, and
-  **Tutti i servizi** (top of the detail) comes back to the list.
-- Create/edit/delete a service. Deletion is for real, and it is refused while
-  the service has any edition — archived ones included.
+- Service list with category badge and edition count (catalogue editions only).
+  From `lg` up it is the left column and selecting one shows its detail beside
+  it. Below `lg` the two are one screen each: the list is the page, a row opens
+  the detail, and **Tutti i servizi** (top of the detail) comes back to the
+  list.
+- Create, edit and archive a service; **Archiviati** in the left column lists
+  archived services and **Ripristina <nome>** brings one back. An archive is
+  refused while the service has an edition still in the catalogue — an archived
+  edition does not block it.
 - Editions tab and archived-editions tab; create/edit, archive with
   confirmation when registrations are active, restore.
 - Roster per edition: **Iscritti** list and **Iscrivi** tab (member combobox,
@@ -27,8 +30,12 @@ levels: service → edition → participation.
    servizio**: `#service-name`, `#service-category`, `#service-description` →
    **Salva**.
 3. Select the service card → the detail card with **Modifica <nome>** /
-   **Elimina <nome>** and the **Edizioni** / **Archiviate** tabs. In a narrow
+   **Archivia <nome>** and the **Edizioni** / **Archiviate** tabs. In a narrow
    window the detail replaces the list and **Tutti i servizi** returns to it.
+   **Archivia <nome>** opens **Archiviare il servizio dal catalogo?** with
+   **Archivia servizio**; the **Archiviati** toggle lists archived services
+   (aria-label **Mostra i servizi archiviati**, **Nascondi i servizi archiviati**
+   while pressed), each with **Ripristina <nome>**.
 4. **Nuova edizione** → dialog **Nuova edizione**: `#edition-start` (required),
    `#edition-end`, `#edition-location`, `#edition-issuer`, `#edition-price` →
    **Salva**.
@@ -65,11 +72,14 @@ levels: service → edition → participation.
 
 ## Gotchas
 
-- **Archivia servizio** is refused only while the service has an edition still
-  in the catalogue; the message is in the toast: *Il servizio ha edizioni non
-  archiviate: archivia o elimina prima quelle.* With archived editions only it
-  succeeds: the service stays as an archived row and can be restored from
-  **Archiviati**.
+- While the service has an edition still in the catalogue, the dialog says
+  *"<nome>" ha un'edizione non archiviata: archivia prima quelle, poi il servizio
+  può essere archiviato.* (plural: *N edizioni non archiviate*) and **Archivia
+  servizio** is disabled. The API's own refusal message is *Il servizio ha
+  edizioni non archiviate: archivia o elimina prima quelle.* With archived
+  editions only the archive succeeds: the toast is **Servizio archiviato: lo
+  trovi in «Archiviati».** and **Ripristina <nome>** brings it back
+  (**Servizio ripristinato.**).
 - A service is never removed: `DELETE /api/services/:id` sets `deletedAt`, and
   `POST /api/services/:id/restore` clears it. An archived service cannot get a
   new edition and cannot be edited until it is restored.
