@@ -22,6 +22,7 @@
   },
   "include": [
     "src",
+    "worker/domain/auth-errors.ts",
     "worker/domain/catalog-fields.ts",
     "worker/domain/errors.ts",
     "worker/domain/member-fields.ts",

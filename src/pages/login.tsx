@@ -1,6 +1,6 @@
 import { CircleAlert } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 
 import { AuthShell } from "@/components/auth-shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { authErrorMessage } from "@/lib/auth-errors";
 import { authClient } from "@/lib/auth-client";
 import { ruleMessage } from "@/lib/format";
 import { normalizeEmail } from "@/lib/member-rules";
@@ -22,6 +23,8 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const next = searchParams.get("next") ?? "/";
+  // A session already open needs no login form: go straight to the page.
+  const { data: session } = authClient.useSession();
 
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [name, setName] = useState("");
@@ -61,7 +64,8 @@ export default function LoginPage() {
 
     if (result.error) {
       // Next to the fields, not in a corner: the user is looking at the form.
-      setAuthError(result.error.message ?? "Controlla email e password e riprova.");
+      // Better Auth answers in English: the message is mapped to Italian here.
+      setAuthError(authErrorMessage(result.error, mode));
       return;
     }
 
@@ -74,6 +78,8 @@ export default function LoginPage() {
     setAuthError(null);
     setMode(next);
   }
+
+  if (session) return <Navigate to={next} replace />;
 
   return (
     <AuthShell>
