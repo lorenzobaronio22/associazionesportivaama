@@ -4,7 +4,7 @@ import { cardNumerators } from "../db/schema";
 import { recordAudit, type Actor } from "./audit";
 import { orNotFound } from "./errors";
 import { CARD_TYPE_LABELS, type CardType } from "./member-fields";
-import { formatChanges, isoDateTime, normalizeCardType, type FieldChange } from "./member-rules";
+import { diffRecorder, formatChanges, isoDateTime, normalizeCardType, type FieldChange } from "./member-rules";
 import {
   NUMERATOR_NOT_FOUND,
   assertNumeratorArchived,
@@ -116,15 +116,11 @@ export function numeratorStore(db: AppDb) {
 
       if (input.value === undefined) return existing;
       const nextValue = normalizeNumeratorValue(input.value);
-      if (nextValue === existing.nextValue) return existing;
 
-      const changes: FieldChange[] = [
-        {
-          label: "Prossimo numero",
-          before: String(existing.nextValue),
-          after: String(nextValue),
-        },
-      ];
+      const changes: FieldChange[] = [];
+      const diff = diffRecorder(changes);
+      diff("Prossimo numero", String(existing.nextValue), String(nextValue));
+      if (changes.length === 0) return existing;
 
       await db
         .update(cardNumerators)
