@@ -22,6 +22,8 @@ export interface MemberCardFormProps {
   onCancel: () => void;
   onSave: () => void;
   saving: boolean;
+  tierError: string | null;
+  datesError: string | null;
   amountError: string | null;
   feeError: string | null;
   /** Only a type with an active numerator can fill its next number. */
@@ -37,6 +39,8 @@ export function MemberCardForm({
   onCancel,
   onSave,
   saving,
+  tierError,
+  datesError,
   amountError,
   feeError,
   showNumerator,
@@ -61,11 +65,13 @@ export function MemberCardForm({
       </Field>
 
       {draft.form.type === "ama" && (
-        <Field>
+        <Field data-invalid={tierError ? true : undefined}>
           <FieldLabel htmlFor="card-tier">Livello</FieldLabel>
           <NativeSelect
             id="card-tier"
             value={draft.form.tier}
+            aria-invalid={tierError ? true : undefined}
+            aria-describedby={tierError ? "card-tier-error" : undefined}
             onChange={(event) => onChange({ tier: event.target.value as CardTier })}
           >
             <option value="">Scegli…</option>
@@ -75,6 +81,7 @@ export function MemberCardForm({
               </option>
             ))}
           </NativeSelect>
+          {tierError && <FieldError id="card-tier-error">{tierError}</FieldError>}
         </Field>
       )}
 
@@ -112,26 +119,35 @@ export function MemberCardForm({
         )}
       </Field>
 
-      <Field>
+      <Field data-invalid={datesError ? true : undefined}>
         <FieldLabel htmlFor="card-issued">Data di rilascio</FieldLabel>
         <Input
           id="card-issued"
           type="date"
+          aria-invalid={datesError ? true : undefined}
+          aria-describedby={datesError ? "card-dates-error" : undefined}
           value={draft.form.issuedOn}
           onChange={(event) => onChange({ issuedOn: event.target.value })}
         />
       </Field>
 
-      <Field>
+      <Field data-invalid={datesError ? true : undefined}>
         <FieldLabel htmlFor="card-expires">Data di scadenza</FieldLabel>
         <Input
           id="card-expires"
           type="date"
+          aria-invalid={datesError ? true : undefined}
+          aria-describedby={datesError ? "card-dates-error" : undefined}
           value={draft.form.expiresOn}
           onChange={(event) => onChange({ expiresOn: event.target.value })}
         />
         <FieldDescription>Se vuota: 365 anni dal rilascio</FieldDescription>
       </Field>
+      {datesError && (
+        <FieldError id="card-dates-error" className="sm:col-span-2">
+          {datesError}
+        </FieldError>
+      )}
 
       <Field data-invalid={amountError ? true : undefined}>
         <FieldLabel htmlFor="card-amount">Importo (€)</FieldLabel>

@@ -9,7 +9,14 @@ import {
   type MemberStatus,
   type Ruolo,
 } from "@/lib/member-fields";
-import { normalizeEmail, normalizeName } from "@/lib/member-rules";
+import {
+  assertExpiryOrder,
+  normalizeCardTier,
+  normalizeDate,
+  normalizeEmail,
+  normalizeName,
+  resolveExpiry,
+} from "@/lib/member-rules";
 
 /** The card type driving the "Tessera …" column, stored per browser. */
 export const CARD_TYPE_VIEW_KEY = "iam-app.cardTypeView";
@@ -139,6 +146,32 @@ export function nameErrorOf(name: string): string | null {
 /** Empty is allowed; anything else must pass the API's own email rule. */
 export function emailErrorOf(email: string): string | null {
   return ruleMessage(() => normalizeEmail(email));
+}
+
+export interface CardFieldErrors {
+  /** The level the card type requires (or refuses). */
+  tier: string | null;
+  /** Missing or out-of-order dates. */
+  dates: string | null;
+}
+
+/**
+ * The card fields the form can check before saving, with the same rules the
+ * API applies, so each message sits under its own field.
+ */
+export function cardFieldErrorsOf(form: CardForm): CardFieldErrors {
+  const tier = ruleMessage(() =>
+    normalizeCardTier(form.type === "ama" ? form.tier || null : null, form.type),
+  );
+  const dates = ruleMessage(() => {
+    const issuedOn = normalizeDate(form.issuedOn || null, "Data di rilascio", { allowFuture: true });
+    const expiresOn = resolveExpiry(
+      issuedOn,
+      normalizeDate(form.expiresOn || null, "Data di scadenza", { allowFuture: true }),
+    );
+    assertExpiryOrder(issuedOn, expiresOn);
+  });
+  return { tier, dates };
 }
 
 export function contactLine(member: Member): string {
