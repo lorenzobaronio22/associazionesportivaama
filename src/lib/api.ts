@@ -189,7 +189,7 @@ export const api = {
   },
   nextCardNumber(type: CardType) {
     return request<{ cardType: CardType; nextNumber: number | null; numeratorId: string | null }>(
-      `/api/card-numerators/next?type=${encodeURIComponent(type)}`,
+      withQuery("/api/card-numerators/next", { type }),
     );
   },
   listActivity() {
