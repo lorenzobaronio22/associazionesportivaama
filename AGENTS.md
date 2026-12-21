@@ -97,10 +97,11 @@ messages name the rule and the fix, so a failure is a correction, not a puzzle.
   and the pure rules here must stay unit-testable in node. `../env` and
   `../types` stay allowed — `access.ts` reads config values, type-only.
 - `src/**` may not import `worker/**` except `auth-errors`, `catalog-fields`,
-  `member-fields`, `member-rules`, `numerator-rules`, `password-rules` and
-  `wire`, through their `src/lib/*` re-exports. Those seven are exactly what
-  `tsconfig.app.json` compiles. Sharing anything else with the browser is a new
-  entry in the zone, which is a deliberate edit — not a new import.
+  `edition-link-rules`, `member-fields`, `member-rules`, `numerator-rules`,
+  `password-rules` and `wire`, through their `src/lib/*` re-exports. Those eight
+  are exactly what `tsconfig.app.json` compiles. Sharing anything else with the
+  browser is a new entry in the zone, which is a deliberate edit — not a new
+  import.
 
 `size` runs `scripts/check-file-size.mjs`: no source file over 400 lines. The
 files already over it are listed there with their reason, and the list only

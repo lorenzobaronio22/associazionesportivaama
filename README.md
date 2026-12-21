@@ -86,11 +86,16 @@ Three levels, three aggregates:
 | Object | Table | What it is |
 | --- | --- | --- |
 | `Service` | `services` | a catalogue entry: name, category (`event`, `retreat`, `training`, `team_building`), description |
-| `Edition` | `editions` | when and where a service happens: `startsOn` (required), `endsOn`, `location`, `issuer` (AMA/CSEN/CSI/altro), `priceCents` |
+| `Edition` | `editions` | when and where a service happens: `startsOn` (required), optional `title`, `endsOn`, `location`, `issuer` (AMA/CSEN/CSI/altro), `priceCents` |
+| `EditionLink` | `edition_links` | one web link of an edition: `name`, optional `description`, `url` (http/https) |
 | `Participation` | `participations` | one member in one edition: contribution kind, amount, VAT regime and its basis |
 
 A service has no price: how much one edition costs is decided on the edition, and
-what a person actually owes is on their participation. Deleting is conservative
+what a person actually owes is on their participation. An edition may carry an
+optional title and any number of web links (zero included), each with a name, an
+optional description and a validated http/https URL. Links live in their own
+table so the count has no upper bound; they are archived (`deletedAt`) and can be
+restored, with every change appended to `audit_log`. Deleting is conservative
 because the past is history: a service with editions is refused, an edition is
 archived (`deletedAt`) and can be restored, and a cancellation (`cancelledAt`) is
 reversible instead of a delete. Archiving an edition with active registrations
@@ -161,8 +166,11 @@ did it (`web` vs `mcp`) and a field-by-field diff of what changed
 | `services_list` | `members:read` | catalogue with category and description |
 | `service_create` / `service_update` / `service_delete` | `members:write` | catalogue entries (`service_delete` archives; `service_restore` brings one back) |
 | `editions_list` | `members:read` | dated editions, optional `serviceId` / `upcoming` / `includeArchived` |
-| `edition_create` / `edition_update` | `members:write` | when and where |
+| `edition_create` / `edition_update` | `members:write` | when, where and the optional title |
 | `edition_delete` / `edition_restore` | `members:write` | archive (cancelling active registrations with `cascade`) and restore |
+| `edition_links_list` | `members:read` | links of an edition, `includeArchived` for the archived ones |
+| `edition_link_create` / `edition_link_update` | `members:write` | add or edit a web link (`name`, `description`, `url`) |
+| `edition_link_delete` / `edition_link_restore` | `members:write` | archive a link and bring it back |
 | `participations_list` | `members:read` | roster by `editionId` or history by `memberId` |
 | `participation_add` / `participation_update` | `members:write` | registration, contribution, cancellation |
 | `participation_vat` | `members:write` | recompute the regime, or freeze an override with its note |

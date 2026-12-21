@@ -27,6 +27,7 @@ function toEdition(row: typeof editions.$inferSelect): Edition {
   return {
     id: row.id,
     serviceId: row.serviceId,
+    title: row.title,
     startsOn: row.startsOn,
     endsOn: row.endsOn,
     location: row.location,

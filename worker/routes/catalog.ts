@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { EditionInput, ServiceInput } from "../domain/catalog-rules";
 import { catalogStore } from "../domain/catalog";
+import { editionLinkStore, type EditionLinkInput } from "../domain/edition-links";
 import type { AppContext } from "../types";
 import { queryFlag, readBody, requireActor } from "./http";
 
@@ -83,4 +84,43 @@ catalogRoutes.post("/editions/:id/restore", async (c) => {
   const actor = await requireActor(c);
   const edition = await catalogStore(c.var.db).restoreEdition(c.req.param("id"), actor);
   return c.json({ edition });
+});
+
+catalogRoutes.get("/editions/:editionId/links", async (c) => {
+  await requireActor(c);
+  const links = await editionLinkStore(c.var.db).listLinks(c.req.param("editionId"), {
+    includeDeleted: queryFlag(c, "includeDeleted"),
+  });
+  return c.json({ links });
+});
+
+catalogRoutes.post("/editions/:editionId/links", async (c) => {
+  const actor = await requireActor(c);
+  const body = await readBody<EditionLinkInput>(c.req.raw);
+  const link = await editionLinkStore(c.var.db).createLink(
+    c.req.param("editionId"),
+    body,
+    actor,
+  );
+  return c.json({ link }, 201);
+});
+
+catalogRoutes.patch("/links/:id", async (c) => {
+  const actor = await requireActor(c);
+  const body = await readBody<EditionLinkInput>(c.req.raw);
+  const link = await editionLinkStore(c.var.db).updateLink(c.req.param("id"), body, actor);
+  return c.json({ link });
+});
+
+/** Soft delete: the link is archived and can be restored. */
+catalogRoutes.delete("/links/:id", async (c) => {
+  const actor = await requireActor(c);
+  const link = await editionLinkStore(c.var.db).removeLink(c.req.param("id"), actor);
+  return c.json({ link });
+});
+
+catalogRoutes.post("/links/:id/restore", async (c) => {
+  const actor = await requireActor(c);
+  const link = await editionLinkStore(c.var.db).restoreLink(c.req.param("id"), actor);
+  return c.json({ link });
 });

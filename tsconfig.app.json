@@ -24,6 +24,7 @@
     "src",
     "worker/domain/auth-errors.ts",
     "worker/domain/catalog-fields.ts",
+    "worker/domain/edition-link-rules.ts",
     "worker/domain/errors.ts",
     "worker/domain/member-fields.ts",
     "worker/domain/member-rules.ts",

@@ -7,6 +7,7 @@ export type {
   Activity,
   CardNumerator,
   Edition,
+  EditionLink,
   EditionView,
   Member,
   Participation,

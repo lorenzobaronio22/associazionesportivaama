@@ -1,4 +1,4 @@
-import { Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { Link2, Pencil, RotateCcw, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ export interface EditionListProps {
   editions: EditionView[];
   emptyText: string;
   onRoster: (edition: EditionView) => void;
+  onLinks: (edition: EditionView) => void;
   onEdit: (edition: EditionView) => void;
   onDelete: (edition: EditionView) => void;
   onRestore: (edition: EditionView) => void;
@@ -21,7 +22,15 @@ export interface EditionListProps {
  * the same markup at every width — the date leads, the details follow on a
  * muted line — so a phone wraps it instead of scrolling a table sideways.
  */
-export function EditionList({ editions, emptyText, onRoster, onEdit, onDelete, onRestore }: EditionListProps) {
+export function EditionList({
+  editions,
+  emptyText,
+  onRoster,
+  onLinks,
+  onEdit,
+  onDelete,
+  onRestore,
+}: EditionListProps) {
   if (editions.length === 0) {
     return <p className="px-4 py-10 text-center text-sm text-muted-foreground">{emptyText}</p>;
   }
@@ -52,6 +61,9 @@ export function EditionList({ editions, emptyText, onRoster, onEdit, onDelete, o
               </span>
               {edition.deletedAt && <Badge variant="outline">Archiviata</Badge>}
             </p>
+            {edition.title && (
+              <p className="mt-0.5 text-sm break-words">{edition.title}</p>
+            )}
             <p className="mt-0.5 text-xs text-muted-foreground">
               {[edition.location, edition.issuer ? ISSUER_LABELS[edition.issuer] : null]
                 .filter(Boolean)
@@ -70,6 +82,14 @@ export function EditionList({ editions, emptyText, onRoster, onEdit, onDelete, o
               </Button>
             ) : (
               <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label={`Link dell'edizione del ${formatDay(edition.startsOn)}`}
+                  onClick={() => onLinks(edition)}
+                >
+                  <Link2 className="size-4" /> Link
+                </Button>
                 <Button size="sm" variant="outline" onClick={() => onRoster(edition)}>
                   Iscritti
                 </Button>

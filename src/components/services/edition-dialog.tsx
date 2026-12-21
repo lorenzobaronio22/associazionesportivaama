@@ -72,6 +72,7 @@ function EditionFields({
     try {
       const payload: EditionInput = {
         serviceId: form.serviceId,
+        title: form.title.trim() || null,
         startsOn: form.startsOn,
         endsOn: form.endsOn || null,
         location: form.location.trim() || null,
@@ -93,6 +94,17 @@ function EditionFields({
   return (
     <>
       <FieldGroup className="grid gap-3 sm:grid-cols-2">
+        <Field className="sm:col-span-2">
+          <FieldLabel htmlFor="edition-title">Titolo</FieldLabel>
+          <Input
+            id="edition-title"
+            maxLength={80}
+            value={form.title}
+            onChange={(event) => setForm({ ...form, title: event.target.value })}
+            placeholder="Retreat di primavera"
+          />
+          <FieldDescription>Facoltativo: compare accanto alla data.</FieldDescription>
+        </Field>
         <Field>
           <FieldLabel htmlFor="edition-start">Primo giorno</FieldLabel>
           <Input

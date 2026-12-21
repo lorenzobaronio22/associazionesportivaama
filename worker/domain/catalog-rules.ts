@@ -20,6 +20,7 @@ import { choiceOf, normalizeCents, normalizeDate, normalizeText } from "./member
 export class CatalogError extends DomainError {}
 
 export const SERVICE_NAME_MAX = 80;
+export const EDITION_TITLE_MAX = 80;
 export const EDITION_LOCATION_MAX = 80;
 
 export interface ServiceInput {
@@ -30,6 +31,7 @@ export interface ServiceInput {
 
 export interface EditionInput {
   serviceId?: string | null;
+  title?: string | null;
   startsOn?: string | null;
   endsOn?: string | null;
   location?: string | null;
@@ -57,6 +59,11 @@ export function normalizeIssuer(value: string | null | undefined): Issuer | null
   const issuer = choiceOf(ISSUERS, value);
   if (!issuer) throw new CatalogError(`Ente non valido: usa ${ISSUERS.join(", ")}.`);
   return issuer;
+}
+
+/** The optional title is plain text like the service name, but may be absent. */
+export function normalizeEditionTitle(value: string | null | undefined): string | null {
+  return normalizeText(value, EDITION_TITLE_MAX, "Titolo");
 }
 
 /** A location is a short label, not free-form notes: it keeps its own limit. */

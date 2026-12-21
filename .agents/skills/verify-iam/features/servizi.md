@@ -15,7 +15,16 @@ levels: service → edition → participation.
   refused while the service has an edition still in the catalogue — an archived
   edition does not block it.
 - Editions tab and archived-editions tab; create/edit, archive with
-  confirmation when registrations are active, restore.
+  confirmation when registrations are active, restore. An edition has an
+  optional **Titolo** shown under the date row when present; the dialog field is
+  `#edition-title`.
+- Links per edition: **Link** on the edition row opens **Link — <service>**
+  with `#link-name`, `#link-description`, `#link-url` and **Aggiungi link**.
+  **Modifica link <name>** edits a link in place (**Aggiorna link**);
+  **Archiviati** toggles archived links, each with **Ripristina link <name>**;
+  archiving asks **Archiviare questo link?**. Links are validated as http/https
+  URLs and an edition can have zero or many. Every update appends
+  `edition_links.update` to `audit_log` with the field diff.
 - Roster per edition: **Iscritti** list and **Iscrivi** tab (member combobox,
   contribution kind, amount, notes).
 - Contribution kinds: `standard`, `donation`, `free` (free forces amount 0).
@@ -36,9 +45,9 @@ levels: service → edition → participation.
    **Archivia servizio**; the **Archiviati** toggle lists archived services
    (aria-label **Mostra i servizi archiviati**, **Nascondi i servizi archiviati**
    while pressed), each with **Ripristina <nome>**.
-4. **Nuova edizione** → dialog **Nuova edizione**: `#edition-start` (required),
-   `#edition-end`, `#edition-location`, `#edition-issuer`, `#edition-price` →
-   **Salva**.
+4. **Nuova edizione** → dialog **Nuova edizione**: `#edition-title` (optional),
+   `#edition-start` (required), `#edition-end`, `#edition-location`,
+   `#edition-issuer`, `#edition-price` → **Salva**.
 5. On an edition row, **Iscritti** opens the roster dialog **Iscritti — <service>**.
    Tab **Iscrivi** → `#enrol-member` (combobox), `#enrol-kind`, `#enrol-amount`,
    `#enrol-notes` → **Iscrivi**.
@@ -56,16 +65,24 @@ levels: service → edition → participation.
    issuer`, or `—` when both are empty. There are no **Data**/**Luogo**/
    **Prezzo** columns, and the row ends with an **Iscritti** button. The edition
    row has no registrant count — the count lives in the roster dialog's tab.
-4. Click **Iscritti** on that edition → tab **Iscrivi** → choose a member in
+4. On the edition row, **Link** → **Aggiungi link** → fill `#link-name`,
+   `#link-description`, `#link-url` → **Salva link**. Click **Modifica link
+   <name>**, change the name, description and URL, then **Aggiorna link**.
+   Assert the row shows the new values. Check the audit trail:
+   `npx wrangler d1 execute iam-app --local --json --command "select action,
+   detail from audit_log where action = 'edition_links.update' order by
+   created_at desc limit 1"` returns `edition_links.update` with the diff
+   (`Nome: <old> → <new>; Descrizione: <old> → <new>; URL: <old> → <new>`).
+5. Click **Iscritti** on that edition → tab **Iscrivi** → choose a member in
    `#enrol-member` (type to filter), keep `standard`, amount `45,00` →
    **Iscrivi** → the dialog's tab now reads `Iscritti (1)` and the roster lists
    the name.
-5. Assert the VAT badge on the roster row: **Fuori campo** (the domain's
+6. Assert the VAT badge on the roster row: **Fuori campo** (the domain's
    `not_subject`) when the member is active and holds a card valid on the
    edition's first day, **Da determinare** otherwise — also when the member is
    suspended, former or archived. The badge's tooltip carries the basis, and the
    row's muted line repeats it next to the amount. Do not accept a guess.
-6. Cleanup: cancel the participation, then archive the edition. Archive the
+7. Cleanup: cancel the participation, then archive the edition. Archive the
    service too: an edition still in the catalogue blocks it, an archived one does
    not. The service is soft-deleted and comes back from **Archiviati** in the
    left column, next to the catalogue.

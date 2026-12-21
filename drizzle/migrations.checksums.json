@@ -28,6 +28,10 @@
     {
       "file": "0006_graceful_jimmy_woo.sql",
       "sha256": "63a251bf1a2eb4f67f181429c5879dcdb4526aebb9c048cf3c2de9221951435b"
+    },
+    {
+      "file": "0007_secret_brother_voodoo.sql",
+      "sha256": "c36b8a1a9347797d9d7f4622f9aa1b9a979180b898fe10076f2fdc9b45743f6b"
     }
   ]
 }

@@ -60,6 +60,8 @@ export interface Service {
 export interface Edition {
   id: string;
   serviceId: string;
+  /** Optional free-text title shown next to the date. */
+  title: string | null;
   startsOn: string;
   endsOn: string | null;
   location: string | null;
@@ -75,6 +77,19 @@ export interface Edition {
 /** An edition always travels with the service it belongs to. */
 export interface EditionView extends Edition {
   service: { id: string; name: string; category: ServiceCategory };
+}
+
+/** One web link on an edition; an edition has zero or many, in their own table. */
+export interface EditionLink {
+  id: string;
+  editionId: string;
+  name: string;
+  description: string | null;
+  url: string;
+  /** Soft delete: an archived link can be restored. */
+  deletedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Participation {

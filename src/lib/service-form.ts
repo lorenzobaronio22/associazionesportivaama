@@ -1,4 +1,4 @@
-import type { EditionView, ParticipationView, Service } from "@/lib/api";
+import type { EditionLink, EditionView, ParticipationView, Service } from "@/lib/api";
 import { centsToInput } from "@/lib/format";
 import type {
   ContributionKind,
@@ -30,6 +30,7 @@ export function serviceFormFrom(service: Service): ServiceForm {
 export interface EditionForm {
   id?: string;
   serviceId: string;
+  title: string;
   startsOn: string;
   endsOn: string;
   location: string;
@@ -39,19 +40,49 @@ export interface EditionForm {
 }
 
 export function emptyEditionForm(serviceId: string): EditionForm {
-  return { serviceId, startsOn: "", endsOn: "", location: "", issuer: "", price: "", notes: "" };
+  return {
+    serviceId,
+    title: "",
+    startsOn: "",
+    endsOn: "",
+    location: "",
+    issuer: "",
+    price: "",
+    notes: "",
+  };
 }
 
 export function editionFormFrom(edition: EditionView): EditionForm {
   return {
     id: edition.id,
     serviceId: edition.serviceId,
+    title: edition.title ?? "",
     startsOn: edition.startsOn,
     endsOn: edition.endsOn ?? "",
     location: edition.location ?? "",
     issuer: edition.issuer ?? "",
     price: centsToInput(edition.priceCents),
     notes: edition.notes ?? "",
+  };
+}
+
+export interface EditionLinkForm {
+  id?: string;
+  name: string;
+  description: string;
+  url: string;
+}
+
+export function emptyEditionLinkForm(): EditionLinkForm {
+  return { name: "", description: "", url: "" };
+}
+
+export function editionLinkFormFrom(link: EditionLink): EditionLinkForm {
+  return {
+    id: link.id,
+    name: link.name,
+    description: link.description ?? "",
+    url: link.url,
   };
 }
 

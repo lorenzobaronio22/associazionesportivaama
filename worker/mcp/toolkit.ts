@@ -1,6 +1,7 @@
 import type { McpScope } from "../auth";
 import type { Actor } from "../domain/audit";
 import type { CatalogStore } from "../domain/catalog";
+import type { EditionLinkStore } from "../domain/edition-links";
 import type { MemberStore } from "../domain/members";
 import type { NumeratorStore } from "../domain/numerators";
 import type { ParticipationStore } from "../domain/participations";
@@ -24,6 +25,7 @@ export interface McpToolbox {
   members: MemberStore;
   numbers: NumeratorStore;
   catalog: CatalogStore;
+  links: EditionLinkStore;
   registrations: ParticipationStore;
 }
 

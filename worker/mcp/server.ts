@@ -1,11 +1,13 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { createDb } from "../db";
 import { catalogStore } from "../domain/catalog";
+import { editionLinkStore } from "../domain/edition-links";
 import { memberStore } from "../domain/members";
 import { numeratorStore } from "../domain/numerators";
 import { participationStore } from "../domain/participations";
 import type { Env } from "../env";
 import { registerCatalogTools } from "./tools/catalog";
+import { registerEditionLinkTools } from "./tools/edition-links";
 import { registerMemberTools } from "./tools/members";
 import { registerParticipationTools } from "./tools/participations";
 import type { McpIdentity, McpToolbox } from "./toolkit";
@@ -26,7 +28,8 @@ const INSTRUCTIONS =
   "assegnare dal registro ometti cardNumber, altrimenti passa il numero restituito da card_number_next. " +
   "Non inventare un numero che il numeratore deve dare. " +
   "I servizi (catalogo) e le loro edizioni si leggono con services_list ed editions_list, si creano e modificano con " +
-  "service_* ed edition_*. edition_delete archivia l'edizione (reversibile con edition_restore): con iscrizioni attive " +
+  "service_* ed edition_*. Ogni edizione ha un titolo facoltativo e può avere zero o più link web: edition_links_list, " +
+  "edition_link_create/update/delete/restore. edition_delete archivia l'edizione (reversibile con edition_restore): con iscrizioni attive " +
   "serve cascade, che le annulla prima di archiviare. Le iscrizioni a un'edizione si gestiscono con participations_list e participation_add/update: " +
   "il regime IVA è calcolato dal registro (associato attivo con tessera valida alla data dell'edizione) e, quando il " +
   "registro non basta, resta \"Da determinare\" finché una persona non decide con participation_vat e un motivo. " +
@@ -47,6 +50,7 @@ export function buildServer(env: Env, identity: McpIdentity): McpServer {
     members: memberStore(db),
     numbers: numeratorStore(db),
     catalog: catalogStore(db),
+    links: editionLinkStore(db),
     registrations: participationStore(db),
   };
 
@@ -57,6 +61,7 @@ export function buildServer(env: Env, identity: McpIdentity): McpServer {
 
   registerMemberTools(server, toolbox);
   registerCatalogTools(server, toolbox);
+  registerEditionLinkTools(server, toolbox);
   registerParticipationTools(server, toolbox);
 
   return server;

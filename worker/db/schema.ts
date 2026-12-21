@@ -174,7 +174,7 @@ export const services = sqliteTable(
  * that would rewrite what those people attended.
  *
  * `priceCents` is the suggested amount for this edition; what a person actually
- * owes is on their participation.
+ * owes is on their participation. Links live in `edition_links`, one row each.
  */
 export const editions = sqliteTable(
   "editions",
@@ -183,6 +183,8 @@ export const editions = sqliteTable(
     serviceId: text("service_id")
       .notNull()
       .references(() => services.id, { onDelete: "restrict" }),
+    /** Optional display title; the service name stays the catalogue entry. */
+    title: text("title"),
     /** ISO date: the first day, and the date the VAT rule looks at. */
     startsOn: text("starts_on").notNull(),
     /** ISO date, null for a one-day edition. */
@@ -209,6 +211,35 @@ export const editions = sqliteTable(
     index("editions_service_idx").on(table.serviceId, table.startsOn),
     index("editions_start_idx").on(table.startsOn),
   ],
+);
+
+/**
+ * One web link attached to an edition (the programme, the map, a form). An
+ * edition can have zero or many links, so they live in their own table: the
+ * list is read and paginated by edition without touching the edition row.
+ *
+ * Soft delete, as for every other record: an archived link can be restored and
+ * the audit trail names it.
+ */
+export const editionLinks = sqliteTable(
+  "edition_links",
+  {
+    id: text("id").primaryKey(),
+    editionId: text("edition_id")
+      .notNull()
+      .references(() => editions.id, { onDelete: "restrict" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    url: text("url").notNull(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (table) => [index("edition_links_edition_idx").on(table.editionId, table.name)],
 );
 
 /**

@@ -10,6 +10,7 @@ import type {
   Activity,
   CardNumerator,
   Edition,
+  EditionLink,
   EditionView,
   Member,
   Participation,
@@ -29,6 +30,7 @@ export type {
   Activity,
   CardNumerator,
   Edition,
+  EditionLink,
   EditionView,
   Member,
   Participation,
@@ -76,12 +78,19 @@ export interface ServiceInput {
 
 export interface EditionInput {
   serviceId?: string;
+  title?: string | null;
   startsOn?: string;
   endsOn?: string | null;
   location?: string | null;
   issuer?: Issuer | null;
   priceCents?: number | null;
   notes?: string | null;
+}
+
+export interface EditionLinkInput {
+  name?: string;
+  description?: string | null;
+  url?: string;
 }
 
 export interface ParticipationInput {
@@ -237,6 +246,26 @@ export const api = {
   },
   restoreEdition(id: string) {
     return send<{ edition: EditionView }>("POST", `/api/editions/${id}/restore`);
+  },
+  listEditionLinks(editionId: string, includeDeleted = false) {
+    return request<{ links: EditionLink[] }>(
+      withQuery(`/api/editions/${editionId}/links`, {
+        includeDeleted: includeDeleted ? "1" : undefined,
+      }),
+    );
+  },
+  createEditionLink(editionId: string, input: EditionLinkInput) {
+    return send<{ link: EditionLink }>("POST", `/api/editions/${editionId}/links`, input);
+  },
+  updateEditionLink(id: string, changes: EditionLinkInput) {
+    return send<{ link: EditionLink }>("PATCH", `/api/links/${id}`, changes);
+  },
+  /** Soft delete: the link is archived and can be restored. */
+  deleteEditionLink(id: string) {
+    return send<{ link: EditionLink }>("DELETE", `/api/links/${id}`);
+  },
+  restoreEditionLink(id: string) {
+    return send<{ link: EditionLink }>("POST", `/api/links/${id}/restore`);
   },
   listEditionParticipations(editionId: string) {
     return request<{ participations: ParticipationView[] }>(

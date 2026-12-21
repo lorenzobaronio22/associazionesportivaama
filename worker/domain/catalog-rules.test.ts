@@ -8,6 +8,7 @@ import {
   normalizeEditionDate,
   normalizeEditionLocation,
   normalizeEditionPrice,
+  normalizeEditionTitle,
   normalizeIssuer,
   normalizeServiceCategory,
   normalizeServiceName,
@@ -140,6 +141,24 @@ describe("service and edition notes", () => {
   it("accepts 500 characters and rejects 501", () => {
     expect(normalizeNotes("a".repeat(500))).toHaveLength(500);
     expectError(() => normalizeNotes("a".repeat(501)), "Note: massimo 500 caratteri.");
+  });
+});
+
+describe("normalizeEditionTitle", () => {
+  it.each([null, undefined, "", "   "])("treats %j as absent", (value) => {
+    expect(normalizeEditionTitle(value)).toBeNull();
+  });
+
+  it("collapses whitespace and keeps the title", () => {
+    expect(normalizeEditionTitle("  Retreat   di primavera ")).toBe("Retreat di primavera");
+  });
+
+  it("accepts 80 characters and rejects 81", () => {
+    expect(normalizeEditionTitle("a".repeat(80))).toHaveLength(80);
+    expectError(
+      () => normalizeEditionTitle("a".repeat(81)),
+      "Titolo: massimo 80 caratteri.",
+    );
   });
 });
 

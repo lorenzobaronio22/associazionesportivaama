@@ -110,9 +110,9 @@ export function registerCatalogTools(server: McpServer, toolbox: McpToolbox): vo
     {
       title: "Elenca edizioni",
       description:
-        "Elenca le edizioni datate, con servizio, luogo, ente di inquadramento e prezzo proposto. " +
+        "Elenca le edizioni datate, con titolo facoltativo, servizio, luogo, ente di inquadramento e prezzo proposto. " +
         "`upcoming` limita alle edizioni non ancora iniziate; le edizioni archiviate sono escluse " +
-        "a meno che `includeArchived` sia true.",
+        "a meno che `includeArchived` sia true. I link di un'edizione si leggono con edition_links_list.",
       inputSchema: z.object({
         serviceId: z.string().optional().describe("Filtra per servizio"),
         upcoming: z.boolean().optional().describe("Solo edizioni da oggi in avanti (predefinito false)"),
@@ -140,6 +140,11 @@ export function registerCatalogTools(server: McpServer, toolbox: McpToolbox): vo
         'Esempio: serviceId "…", startsOn "14/03/2027", location "Lago di Monate", issuer "csen", priceCents 4500.',
       inputSchema: z.object({
         serviceId: z.string().describe("Id del servizio a catalogo"),
+        title: z
+          .string()
+          .nullable()
+          .optional()
+          .describe("Titolo facoltativo dell'edizione, max 80 caratteri."),
         startsOn: z.string().describe(`Primo giorno dell'edizione. ${DATE_HINT}`),
         endsOn: z.string().nullable().optional().describe(`Ultimo giorno, se dura più di un giorno. ${DATE_HINT}`),
         location: z.string().nullable().optional().describe("Luogo dell'edizione (max 80 caratteri)."),
@@ -171,6 +176,11 @@ export function registerCatalogTools(server: McpServer, toolbox: McpToolbox): vo
       inputSchema: z.object({
         id: z.string().describe("Id dell'edizione"),
         serviceId: z.string().optional().describe("Nuovo servizio (solo senza iscrizioni)"),
+        title: z
+          .string()
+          .nullable()
+          .optional()
+          .describe("Nuovo titolo facoltativo (null lo cancella)"),
         startsOn: z.string().optional().describe(`Nuovo primo giorno. ${DATE_HINT}`),
         endsOn: z.string().nullable().optional().describe(`Nuovo ultimo giorno. ${DATE_HINT}`),
         location: z.string().nullable().optional().describe("Nuovo luogo (null lo cancella)"),

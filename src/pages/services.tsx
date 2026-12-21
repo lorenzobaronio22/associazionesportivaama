@@ -8,6 +8,7 @@ import {
 } from "@/components/services/delete-edition-dialog";
 import { DeleteServiceDialog } from "@/components/services/delete-service-dialog";
 import { EditionDialog } from "@/components/services/edition-dialog";
+import { EditionLinksDialog } from "@/components/services/edition-links-dialog";
 import { EditionList } from "@/components/services/edition-list";
 import { RosterDialog } from "@/components/services/roster-dialog";
 import { ServiceDialog } from "@/components/services/service-dialog";
@@ -55,6 +56,7 @@ export default function ServicesPage() {
   const [serviceDraft, setServiceDraft] = useState<ServiceForm | null>(null);
   const [editionDraft, setEditionDraft] = useState<EditionForm | null>(null);
   const [roster, setRoster] = useState<EditionView | null>(null);
+  const [linksEdition, setLinksEdition] = useState<EditionView | null>(null);
   const [serviceToDelete, setServiceToDelete] = useState<Service | null>(null);
   const [deleteDraft, setDeleteDraft] = useState<DeleteEditionDraft | null>(null);
   const [detailTab, setDetailTab] = useState<"edizioni" | "archiviate">("edizioni");
@@ -322,6 +324,7 @@ export default function ServicesPage() {
                             editions={rows}
                             emptyText={emptyText}
                             onRoster={setRoster}
+                            onLinks={setLinksEdition}
                             onEdit={(edition) => setEditionDraft(editionFormFrom(edition))}
                             onDelete={(edition) => void removeEdition(edition)}
                             onRestore={(edition) => void restoreEdition(edition)}
@@ -356,6 +359,8 @@ export default function ServicesPage() {
       />
 
       <RosterDialog edition={roster} loadMembers={loadMembers} onClose={() => setRoster(null)} />
+
+      <EditionLinksDialog edition={linksEdition} onClose={() => setLinksEdition(null)} />
 
       <DeleteServiceDialog
         service={serviceToDelete}

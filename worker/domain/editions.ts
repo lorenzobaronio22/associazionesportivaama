@@ -23,6 +23,7 @@ import {
   normalizeEditionDate,
   normalizeEditionLocation,
   normalizeEditionPrice,
+  normalizeEditionTitle,
   normalizeIssuer,
   type EditionInput,
 } from "./catalog-rules";
@@ -79,6 +80,7 @@ export function editionStore(db: AppDb) {
       const endsOn = normalizeEditionDate(input.endsOn, "Fine dell'edizione");
       assertEditionOrder(startsOn, endsOn);
 
+      const title = normalizeEditionTitle(input.title);
       const location = normalizeEditionLocation(input.location);
       const issuer = normalizeIssuer(input.issuer);
       const priceCents = normalizeEditionPrice(input.priceCents);
@@ -89,6 +91,7 @@ export function editionStore(db: AppDb) {
       await db.insert(editions).values({
         id,
         serviceId,
+        title,
         startsOn,
         endsOn,
         location,
@@ -103,7 +106,7 @@ export function editionStore(db: AppDb) {
         actor,
         "editions.create",
         null,
-        `Creata: ${service.name} del ${formatItDate(startsOn)}${location ? ` — ${location}` : ""}`,
+        `Creata: ${service.name} del ${formatItDate(startsOn)}${title ? ` — ${title}` : ""}${location ? ` — ${location}` : ""}`,
       );
 
       return readEditionOrThrow(db, id);
@@ -128,6 +131,12 @@ export function editionStore(db: AppDb) {
           diff("Servizio", existing.service.name, service.name);
           patch.serviceId = serviceId;
         }
+      }
+
+      if (hasField(input, "title")) {
+        const title = normalizeEditionTitle(input.title);
+        diff("Titolo", existing.title, title);
+        patch.title = title;
       }
 
       const startsOn = hasField(input, "startsOn")
