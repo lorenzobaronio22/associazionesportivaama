@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DomainError } from "./errors";
+import { expectError } from "../test/expect-error";
 import {
   deriveVatRegime,
   isCardValidOn,
@@ -12,18 +12,6 @@ import {
   type CardEvidence,
   type MembershipOn,
 } from "./participation-rules";
-
-/** The Italian message is the contract; DomainError is the family the routes map. */
-function expectError(run: () => unknown, message: string): void {
-  let thrown: unknown;
-  try {
-    run();
-  } catch (error) {
-    thrown = error;
-  }
-  expect(thrown).toBeInstanceOf(DomainError);
-  expect((thrown as Error).message).toBe(message);
-}
 
 function card(expiresOn: string, overrides: Partial<CardEvidence> = {}): CardEvidence {
   return {

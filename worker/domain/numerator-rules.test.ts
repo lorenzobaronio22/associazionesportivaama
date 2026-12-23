@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DomainError } from "./errors";
+import { expectError } from "../test/expect-error";
 import {
   NUMERATOR_ARCHIVED,
   NUMERATOR_NOT_ARCHIVED,
@@ -12,18 +12,6 @@ import {
   normalizeNumeratorValue,
   planCardNumber,
 } from "./numerator-rules";
-
-/** The Italian message is the contract; DomainError is the family the routes map. */
-function expectError(run: () => unknown, message: string): void {
-  let thrown: unknown;
-  try {
-    run();
-  } catch (error) {
-    thrown = error;
-  }
-  expect(thrown).toBeInstanceOf(DomainError);
-  expect((thrown as Error).message).toBe(message);
-}
 
 describe("normalizeNumeratorValue", () => {
   it("accepts a whole number from a number or from a form string", () => {

@@ -8,19 +8,7 @@ import {
   normalizeLinkName,
   normalizeLinkUrl,
 } from "./edition-link-rules";
-import { DomainError } from "./errors";
-
-/** The Italian message is the contract; DomainError is the family the routes map. */
-function expectError(run: () => unknown, message: string): void {
-  let thrown: unknown;
-  try {
-    run();
-  } catch (error) {
-    thrown = error;
-  }
-  expect(thrown).toBeInstanceOf(DomainError);
-  expect((thrown as Error).message).toBe(message);
-}
+import { expectError } from "../test/expect-error";
 
 describe("normalizeLinkName", () => {
   it("collapses whitespace", () => {
