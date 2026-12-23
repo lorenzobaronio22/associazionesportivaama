@@ -241,7 +241,7 @@ export const api = {
   deleteEdition(id: string, cancelParticipations = false) {
     return send<{ edition: EditionView }>(
       "DELETE",
-      `/api/editions/${id}${cancelParticipations ? "?cascade=1" : ""}`,
+      withQuery(`/api/editions/${id}`, { cascade: cancelParticipations ? "1" : undefined }),
     );
   },
   restoreEdition(id: string) {
