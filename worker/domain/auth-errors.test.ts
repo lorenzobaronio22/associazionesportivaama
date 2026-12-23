@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   authErrorMessage,
   EMAIL_ALREADY_USED,
+  EMAIL_REQUIRED,
+  emailFieldError,
   INVALID_CREDENTIALS,
   SIGN_IN_FAILED,
   SIGN_UP_FAILED,
@@ -70,5 +72,27 @@ describe("authErrorMessage", () => {
     expect(authErrorMessage({ status: 500, code: "INTERNAL_SERVER_ERROR", message: "Boom" }, "signup")).toBe(
       SIGN_UP_FAILED,
     );
+  });
+});
+
+describe("emailFieldError", () => {
+  it("requires an email with an Italian message", () => {
+    expect(EMAIL_REQUIRED).toBe("Inserisci la tua email.");
+    expect(emailFieldError("")).toBe(EMAIL_REQUIRED);
+    expect(emailFieldError("   ")).toBe(EMAIL_REQUIRED);
+  });
+
+  it("uses the member email rule for a malformed address", () => {
+    expect(emailFieldError("non-una-email")).toBe("Email non valida.");
+    expect(emailFieldError("a@b")).toBe("Email non valida.");
+  });
+
+  it("keeps the length limit message", () => {
+    expect(emailFieldError(`${"a".repeat(155)}@example.com`)).toBe("Email: massimo 160 caratteri.");
+  });
+
+  it("accepts a valid email, with or without surrounding spaces", () => {
+    expect(emailFieldError("qa@example.test")).toBeNull();
+    expect(emailFieldError("  qa@example.test  ")).toBeNull();
   });
 });

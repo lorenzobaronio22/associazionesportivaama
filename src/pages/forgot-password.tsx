@@ -6,9 +6,10 @@ import { toast } from "sonner";
 import { AuthShell } from "@/components/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { emailFieldError } from "@/lib/auth-errors";
 import { authClient } from "@/lib/auth-client";
 
 /**
@@ -18,11 +19,17 @@ import { authClient } from "@/lib/auth-client";
  */
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+
+    const emailProblem = emailFieldError(email);
+    setEmailError(emailProblem);
+    if (emailProblem) return;
+
     setPending(true);
 
     const { error } = await authClient.requestPasswordReset({
@@ -74,19 +81,25 @@ export default function ForgotPasswordPage() {
               <CardDescription>Ti inviamo un link per scegliere una nuova password.</CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleSubmit}>
+              <form onSubmit={handleSubmit} noValidate>
                 <FieldGroup className="gap-4">
-                  <Field>
+                  <Field data-invalid={emailError ? true : undefined}>
                     <FieldLabel htmlFor="email">Email</FieldLabel>
                     <Input
                       id="email"
                       type="email"
                       required
                       autoComplete="email"
+                      aria-invalid={emailError ? true : undefined}
+                      aria-describedby={emailError ? "forgot-email-error" : undefined}
                       value={email}
-                      onChange={(event) => setEmail(event.target.value)}
+                      onChange={(event) => {
+                        setEmailError(null);
+                        setEmail(event.target.value);
+                      }}
                       placeholder="nome@esempio.it"
                     />
+                    {emailError && <FieldError id="forgot-email-error">{emailError}</FieldError>}
                   </Field>
 
                   <Button type="submit" disabled={pending} className="mt-2">

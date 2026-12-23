@@ -1,10 +1,11 @@
+import { normalizeEmail } from "./member-rules";
 import { PASSWORD_TOO_SHORT } from "./password-rules";
 
 /**
- * The sign-in and sign-up error text, in Italian. Better Auth answers in
- * English with a stable code, so the login page maps the code it knows and
- * never shows the bare message. The sign-up allowlist refusal is ours: its
- * Italian message comes from worker/auth.ts and passes through.
+ * The sign-in, sign-up and password-reset error text, in Italian. Better Auth
+ * answers in English with a stable code, so the login page maps the code it
+ * knows and never shows the bare message. The sign-up allowlist refusal is
+ * ours: its Italian message comes from worker/auth.ts and passes through.
  *
  * Nothing here touches the database, the request or the environment, so it is
  * unit-testable in plain node and safe to import from the SPA.
@@ -21,6 +22,22 @@ export const EMAIL_ALREADY_USED =
 export const TOO_MANY_ATTEMPTS = "Troppe richieste. Riprova tra qualche minuto.";
 export const SIGN_IN_FAILED = "Accesso non riuscito. Riprova più tardi.";
 export const SIGN_UP_FAILED = "Registrazione non riuscita. Riprova più tardi.";
+export const EMAIL_REQUIRED = "Inserisci la tua email.";
+
+/**
+ * The email field of the auth forms: same rule and messages as the member
+ * email, with an explicit message for an empty field. Returns null when the
+ * value is accepted.
+ */
+export function emailFieldError(email: string): string | null {
+  if (!email.trim()) return EMAIL_REQUIRED;
+  try {
+    normalizeEmail(email);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : "Si è verificato un errore. Riprova.";
+  }
+}
 
 /** Codes Better Auth uses when the email or the password does not match. */
 const CREDENTIAL_CODES = new Set([
