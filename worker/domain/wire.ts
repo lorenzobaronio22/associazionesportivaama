@@ -74,9 +74,16 @@ export interface Edition {
   updatedAt: string;
 }
 
+/** The service fields every view that joins one carries. */
+export interface ServiceSummary {
+  id: string;
+  name: string;
+  category: ServiceCategory;
+}
+
 /** An edition always travels with the service it belongs to. */
 export interface EditionView extends Edition {
-  service: { id: string; name: string; category: ServiceCategory };
+  service: ServiceSummary;
 }
 
 /** One web link on an edition; an edition has zero or many, in their own table. */
@@ -117,7 +124,7 @@ export interface ParticipationView extends Participation {
     issuer: Issuer | null;
     serviceId: string;
   };
-  service: { id: string; name: string; category: ServiceCategory };
+  service: ServiceSummary;
 }
 
 export interface CardNumerator {
