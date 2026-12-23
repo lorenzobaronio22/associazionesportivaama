@@ -3,7 +3,7 @@ import type { AppDb } from "../db";
 import { editions, members, participations, services } from "../db/schema";
 import { recordAudit, type Actor } from "./audit";
 import { readEditionOrThrow } from "./catalog-records";
-import { assertEditionEditable } from "./catalog-rules";
+import { assertEditionEditable, editionLabel } from "./catalog-rules";
 import {
   vatRegimeLabel,
   type ContributionKind,
@@ -19,7 +19,6 @@ import {
   diffRecorder,
   formatChanges,
   formatEuro,
-  formatItDate,
   isoDateTime,
   normalizeNotes,
   type FieldChange,
@@ -201,7 +200,7 @@ export function participationStore(db: AppDb) {
         actor,
         "participations.create",
         memberId,
-        `Iscritto: ${memberName} — ${edition.service.name} del ${formatItDate(edition.startsOn)} (${vatRegimeLabel(vat.vatRegime)})`,
+        `Iscritto: ${memberName} — ${editionLabel(edition.service.name, edition.startsOn)} (${vatRegimeLabel(vat.vatRegime)})`,
       );
 
       return readViewOrThrow(id);
@@ -315,7 +314,7 @@ export function participationStore(db: AppDb) {
         actor,
         "participations.vat",
         existing.memberId,
-        `${existing.member.name} — ${existing.service.name} del ${formatItDate(existing.edition.startsOn)}: ` +
+        `${existing.member.name} — ${editionLabel(existing.service.name, existing.edition.startsOn)}: ` +
           `${vatRegimeLabel(existing.vatRegime)} → ${vatRegimeLabel(decision.vatRegime)} (${decision.vatBasis})`,
       );
 

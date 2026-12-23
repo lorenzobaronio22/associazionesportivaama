@@ -14,7 +14,7 @@ import {
   type ServiceCategory,
 } from "./catalog-fields";
 import { DomainError } from "./errors";
-import { choiceOf, normalizeCents, normalizeDate, normalizeText } from "./member-rules";
+import { choiceOf, formatItDate, normalizeCents, normalizeDate, normalizeText } from "./member-rules";
 
 /** A rule about the catalogue itself, not about a field of it. */
 export class CatalogError extends DomainError {}
@@ -91,6 +91,11 @@ export function normalizeEditionPrice(value: number | string | null | undefined)
 
 export function serviceLabel(name: string, category: ServiceCategory): string {
   return `${name} (${SERVICE_CATEGORY_LABELS[category]})`;
+}
+
+/** How an edition is named in audit lines: its service and its first day. */
+export function editionLabel(serviceName: string, startsOn: string): string {
+  return `${serviceName} del ${formatItDate(startsOn)}`;
 }
 
 export const SERVICE_ARCHIVED = "Il servizio è archiviato: ripristinalo prima di modificarlo.";

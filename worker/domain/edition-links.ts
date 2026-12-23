@@ -3,7 +3,7 @@ import type { AppDb } from "../db";
 import { editionLinks } from "../db/schema";
 import { recordAudit, type Actor } from "./audit";
 import { readEditionOrThrow, type EditionView } from "./catalog-records";
-import { assertEditionEditable } from "./catalog-rules";
+import { assertEditionEditable, editionLabel } from "./catalog-rules";
 import {
   assertLinkArchived,
   assertLinkEditable,
@@ -16,7 +16,6 @@ import { orNotFound } from "./errors";
 import {
   diffRecorder,
   formatChanges,
-  formatItDate,
   hasField,
   isoDateTime,
   type FieldChange,
@@ -61,7 +60,7 @@ export function editionLinkStore(db: AppDb) {
   };
 
   const labelOf = (edition: EditionView, name: string) =>
-    `${edition.service.name} del ${formatItDate(edition.startsOn)} — ${name}`;
+    `${editionLabel(edition.service.name, edition.startsOn)} — ${name}`;
 
   return {
     /** Active links of one edition, alphabetical; archived ones only on request. */

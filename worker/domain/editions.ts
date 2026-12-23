@@ -20,6 +20,7 @@ import {
   assertEditionEditable,
   assertEditionOrder,
   assertServiceEditable,
+  editionLabel,
   normalizeEditionDate,
   normalizeEditionLocation,
   normalizeEditionPrice,
@@ -31,7 +32,6 @@ import {
   diffRecorder,
   formatChanges,
   formatEuro,
-  formatItDate,
   hasField,
   normalizeNotes,
   todayIso,
@@ -106,7 +106,7 @@ export function editionStore(db: AppDb) {
         actor,
         "editions.create",
         null,
-        `Creata: ${service.name} del ${formatItDate(startsOn)}${title ? ` — ${title}` : ""}${location ? ` — ${location}` : ""}`,
+        `Creata: ${editionLabel(service.name, startsOn)}${title ? ` — ${title}` : ""}${location ? ` — ${location}` : ""}`,
       );
 
       return readEditionOrThrow(db, id);
@@ -191,7 +191,7 @@ export function editionStore(db: AppDb) {
         actor,
         "editions.update",
         null,
-        `${existing.service.name} del ${formatItDate(existing.startsOn)}: ${formatChanges(changes)}`,
+        `${editionLabel(existing.service.name, existing.startsOn)}: ${formatChanges(changes)}`,
       );
 
       return readEditionOrThrow(db, id);
@@ -232,7 +232,7 @@ export function editionStore(db: AppDb) {
         await archive;
       }
 
-      const label = `${existing.service.name} del ${formatItDate(existing.startsOn)}`;
+      const label = editionLabel(existing.service.name, existing.startsOn);
       await recordAudit(
         db,
         actor,
@@ -260,7 +260,7 @@ export function editionStore(db: AppDb) {
         actor,
         "editions.restore",
         null,
-        `Ripristinata: ${existing.service.name} del ${formatItDate(existing.startsOn)}`,
+        `Ripristinata: ${editionLabel(existing.service.name, existing.startsOn)}`,
       );
       return readEditionOrThrow(db, id);
     },
