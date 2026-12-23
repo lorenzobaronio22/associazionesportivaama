@@ -155,6 +155,19 @@ export interface CardFieldErrors {
   dates: string | null;
 }
 
+/** Every field message of a card form, so the panel keeps and clears one object. */
+export interface CardErrors extends CardFieldErrors {
+  amount: string | null;
+  fee: string | null;
+}
+
+export const NO_CARD_ERRORS: CardErrors = {
+  tier: null,
+  dates: null,
+  amount: null,
+  fee: null,
+};
+
 /**
  * The card fields the form can check before saving, with the same rules the
  * API applies, so each message sits under its own field.

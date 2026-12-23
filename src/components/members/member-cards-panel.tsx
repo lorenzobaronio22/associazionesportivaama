@@ -20,7 +20,14 @@ import { Spinner } from "@/components/ui/spinner";
 import { api, type CardInput, type CardNumerator, type Member, type MemberCard } from "@/lib/api";
 import { formatDay, formatEuro, messageOf, readCents } from "@/lib/format";
 import { CARD_TIER_LABELS, CARD_TYPE_LABELS, type CardType } from "@/lib/member-fields";
-import { cardFieldErrorsOf, cardFormFrom, emptyCardForm, type CardForm } from "@/lib/member-form";
+import {
+  NO_CARD_ERRORS,
+  cardFieldErrorsOf,
+  cardFormFrom,
+  emptyCardForm,
+  type CardErrors,
+  type CardForm,
+} from "@/lib/member-form";
 
 export interface MemberCardsPanelProps {
   member: Member;
@@ -37,10 +44,7 @@ export function MemberCardsPanel({ member, onSaved }: MemberCardsPanelProps) {
   const [cardDraft, setCardDraft] = useState<{ id: string | null; form: CardForm } | null>(null);
   const [removingCardId, setRemovingCardId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [tierError, setTierError] = useState<string | null>(null);
-  const [datesError, setDatesError] = useState<string | null>(null);
-  const [amountError, setAmountError] = useState<string | null>(null);
-  const [feeError, setFeeError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<CardErrors>(NO_CARD_ERRORS);
   /** Active numerators, so the card form only offers the number it can fill. */
   const [numerators, setNumerators] = useState<CardNumerator[]>([]);
   const [fillingNumber, setFillingNumber] = useState(false);
@@ -64,29 +68,24 @@ export function MemberCardsPanel({ member, onSaved }: MemberCardsPanelProps) {
     return numerators.some((numerator) => numerator.cardType === type && !numerator.deletedAt);
   }
 
+  function clearErrors() {
+    setErrors(NO_CARD_ERRORS);
+  }
+
   function startAddCard() {
     setRemovingCardId(null);
-    setTierError(null);
-    setDatesError(null);
-    setAmountError(null);
-    setFeeError(null);
+    clearErrors();
     setCardDraft({ id: null, form: emptyCardForm() });
   }
 
   function startEditCard(card: MemberCard) {
     setRemovingCardId(null);
-    setTierError(null);
-    setDatesError(null);
-    setAmountError(null);
-    setFeeError(null);
+    clearErrors();
     setCardDraft({ id: card.id, form: cardFormFrom(card) });
   }
 
   function updateCardDraft(patch: Partial<CardForm>) {
-    setTierError(null);
-    setDatesError(null);
-    setAmountError(null);
-    setFeeError(null);
+    clearErrors();
     setCardDraft((current) => (current ? { ...current, form: { ...current.form, ...patch } } : current));
   }
 
@@ -96,11 +95,9 @@ export function MemberCardsPanel({ member, onSaved }: MemberCardsPanelProps) {
     const fields = cardFieldErrorsOf(cardDraft.form);
     const amount = readCents(cardDraft.form.amount, "Importo");
     const fee = readCents(cardDraft.form.fee, "Mora");
-    setTierError(fields.tier);
-    setDatesError(fields.dates);
-    setAmountError(amount.error);
-    setFeeError(fee.error);
-    if (fields.tier || fields.dates || amount.error || fee.error) return;
+    const nextErrors: CardErrors = { ...fields, amount: amount.error, fee: fee.error };
+    setErrors(nextErrors);
+    if (nextErrors.tier || nextErrors.dates || nextErrors.amount || nextErrors.fee) return;
 
     const payload: CardInput = {
       type: cardDraft.form.type,
@@ -281,10 +278,7 @@ export function MemberCardsPanel({ member, onSaved }: MemberCardsPanelProps) {
           onCancel={() => setCardDraft(null)}
           onSave={() => void saveCard()}
           saving={saving}
-          tierError={tierError}
-          datesError={datesError}
-          amountError={amountError}
-          feeError={feeError}
+          errors={errors}
           showNumerator={hasActiveNumerator(cardDraft.form.type)}
           fillingNumber={fillingNumber}
           onFillNextNumber={() => void fillNextNumber()}
