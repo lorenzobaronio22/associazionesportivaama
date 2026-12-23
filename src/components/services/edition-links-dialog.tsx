@@ -84,17 +84,20 @@ function LinksBody({ edition }: { edition: EditionView }) {
   const [saving, setSaving] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
+  const fetchLinks = useCallback(async () => {
     const { links: list } = await api.listEditionLinks(edition.id, true);
-    setLinks(list);
+    return list;
   }, [edition.id]);
+
+  const refresh = useCallback(async () => {
+    setLinks(await fetchLinks());
+  }, [fetchLinks]);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    api
-      .listEditionLinks(edition.id, true)
-      .then(({ links: list }) => {
+    fetchLinks()
+      .then((list) => {
         if (active) setLinks(list);
       })
       .catch((error: unknown) => {
@@ -106,7 +109,7 @@ function LinksBody({ edition }: { edition: EditionView }) {
     return () => {
       active = false;
     };
-  }, [edition.id]);
+  }, [fetchLinks]);
 
   const activeLinks = links.filter((link) => !link.deletedAt);
   const archivedLinks = links.filter((link) => link.deletedAt);
