@@ -267,11 +267,9 @@ why the password is being changed.
 
 ## Connecting an AI assistant
 
-The connection URL is shown in the app under **Connessioni AI**:
-
-```
-https://<your-worker>/mcp
-```
+Under **Connessioni AI** the app offers a copy-paste prompt that names the
+production connection URL (`https://iam-app.lorenzo-baronio.workers.dev/mcp`)
+and asks the assistant to set it up or explain how:
 
 It speaks OAuth 2.1 with PKCE and publishes RFC 9728 protected resource
 metadata, so ChatGPT and Claude discover the authorization server on their own:

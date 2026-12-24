@@ -1,17 +1,21 @@
-import { Bot, Check, Copy, Sparkles } from "lucide-react";
+import { Check, Copy, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { api, type Activity } from "@/lib/api";
 import { formatDate, messageOf } from "@/lib/format";
 
+const PROMPT = `Voglio collegare questo server MCP remoto, che richiede l'autenticazione:
+https://iam-app.lorenzo-baronio.workers.dev/mcp
+
+Se non puoi aggiungerlo tu, spiegami passo passo, in modo semplice, come farlo e come verificare che funzioni.`;
+
 export default function ConnectionsPage() {
-  const endpoint = `${window.location.origin}/mcp`;
   const [copied, setCopied] = useState(false);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
@@ -24,15 +28,15 @@ export default function ConnectionsPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  async function copyEndpoint() {
+  async function copyPrompt() {
     try {
-      await navigator.clipboard.writeText(endpoint);
+      await navigator.clipboard.writeText(PROMPT);
     } catch {
-      toast.error("Copia non riuscita. Seleziona l'indirizzo e copialo a mano.");
+      toast.error("Copia non riuscita. Seleziona il testo e copialo a mano.");
       return;
     }
     setCopied(true);
-    toast.success("Indirizzo copiato.");
+    toast.success("Prompt copiato.");
     setTimeout(() => setCopied(false), 2000);
   }
 
@@ -40,74 +44,32 @@ export default function ConnectionsPage() {
     <div className="grid grid-cols-1 gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Connessioni AI</h1>
-        <p className="text-sm text-muted-foreground">
-          Collega ChatGPT o Claude e gestisci gli associati parlando in italiano.
-        </p>
+        <p className="text-sm text-muted-foreground">Collega un assistente AI per gestire gli associati.</p>
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Sparkles className="size-4 text-primary" /> Indirizzo del server MCP
+            <Sparkles className="size-4 text-primary" /> Collega il tuo assistente
           </CardTitle>
           <CardDescription>
-            Incollalo come connettore personalizzato nell'assistente. L'accesso avviene con OAuth: l'assistente
-            aprirà questa app per farti confermare i permessi.
+            Copia il prompt e incollalo nel tuo assistente. Consigliamo Claude (web o desktop), il più supportato;
+            va bene anche qualsiasi altro assistente MCP.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
-          <InputGroup>
-            <InputGroupInput
-              readOnly
-              value={endpoint}
-              aria-label="Indirizzo del server MCP"
-              className="font-mono text-sm"
-              onFocus={(event) => event.currentTarget.select()}
-            />
-            <InputGroupAddon align="inline-end">
-              <InputGroupButton variant="secondary" onClick={copyEndpoint}>
-                {copied ? <Check /> : <Copy />}
-                {copied ? "Copiato" : "Copia"}
-              </InputGroupButton>
-            </InputGroupAddon>
-          </InputGroup>
-
-          <Separator />
-
-          <div className="grid gap-3 text-sm">
-            <div className="flex items-start gap-3">
-              <Badge variant="secondary" className="mt-0.5">
-                1
-              </Badge>
-              <p>
-                <span className="font-medium">ChatGPT</span> · Impostazioni → Connettori → Nuovo connettore, incolla
-                l'indirizzo e scegli autenticazione OAuth.
-              </p>
-            </div>
-            <div className="flex items-start gap-3">
-              <Badge variant="secondary" className="mt-0.5">
-                2
-              </Badge>
-              <p>
-                <span className="font-medium">Claude</span> · Impostazioni → Connettori → Aggiungi connettore
-                personalizzato, incolla l'indirizzo.
-              </p>
-            </div>
-            <div className="flex items-start gap-3">
-              <Badge variant="secondary" className="mt-0.5">
-                3
-              </Badge>
-              <p>
-                Conferma i permessi nella schermata che si apre: <span className="font-medium">lettura</span> per
-                consultare gli associati, <span className="font-medium">scrittura</span> per registrarli o modificarli.
-              </p>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
-            <Bot className="mr-2 inline size-4" />
-            Esempi: «quanti associati abbiamo?», «registra Marco Bianchi, nato il 12/04/1990, email
-            marco.bianchi@mail.it», «aggiungi il telefono a Marco Bianchi», «chi ha dati mancanti?».
+          <Textarea
+            readOnly
+            value={PROMPT}
+            aria-label="Prompt per l'assistente"
+            className="font-mono text-sm"
+            onFocus={(event) => event.currentTarget.select()}
+          />
+          <div>
+            <Button variant="secondary" onClick={copyPrompt}>
+              {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+              {copied ? "Copiato" : "Copia prompt"}
+            </Button>
           </div>
         </CardContent>
       </Card>
