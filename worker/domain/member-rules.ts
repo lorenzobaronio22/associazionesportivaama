@@ -222,9 +222,14 @@ export function normalizeBoolean(value: boolean | null | undefined): boolean {
   return value === true;
 }
 
+/** Reads a number or a decimal string ("12,50" or "12.50") as a number. */
+export function readDecimal(value: number | string): number {
+  return typeof value === "number" ? value : Number(String(value).trim().replace(",", "."));
+}
+
 export function normalizeCents(value: number | string | null | undefined, label: string): number | null {
   if (value === null || value === undefined) return null;
-  const amount = typeof value === "number" ? value : Number(String(value).trim().replace(",", "."));
+  const amount = readDecimal(value);
   if (!Number.isFinite(amount) || amount < 0) {
     throw new MemberError(`${label}: importo non valido.`);
   }

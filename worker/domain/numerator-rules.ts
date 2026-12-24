@@ -7,6 +7,7 @@
  * the SPA and the assistant show them verbatim.
  */
 import { DomainError } from "./errors";
+import { readDecimal } from "./member-rules";
 
 /** A rule about the counter itself, not about a field of it. */
 export class NumeratorError extends DomainError {}
@@ -43,7 +44,7 @@ export function normalizeNumeratorValue(value: number | string | null | undefine
     throw new NumeratorError("Indica il valore del numeratore.");
   }
 
-  const parsed = typeof value === "number" ? value : Number(String(value).trim().replace(",", "."));
+  const parsed = readDecimal(value);
   // `Number.isInteger` also rejects NaN and Infinity, so one check is enough.
   if (!Number.isInteger(parsed)) {
     throw new NumeratorError("Il valore del numeratore deve essere un numero intero.");
