@@ -19,9 +19,12 @@ export function formatEuro(cents: number | null | undefined): string {
   return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(cents / 100);
 }
 
+/** The message a failure shows when it carries none of its own. */
+export const GENERIC_ERROR = "Si è verificato un errore. Riprova.";
+
 /** A caught error as the message to show: the API's own, or a generic retry. */
 export function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : "Si è verificato un errore. Riprova.";
+  return error instanceof Error ? error.message : GENERIC_ERROR;
 }
 
 /**

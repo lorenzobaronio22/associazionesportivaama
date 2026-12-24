@@ -4,6 +4,7 @@ import type {
   ServiceCategory,
   VatRegime,
 } from "@/lib/catalog-fields";
+import { GENERIC_ERROR } from "@/lib/format";
 import type { CardTier, CardType, MemberStatus, Ruolo } from "@/lib/member-fields";
 import type { MemberCard } from "@/lib/member-rules";
 import type {
@@ -118,9 +119,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!response.ok) {
-    const fallback = "Si è verificato un errore. Riprova.";
     const body = (await response.json().catch(() => null)) as { message?: string } | null;
-    throw new ApiError(response.status, body?.message ?? fallback);
+    throw new ApiError(response.status, body?.message ?? GENERIC_ERROR);
   }
 
   return (await response.json()) as T;
