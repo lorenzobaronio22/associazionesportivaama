@@ -13,8 +13,6 @@ import {
   assertExpiryOrder,
   normalizeCardTier,
   normalizeDate,
-  normalizeEmail,
-  normalizeName,
   resolveExpiry,
 } from "@/lib/member-rules";
 
@@ -136,16 +134,6 @@ export function cardFormFrom(card: MemberCard): CardForm {
     amount: centsToInput(card.amountCents),
     fee: centsToInput(card.feeCents),
   };
-}
-
-/** The domain's own rule, so an empty name shows the API's message. */
-export function nameErrorOf(name: string): string | null {
-  return ruleMessage(() => normalizeName(name));
-}
-
-/** Empty is allowed; anything else must pass the API's own email rule. */
-export function emailErrorOf(email: string): string | null {
-  return ruleMessage(() => normalizeEmail(email));
 }
 
 export interface CardFieldErrors {

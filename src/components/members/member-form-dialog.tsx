@@ -16,15 +16,14 @@ import {
 import { FieldGroup } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { api, type Member } from "@/lib/api";
-import { messageOf } from "@/lib/format";
+import { messageOf, ruleMessage } from "@/lib/format";
 import {
-  emailErrorOf,
   emptyForm,
   formFrom,
-  nameErrorOf,
   toPayload,
   type MemberForm,
 } from "@/lib/member-form";
+import { normalizeEmail, normalizeName } from "@/lib/member-rules";
 
 export interface MemberFormDialogProps {
   open: boolean;
@@ -81,8 +80,8 @@ export function MemberFormDialog({ open, member, onOpenChange, onSaved }: Member
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    const nameError = nameErrorOf(form.name);
-    const emailError = emailErrorOf(form.email);
+    const nameError = ruleMessage(() => normalizeName(form.name));
+    const emailError = ruleMessage(() => normalizeEmail(form.email));
     setNameError(nameError);
     setEmailError(emailError);
     if (nameError || emailError) return;
