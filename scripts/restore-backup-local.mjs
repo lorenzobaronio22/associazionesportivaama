@@ -4,7 +4,8 @@
  * prints the row count of every table and verifies its foreign keys.
  *
  * `--dev` also replaces the local dev database in `.wrangler/state`, so
- * `npm run dev` serves the backup. That has no undo: stop the dev server first.
+ * `npm run dev` serves the backup, and names any migration the dump has not
+ * applied yet. That has no undo: stop the dev server first.
  *
  * Local files only: no network, no credentials. It stays out of `npm run verify`
  * because a clone has no dump.
@@ -83,6 +84,22 @@ function load(file, sql) {
     process.exit(1);
   }
   return db;
+}
+
+/** Migration files in `drizzle/migrations` that this database has not recorded yet. */
+function pendingMigrations(db) {
+  const applied = new Set();
+  const hasTable = db
+    .prepare("select 1 from sqlite_master where type = 'table' and name = 'd1_migrations'")
+    .get();
+  if (hasTable) {
+    for (const row of db.prepare("select name from d1_migrations").all()) applied.add(row.name);
+  }
+  const dir = join(root, "drizzle", "migrations");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => name.endsWith(".sql") && !applied.has(name))
+    .sort();
 }
 
 /** Row count per table and the foreign-key check. False when the dump is not sound. */
@@ -171,9 +188,15 @@ const dev = load(file, sql);
 
 const removedKeys = clearJwks(dev);
 const devOk = summarise(dev);
+const pending = pendingMigrations(dev);
 dev.close();
 reportJwks(removedKeys);
 
 console.log("`npm run dev` now serves this backup.");
 console.log("Empty local database again: rm -rf .wrangler/state && npm run db:migrate:local");
+if (pending.length > 0) {
+  console.warn("");
+  console.warn(`${pending.length} migration(s) pending on this dump: ${pending.join(", ")}`);
+  console.warn("Run `npm run db:migrate:local` before `npm run dev`.");
+}
 process.exit(devOk ? 0 : 1);
