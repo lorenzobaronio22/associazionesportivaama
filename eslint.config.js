@@ -36,12 +36,12 @@ const DOMAIN_STAYS_NODE_PURE =
 
 const SPA_SHARES_RULES_ONLY =
   "The SPA may import only the pure rule modules in worker/domain, through " +
-  "their src/lib re-exports: auth-errors, catalog-fields, edition-link-rules, " +
-  "member-fields, member-rules, numerator-rules, password-rules, wire. Anything else under " +
-  "worker/ drags D1, Drizzle or Hono into the browser bundle and the SPA build breaks. Put " +
-  "the shared logic in src/lib instead — and if a new rule module genuinely " +
-  "belongs to both sides, add it to this allowlist deliberately in " +
-  "eslint.config.js.";
+  "their src/lib re-exports: auth-errors, catalog-fields, catalog-rules, " +
+  "edition-link-rules, member-fields, member-rules, numerator-rules, " +
+  "password-rules, wire. Anything else under worker/ drags D1, Drizzle or " +
+  "Hono into the browser bundle and the SPA build breaks. Put the shared logic " +
+  "in src/lib instead — and if a new rule module genuinely belongs to both " +
+  "sides, add it to this allowlist deliberately in eslint.config.js.";
 
 export default [
   {
@@ -129,7 +129,7 @@ export default [
           patterns: [
             {
               regex:
-                "(?:^|[/@])worker/(?!domain/(?:auth-errors|catalog-fields|edition-link-rules|member-fields|member-rules|numerator-rules|password-rules|wire)$)",
+                "(?:^|[/@])worker/(?!domain/(?:auth-errors|catalog-fields|catalog-rules|edition-link-rules|member-fields|member-rules|numerator-rules|password-rules|wire)$)",
               message: SPA_SHARES_RULES_ONLY,
             },
           ],

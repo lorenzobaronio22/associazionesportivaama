@@ -24,6 +24,7 @@ import {
   normalizeEditionDate,
   normalizeEditionLocation,
   normalizeEditionPrice,
+  normalizeEditionStart,
   normalizeEditionTitle,
   normalizeIssuer,
   type EditionInput,
@@ -75,8 +76,7 @@ export function editionStore(db: AppDb) {
       const service = await readServiceOrThrow(db, serviceId);
       assertServiceEditable(service.deletedAt);
 
-      const startsOn = normalizeEditionDate(input.startsOn, "Data dell'edizione");
-      if (!startsOn) throw new CatalogError("Indica la data dell'edizione.");
+      const startsOn = normalizeEditionStart(input.startsOn);
       const endsOn = normalizeEditionDate(input.endsOn, "Fine dell'edizione");
       assertEditionOrder(startsOn, endsOn);
 
@@ -140,9 +140,8 @@ export function editionStore(db: AppDb) {
       }
 
       const startsOn = hasField(input, "startsOn")
-        ? normalizeEditionDate(input.startsOn, "Data dell'edizione")
+        ? normalizeEditionStart(input.startsOn)
         : existing.startsOn;
-      if (!startsOn) throw new CatalogError("Indica la data dell'edizione.");
 
       const endsOn = hasField(input, "endsOn")
         ? normalizeEditionDate(input.endsOn, "Fine dell'edizione")

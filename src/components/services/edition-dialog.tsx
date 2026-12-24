@@ -22,8 +22,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { api, type EditionInput } from "@/lib/api";
-import { messageOf, readCents } from "@/lib/format";
 import { ISSUERS, ISSUER_LABELS, type Issuer } from "@/lib/catalog-fields";
+import { normalizeEditionStart } from "@/lib/catalog-rules";
+import { messageOf, readCents, ruleMessage } from "@/lib/format";
 import type { EditionForm } from "@/lib/service-form";
 
 export interface EditionDialogProps {
@@ -60,13 +61,16 @@ function EditionFields({
   onSaved: () => Promise<void>;
 }) {
   const [form, setForm] = useState<EditionForm>(initial);
+  const [startError, setStartError] = useState<string | null>(null);
   const [priceError, setPriceError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function save() {
+    const startProblem = ruleMessage(() => normalizeEditionStart(form.startsOn));
     const price = readCents(form.price, "Prezzo");
+    setStartError(startProblem);
     setPriceError(price.error);
-    if (price.error) return;
+    if (startProblem || price.error) return;
 
     setBusy(true);
     try {
@@ -105,14 +109,20 @@ function EditionFields({
           />
           <FieldDescription>Facoltativo: compare accanto alla data.</FieldDescription>
         </Field>
-        <Field>
+        <Field data-invalid={startError ? true : undefined}>
           <FieldLabel htmlFor="edition-start">Primo giorno</FieldLabel>
           <Input
             id="edition-start"
             type="date"
+            aria-invalid={startError ? true : undefined}
+            aria-describedby={startError ? "edition-start-error" : undefined}
             value={form.startsOn}
-            onChange={(event) => setForm({ ...form, startsOn: event.target.value })}
+            onChange={(event) => {
+              setStartError(null);
+              setForm({ ...form, startsOn: event.target.value });
+            }}
           />
+          {startError && <FieldError id="edition-start-error">{startError}</FieldError>}
         </Field>
         <Field>
           <FieldLabel htmlFor="edition-end">Ultimo giorno</FieldLabel>

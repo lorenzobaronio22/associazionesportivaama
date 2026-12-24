@@ -37,7 +37,9 @@ levels: service → edition → participation.
 1. Sidebar **Servizi** → `/servizi`, heading **Servizi**.
 2. **Nuovo servizio** (top right, or in the empty state) → dialog **Nuovo
    servizio**: `#service-name`, `#service-category`, `#service-description` →
-   **Salva**.
+   **Salva**. An empty name shows **Il nome del servizio è obbligatorio.** inline
+   under `#service-name` (`aria-invalid`, `aria-describedby`
+   `service-name-error`), not as a toast.
 3. Select the service card → the detail card with **Modifica <nome>** /
    **Archivia <nome>** and the **Edizioni** / **Archiviate** tabs. In a narrow
    window the detail replaces the list and **Tutti i servizi** returns to it.
@@ -47,7 +49,9 @@ levels: service → edition → participation.
    while pressed), each with **Ripristina <nome>**.
 4. **Nuova edizione** → dialog **Nuova edizione**: `#edition-title` (optional),
    `#edition-start` (required), `#edition-end`, `#edition-location`,
-   `#edition-issuer`, `#edition-price` → **Salva**.
+   `#edition-issuer`, `#edition-price` → **Salva**. An empty `#edition-start`
+   shows **Indica la data dell'edizione.** inline under the field (`aria-invalid`,
+   `aria-describedby` `edition-start-error`), not as a toast.
 5. On an edition row, **Iscritti** opens the roster dialog **Iscritti — <service>**.
    Tab **Iscrivi** → `#enrol-member` (combobox), `#enrol-kind`, `#enrol-amount`,
    `#enrol-notes` → **Iscrivi**.

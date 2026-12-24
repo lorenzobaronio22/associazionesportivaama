@@ -10,18 +10,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { api, type ServiceInput } from "@/lib/api";
-import { messageOf } from "@/lib/format";
 import {
   SERVICE_CATEGORIES,
   SERVICE_CATEGORY_LABELS,
   type ServiceCategory,
 } from "@/lib/catalog-fields";
+import { normalizeServiceName } from "@/lib/catalog-rules";
+import { messageOf, ruleMessage } from "@/lib/format";
 import type { ServiceForm } from "@/lib/service-form";
 
 export interface ServiceDialogProps {
@@ -63,9 +64,14 @@ function ServiceFields({
   onSaved: () => Promise<void>;
 }) {
   const [form, setForm] = useState<ServiceForm>(initial);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function save() {
+    const nameProblem = ruleMessage(() => normalizeServiceName(form.name));
+    setNameError(nameProblem);
+    if (nameProblem) return;
+
     setBusy(true);
     try {
       const payload: ServiceInput = {
@@ -87,16 +93,22 @@ function ServiceFields({
   return (
     <>
       <FieldGroup className="grid gap-3">
-        <Field>
+        <Field data-invalid={nameError ? true : undefined}>
           <FieldLabel htmlFor="service-name">Nome</FieldLabel>
           <Input
             id="service-name"
             autoFocus
             maxLength={80}
+            aria-invalid={nameError ? true : undefined}
+            aria-describedby={nameError ? "service-name-error" : undefined}
             value={form.name}
-            onChange={(event) => setForm({ ...form, name: event.target.value })}
+            onChange={(event) => {
+              setNameError(null);
+              setForm({ ...form, name: event.target.value });
+            }}
             placeholder="Retreat sul Lago Maggiore"
           />
+          {nameError && <FieldError id="service-name-error">{nameError}</FieldError>}
         </Field>
         <Field>
           <FieldLabel htmlFor="service-category">Categoria</FieldLabel>

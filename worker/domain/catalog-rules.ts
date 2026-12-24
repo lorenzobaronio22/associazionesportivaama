@@ -79,6 +79,15 @@ export function normalizeEditionDate(
   return normalizeDate(value, label, { allowFuture: true });
 }
 
+export const EDITION_DATE_REQUIRED = "Indica la data dell'edizione.";
+
+/** The edition's first day: required, normalized like the API stores it. */
+export function normalizeEditionStart(value: string | null | undefined): string {
+  const startsOn = normalizeEditionDate(value, "Data dell'edizione");
+  if (!startsOn) throw new CatalogError(EDITION_DATE_REQUIRED);
+  return startsOn;
+}
+
 export function assertEditionOrder(startsOn: string, endsOn: string | null): void {
   if (endsOn && endsOn < startsOn) {
     throw new CatalogError("La fine dell'edizione non può precedere l'inizio.");

@@ -62,7 +62,7 @@ open `add <name> --diff` and port the part that matters.
 | `npm run rollback` | Roll the deployed Worker back one version; `-- <VERSION_ID>` picks an older one |
 | `npm run db:bookmark` | Print the current D1 Time Travel bookmark and its restore command; remote only, so it takes no `--remote` |
 | `npm run db:backup` | Export the remote D1 to `backups/iam-app-<date>.sql` (gitignored, holds personal data) |
-| `npm run db:check-backup` | Check the newest dump: row count per table and foreign keys. `-- --dev` also replaces the local dev D1 in `.wrangler/state` (no undo) and clears `jwks`, whose key the local secret cannot decrypt. `-- --clear-keys` clears only `jwks` in the local dev D1, for a restore loaded another way. Local files only, so it stays out of `verify` |
+| `npm run db:check-backup` | Check the newest dump: row count per table and foreign keys. `-- --dev` also replaces the local dev D1 in `.wrangler/state` (no undo) and clears `jwks`, whose key the local secret cannot decrypt. It warns when the dump still has pending migrations. `-- --clear-keys` clears only `jwks` in the local dev D1, for a restore loaded another way. Local files only, so it stays out of `verify` |
 
 `npm run typecheck` is incremental and can pass off a stale `tsbuildinfo`.
 After moving code between files, `npx tsc -b --force` is the trustworthy form.
@@ -97,11 +97,11 @@ messages name the rule and the fix, so a failure is a correction, not a puzzle.
   and the pure rules here must stay unit-testable in node. `../env` and
   `../types` stay allowed — `access.ts` reads config values, type-only.
 - `src/**` may not import `worker/**` except `auth-errors`, `catalog-fields`,
-  `edition-link-rules`, `member-fields`, `member-rules`, `numerator-rules`,
-  `password-rules` and `wire`, through their `src/lib/*` re-exports. Those eight
-  are exactly what `tsconfig.app.json` compiles. Sharing anything else with the
-  browser is a new entry in the zone, which is a deliberate edit — not a new
-  import.
+  `catalog-rules`, `edition-link-rules`, `member-fields`, `member-rules`,
+  `numerator-rules`, `password-rules` and `wire`, through their `src/lib/*`
+  re-exports. Those nine are exactly what `tsconfig.app.json` compiles. Sharing
+  anything else with the browser is a new entry in the zone, which is a
+  deliberate edit — not a new import.
 
 `size` runs `scripts/check-file-size.mjs`: no source file over 400 lines. The
 files already over it are listed there with their reason, and the list only

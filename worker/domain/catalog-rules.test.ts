@@ -8,6 +8,7 @@ import {
   normalizeEditionDate,
   normalizeEditionLocation,
   normalizeEditionPrice,
+  normalizeEditionStart,
   normalizeEditionTitle,
   normalizeIssuer,
   normalizeServiceCategory,
@@ -84,6 +85,24 @@ describe("normalizeEditionDate", () => {
 
   it("treats an empty value as absent", () => {
     expect(normalizeEditionDate("", "Fine dell'edizione")).toBeNull();
+  });
+});
+
+describe("normalizeEditionStart", () => {
+  it.each(["", "   ", null, undefined])("rejects %j as missing", (value) => {
+    expectError(() => normalizeEditionStart(value), "Indica la data dell'edizione.");
+  });
+
+  it("accepts ISO and Italian dates", () => {
+    expect(normalizeEditionStart("2027-04-14")).toBe("2027-04-14");
+    expect(normalizeEditionStart("14/04/2027")).toBe("2027-04-14");
+  });
+
+  it("keeps the format message for a malformed date", () => {
+    expectError(
+      () => normalizeEditionStart("14 aprile 2027"),
+      "Data dell'edizione: usa il formato gg/mm/aaaa.",
+    );
   });
 });
 
