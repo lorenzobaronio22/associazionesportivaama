@@ -10,7 +10,7 @@ file changes in the same commit (see the `AGENTS.md` table).
 | Tessere | [`tessere.md`](tessere.md) | **Modifica …** on a member, section **Tessere** | add an AMA card, see *in corso* instead of *senza tessera* |
 | Servizi | [`servizi.md`](servizi.md) | sidebar **Servizi** (`/servizi`) | add an edition to a service and enrol a member; archive the edition, then the service, and restore it from **Archiviati** |
 | Numeratori | [`numeratori.md`](numeratori.md) | sidebar **Numeratori** (`/numeratori`) | create a counter, see it in the list, consume it from a card |
-| Connessioni AI | [`connessioni-ai.md`](connessioni-ai.md) | sidebar **Connessioni AI** (`/connessioni`) | the endpoint string is right and recent activity lists your own write |
+| Connessioni AI | [`connessioni-ai.md`](connessioni-ai.md) | sidebar **Connessioni AI** (`/connessioni`) | the prompt names the production endpoint and recent activity lists your own write |
 
 Prerequisites for every feature: Launch + Doctor from `../SKILL.md`, and a
 session (on a local origin, sign-up accepts any address while `ALLOWED_EMAILS`

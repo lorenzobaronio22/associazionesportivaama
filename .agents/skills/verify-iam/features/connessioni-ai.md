@@ -1,7 +1,7 @@
 # Connessioni AI
 
-The page that hands a person the MCP endpoint and shows every recorded write,
-whoever made it.
+The page that gives a person the prompt naming the MCP endpoint and shows every
+recorded write, whoever made it.
 
 ## Sub-features
 
@@ -37,6 +37,8 @@ whoever made it.
 
 - The prompt names the production endpoint
   (`https://iam-app.lorenzo-baronio.workers.dev/mcp`), not the current origin.
+  The text is hardcoded in `src/pages/connections.tsx`, so it does not change
+  with a preview deployment's host or with `wrangler.jsonc`'s `APP_URL`.
 - **The MCP tool surface is `verified-unreachable` from the browser alone.** It
   needs a real MCP client that completes OAuth 2.1 + PKCE with consent; do not
   synthesize a token, hit `/mcp` with a hand-made header, or call the tool
@@ -44,9 +46,6 @@ whoever made it.
 - `/mcp` answers every non-POST method with 405 and `Allow: POST` — that is the
   `/api` contract's sibling and is covered by `worker/routes/http.test.ts`, not
   by a browser journey.
-- The endpoint shown is the **current origin**, so on a preview deployment it
-  reads that deployment's host: comparing it to `wrangler.jsonc`'s `APP_URL` on
-  localhost is a mistake.
 - Copy uses the clipboard API; a headless context may refuse it. A refused
   write shows the toast *Copia non riuscita. Seleziona il testo e copialo a
   mano.* and the button does not switch to **Copiato**

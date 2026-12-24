@@ -6,7 +6,7 @@ the **service catalogue** (services, their dated editions and who is registered,
 with the contribution and the VAT regime of each participation).
 Everything is designed
 so that the same operations are available to a human through the web UI and to
-an AI assistant (ChatGPT, Claude) through MCP.
+an AI assistant (Claude or another MCP-capable assistant) through MCP.
 
 Italian UI copy, English code.
 
@@ -262,17 +262,21 @@ reply).
 
 Changing the password drops the browser sessions. It does **not** delete the
 MCP refresh tokens of connected assistants: their `session_id` is set to `NULL`
-instead of being deleted. Revoke an assistant from **Connessioni AI** if that is
+instead of being deleted. The page has no revoke button: to revoke an assistant,
+follow the revocation step in **Connecting an AI assistant** below, if that is
 why the password is being changed.
 
 ## Connecting an AI assistant
 
-Under **Connessioni AI** the app offers a copy-paste prompt that names the
-production connection URL (`https://iam-app.lorenzo-baronio.workers.dev/mcp`)
-and asks the assistant to set it up or explain how:
+Under **Connessioni AI** the page shows one read-only prompt and a **Copia
+prompt** button. The prompt names the production MCP endpoint
+(`https://iam-app.lorenzo-baronio.workers.dev/mcp`) and asks the assistant to
+add the server, or to explain step by step how to do it and how to check that
+it works. Paste it into the assistant's chat: Claude (web or desktop) is the
+most supported option, and any other MCP-capable assistant works too.
 
-It speaks OAuth 2.1 with PKCE and publishes RFC 9728 protected resource
-metadata, so ChatGPT and Claude discover the authorization server on their own:
+The server speaks OAuth 2.1 with PKCE and publishes RFC 9728 protected resource
+metadata, so the assistant discovers the authorization server on its own:
 
 - `GET /.well-known/oauth-protected-resource/mcp`
 - `GET /.well-known/oauth-authorization-server/api/auth`
@@ -283,8 +287,13 @@ also enabled as a fallback for clients that do not implement CIMD yet. Either
 way the user must sign in and approve the requested scopes on `/consent`, and
 the granted scopes are bound into the access token.
 
+The prompt is hardcoded in `src/pages/connections.tsx` and names the
+production endpoint. If `APP_URL` changes (for example to a custom domain),
+update the prompt text there too.
+
 To revoke an assistant, remove its row from `oauth_client` (or clear
-`oauth_consent` for that client) and its refresh tokens stop working.
+`oauth_consent` for that client) and its refresh tokens stop working. The page
+has no revoke button yet.
 
 ## Deploy to your own Cloudflare account
 
