@@ -10,6 +10,7 @@ import {
   MemberError,
   assertExpiryOrder,
   cardLabel,
+  cardStartsOn,
   cardSummary,
   diffRecorder,
   formatChanges,
@@ -55,10 +56,10 @@ async function assertCardPeriodFree(
     .from(memberCards)
     .where(and(eq(memberCards.memberId, memberId), eq(memberCards.type, type)));
 
-  const start = issuedOn ?? "0000-01-01";
+  const start = cardStartsOn(issuedOn);
   const overlapping = rows.find(
     (row) =>
-      row.id !== ignoreCardId && (row.issuedOn ?? "0000-01-01") <= expiresOn && start <= row.expiresOn,
+      row.id !== ignoreCardId && cardStartsOn(row.issuedOn) <= expiresOn && start <= row.expiresOn,
   );
   if (overlapping) {
     throw new MemberError(

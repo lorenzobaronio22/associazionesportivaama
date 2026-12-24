@@ -17,6 +17,7 @@ import { DomainError } from "./errors";
 import type { CardTier, CardType, MemberStatus } from "./member-fields";
 import {
   cardLabel,
+  cardStartsOn,
   choiceOf,
   formatItDate,
   hasField,
@@ -75,7 +76,7 @@ export function isCardValidOn(
   card: Pick<CardEvidence, "issuedOn" | "expiresOn">,
   date: string,
 ): boolean {
-  const start = card.issuedOn ?? "0000-01-01";
+  const start = cardStartsOn(card.issuedOn);
   return start <= date && date <= card.expiresOn;
 }
 

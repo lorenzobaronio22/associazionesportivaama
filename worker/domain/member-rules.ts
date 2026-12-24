@@ -288,6 +288,11 @@ export function assertExpiryOrder(issuedOn: string | null, expiresOn: string): v
   }
 }
 
+/** A card with no issue date counts as valid from the beginning. */
+export function cardStartsOn(issuedOn: string | null): string {
+  return issuedOn ?? "0000-01-01";
+}
+
 export function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
