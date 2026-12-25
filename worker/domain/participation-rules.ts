@@ -144,8 +144,8 @@ export function resolveAmount(
   kind: ContributionKind,
   value: number | string | null | undefined,
 ): number | null {
-  if (kind !== "free") return normalizeCents(value, "Importo");
   const amount = normalizeCents(value, "Importo");
+  if (kind !== "free") return amount;
   if (amount !== null && amount !== 0) {
     throw new ParticipationError("Una partecipazione gratuita deve avere importo 0.");
   }
