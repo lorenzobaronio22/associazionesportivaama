@@ -12,10 +12,8 @@ import {
   type VatRegime,
 } from "./catalog-fields";
 import { orNotFound } from "./errors";
-import { readMemberOrThrow } from "./member-records";
+import { readWritableMember } from "./member-records";
 import {
-  ARCHIVED_MEMBER,
-  MemberError,
   diffRecorder,
   formatChanges,
   formatEuro,
@@ -106,9 +104,12 @@ export function participationStore(db: AppDb) {
    * own reader so the documents the rule sees are the ones the screen shows.
    */
   const membershipOf = async (memberId: string) => {
-    const { name, status, joinedAt, deletedAt, cards } = await readMemberOrThrow(db, memberId);
-    if (deletedAt) throw new MemberError(ARCHIVED_MEMBER);
-    return { member: { status, joinedAt, deletedAt }, cards, name };
+    const member = await readWritableMember(db, memberId);
+    return {
+      member: { status: member.status, joinedAt: member.joinedAt, deletedAt: member.deletedAt },
+      cards: member.cards,
+      name: member.name,
+    };
   };
 
   /**

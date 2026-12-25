@@ -5,7 +5,6 @@ import { recordAudit, type Actor } from "./audit";
 import { NotFoundError } from "./errors";
 import { CARD_TIER_LABELS, CARD_TYPE_LABELS, type CardType } from "./member-fields";
 import {
-  ARCHIVED_MEMBER,
   CARD_NOT_FOUND,
   MemberError,
   assertExpiryOrder,
@@ -25,7 +24,7 @@ import {
   type FieldChange,
   type MemberCard,
 } from "./member-rules";
-import { readMemberOrThrow, type Member } from "./member-records";
+import { readMemberOrThrow, readWritableMember, type Member } from "./member-records";
 import { activeNumeratorFor } from "./numerators";
 import { planCardNumber } from "./numerator-rules";
 
@@ -75,16 +74,6 @@ async function assertCardPeriodFree(
  * member and an archived record is refused the same way every time.
  */
 export function memberCardStore(db: AppDb) {
-  /**
-   * The member a card write targets. An archived record is refused here rather
-   * than amended, so every card method gets the same answer.
-   */
-  const cardHolder = async (memberId: string): Promise<Member> => {
-    const member = await readMemberOrThrow(db, memberId);
-    if (member.deletedAt) throw new MemberError(ARCHIVED_MEMBER);
-    return member;
-  };
-
   /** The card a write targets, read off the member's own history. */
   const cardOf = (member: Member, cardId: string): MemberCard => {
     const card = member.cards.find((item) => item.id === cardId);
@@ -94,7 +83,7 @@ export function memberCardStore(db: AppDb) {
 
   return {
     async addCard(memberId: string, input: CardInput, actor: Actor): Promise<Member> {
-      await cardHolder(memberId);
+      await readWritableMember(db, memberId);
 
       const type = normalizeCardType(input.type);
       const tier = normalizeCardTier(input.tier, type);
@@ -166,7 +155,7 @@ export function memberCardStore(db: AppDb) {
     },
 
     async updateCard(memberId: string, cardId: string, input: CardInput, actor: Actor): Promise<Member> {
-      const member = await cardHolder(memberId);
+      const member = await readWritableMember(db, memberId);
       const card = cardOf(member, cardId);
 
       const type = input.type === undefined || input.type === null ? card.type : normalizeCardType(input.type);
@@ -223,7 +212,7 @@ export function memberCardStore(db: AppDb) {
 
     /** Removing a card fixes a data-entry mistake; the audit log keeps the detail. */
     async removeCard(memberId: string, cardId: string, actor: Actor): Promise<Member> {
-      const member = await cardHolder(memberId);
+      const member = await readWritableMember(db, memberId);
       const card = cardOf(member, cardId);
 
       await db.delete(memberCards).where(eq(memberCards.id, card.id));

@@ -3,7 +3,9 @@ import type { AppDb } from "../db";
 import { memberCards, members } from "../db/schema";
 import { orNotFound } from "./errors";
 import {
+  ARCHIVED_MEMBER,
   MEMBER_NOT_FOUND,
+  MemberError,
   isoDateTime,
   missingFieldsOf,
   renewalOf,
@@ -73,6 +75,16 @@ export async function readMember(db: AppDb, id: string): Promise<Member | null> 
 /** A member that vanished mid-request is a 404, never a 500. */
 export function readMemberOrThrow(db: AppDb, id: string): Promise<Member> {
   return orNotFound(readMember(db, id), MEMBER_NOT_FOUND);
+}
+
+/**
+ * The member a write targets: an archived record is refused here rather than
+ * amended, so every write path gives the same answer.
+ */
+export async function readWritableMember(db: AppDb, id: string): Promise<Member> {
+  const member = await readMemberOrThrow(db, id);
+  if (member.deletedAt) throw new MemberError(ARCHIVED_MEMBER);
+  return member;
 }
 
 export async function loadCards(
