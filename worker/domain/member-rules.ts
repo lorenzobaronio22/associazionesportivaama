@@ -65,6 +65,9 @@ export interface MemberInput {
 
 export class MemberError extends DomainError {}
 
+/** The message a failure shows when it carries none of its own. */
+export const GENERIC_ERROR = "Si è verificato un errore. Riprova.";
+
 export const MEMBER_NOT_FOUND = "Associato non trovato.";
 export const CARD_NOT_FOUND = "Tessera non trovata.";
 

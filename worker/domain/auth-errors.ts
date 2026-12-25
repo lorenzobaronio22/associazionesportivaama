@@ -1,4 +1,4 @@
-import { normalizeEmail } from "./member-rules";
+import { GENERIC_ERROR, normalizeEmail } from "./member-rules";
 import { PASSWORD_TOO_SHORT } from "./password-rules";
 
 /**
@@ -35,7 +35,7 @@ export function emailFieldError(email: string): string | null {
     normalizeEmail(email);
     return null;
   } catch (error) {
-    return error instanceof Error ? error.message : "Si è verificato un errore. Riprova.";
+    return error instanceof Error ? error.message : GENERIC_ERROR;
   }
 }
 

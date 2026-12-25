@@ -8,6 +8,7 @@
  * renewal rule that reads it, and the SPA types its responses with it.
  */
 export {
+  GENERIC_ERROR,
   assertExpiryOrder,
   normalizeCardTier,
   normalizeCents,

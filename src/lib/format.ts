@@ -1,4 +1,6 @@
-import { normalizeCents } from "@/lib/member-rules";
+import { GENERIC_ERROR, normalizeCents } from "@/lib/member-rules";
+
+export { GENERIC_ERROR };
 
 /** Timestamps (createdAt, audit rows): date and time. */
 export function formatDate(value: string): string {
@@ -18,9 +20,6 @@ export function formatEuro(cents: number | null | undefined): string {
   if (cents === null || cents === undefined) return "—";
   return new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(cents / 100);
 }
-
-/** The message a failure shows when it carries none of its own. */
-export const GENERIC_ERROR = "Si è verificato un errore. Riprova.";
 
 /** A caught error as the message to show: the API's own, or a generic retry. */
 export function messageOf(error: unknown): string {
