@@ -228,5 +228,3 @@ export function memberCardStore(db: AppDb) {
     },
   };
 }
-
-export type MemberCardStore = ReturnType<typeof memberCardStore>;
