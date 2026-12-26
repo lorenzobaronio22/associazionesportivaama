@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { INVALID_RESET_LINK, RESET_FAILED } from "@/lib/auth-errors";
 import { authClient } from "@/lib/auth-client";
 import {
   isPasswordLongEnough,
@@ -57,11 +58,7 @@ export default function ResetPasswordPage() {
 
     if (error) {
       // Only the server knows whether the link is spent: that stays a toast.
-      toast.error(
-        error.status === 400
-          ? "Il link è scaduto o è già stato usato. Richiedine uno nuovo."
-          : "Reimpostazione non riuscita. Riprova più tardi.",
-      );
+      toast.error(error.status === 400 ? INVALID_RESET_LINK : RESET_FAILED);
       return;
     }
 

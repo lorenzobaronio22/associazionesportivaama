@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { emailFieldError } from "@/lib/auth-errors";
+import { emailFieldError, RESET_REQUEST_FAILED, TOO_MANY_ATTEMPTS } from "@/lib/auth-errors";
 import { authClient } from "@/lib/auth-client";
 
 /**
@@ -40,11 +40,7 @@ export default function ForgotPasswordPage() {
     setPending(false);
 
     if (error) {
-      toast.error(
-        error.status === 429
-          ? "Troppe richieste. Riprova tra qualche minuto."
-          : "Invio non riuscito. Riprova più tardi.",
-      );
+      toast.error(error.status === 429 ? TOO_MANY_ATTEMPTS : RESET_REQUEST_FAILED);
       return;
     }
 

@@ -23,6 +23,9 @@ export const TOO_MANY_ATTEMPTS = "Troppe richieste. Riprova tra qualche minuto."
 export const SIGN_IN_FAILED = "Accesso non riuscito. Riprova più tardi.";
 export const SIGN_UP_FAILED = "Registrazione non riuscita. Riprova più tardi.";
 export const EMAIL_REQUIRED = "Inserisci la tua email.";
+export const RESET_REQUEST_FAILED = "Invio non riuscito. Riprova più tardi.";
+export const INVALID_RESET_LINK = "Il link è scaduto o è già stato usato. Richiedine uno nuovo.";
+export const RESET_FAILED = "Reimpostazione non riuscita. Riprova più tardi.";
 
 /**
  * The email field of the auth forms: same rule and messages as the member
