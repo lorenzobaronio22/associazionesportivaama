@@ -269,8 +269,8 @@ why the password is being changed.
 ## Connecting an AI assistant
 
 Under **Connessioni AI** the page shows one read-only prompt and a **Copia
-prompt** button. The prompt names the production MCP endpoint
-(`https://iam-app.lorenzo-baronio.workers.dev/mcp`) and asks the assistant to
+prompt** button. The prompt names the MCP endpoint built from `APP_URL`
+(`https://gest.associazionesportivaama.org/mcp` in production) and asks the assistant to
 add the server, or to explain step by step how to do it and how to check that
 it works. Paste it into the assistant's chat: Claude (web or desktop) is the
 most supported option, and any other MCP-capable assistant works too.
@@ -287,9 +287,8 @@ also enabled as a fallback for clients that do not implement CIMD yet. Either
 way the user must sign in and approve the requested scopes on `/consent`, and
 the granted scopes are bound into the access token.
 
-The prompt is hardcoded in `src/pages/connections.tsx` and names the
-production endpoint. If `APP_URL` changes (for example to a custom domain),
-update the prompt text there too.
+The page reads the origin from `/api/config`, which returns the Worker's
+`APP_URL`; no page hardcodes the domain. Changing `APP_URL` changes the prompt.
 
 To revoke an assistant, remove its row from `oauth_client` (or clear
 `oauth_consent` for that client) and its refresh tokens stop working. The page

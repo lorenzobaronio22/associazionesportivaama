@@ -10,17 +10,24 @@ import { Textarea } from "@/components/ui/textarea";
 import { api, type Activity } from "@/lib/api";
 import { formatDate, messageOf } from "@/lib/format";
 
-const PROMPT = `Voglio collegare questo server MCP remoto, che richiede l'autenticazione:
-https://iam-app.lorenzo-baronio.workers.dev/mcp
+function buildPrompt(appUrl: string): string {
+  return `Voglio collegare questo server MCP remoto, che richiede l'autenticazione:
+${appUrl}/mcp
 
 Se non puoi aggiungerlo tu, spiegami passo passo, in modo semplice, come farlo e come verificare che funzioni.`;
+}
 
 export default function ConnectionsPage() {
   const [copied, setCopied] = useState(false);
+  const [appUrl, setAppUrl] = useState<string | null>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    api
+      .getConfig()
+      .then(({ appUrl: url }) => setAppUrl(url))
+      .catch((error: unknown) => toast.error(messageOf(error)));
     api
       .listActivity()
       .then(({ activity: list }) => setActivity(list))
@@ -28,9 +35,11 @@ export default function ConnectionsPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  const prompt = appUrl ? buildPrompt(appUrl) : "";
+
   async function copyPrompt() {
     try {
-      await navigator.clipboard.writeText(PROMPT);
+      await navigator.clipboard.writeText(prompt);
     } catch {
       toast.error("Copia non riuscita. Seleziona il testo e copialo a mano.");
       return;
@@ -60,13 +69,13 @@ export default function ConnectionsPage() {
         <CardContent className="grid gap-4">
           <Textarea
             readOnly
-            value={PROMPT}
+            value={prompt}
             aria-label="Prompt per l'assistente"
             className="font-mono text-sm"
             onFocus={(event) => event.currentTarget.select()}
           />
           <div>
-            <Button variant="secondary" onClick={copyPrompt}>
+            <Button variant="secondary" onClick={copyPrompt} disabled={!appUrl}>
               {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
               {copied ? "Copiato" : "Copia prompt"}
             </Button>

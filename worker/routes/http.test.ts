@@ -127,6 +127,14 @@ describe("the app error contract", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true });
   });
+
+  it("serves the public origin from /api/config", async () => {
+    const response = await app.request("/api/config", {}, testEnv());
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(await response.json()).toEqual({ appUrl: "http://localhost:3000" });
+  });
 });
 
 describe("routing", () => {

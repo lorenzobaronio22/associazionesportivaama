@@ -145,6 +145,9 @@ function withQuery(path: string, params: Record<string, string | undefined>): st
 }
 
 export const api = {
+  getConfig() {
+    return request<{ appUrl: string }>("/api/config");
+  },
   listMembers(query?: string, includeFormer = false) {
     const term = query?.trim();
     return request<{ members: Member[] }>(

@@ -170,6 +170,9 @@ app.route("/api", participationRoutes);
 
 app.get("/api/health", (c) => c.json({ ok: true }));
 
+// The public origin the SPA shows to the user, so no page hardcodes it.
+app.get("/api/config", (c) => c.json({ appUrl: c.env.APP_URL }));
+
 // Unknown API paths answer JSON. `app.notFound` alone cannot cover them: the
 // `app.all("*")` at the end matches every path, so Hono never reaches its
 // not-found handler. This route catches what the API routes above did not.
