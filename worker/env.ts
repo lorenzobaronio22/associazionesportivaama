@@ -1,5 +1,5 @@
 /**
- * Cloudflare bindings and non-secret runtime configuration.
+ * Cloudflare bindings, runtime configuration and secrets.
  * `wrangler types` generates the ambient `D1Database`/`Fetcher` types.
  */
 export interface Env {
@@ -10,11 +10,11 @@ export interface Env {
   /** Comma-separated emails allowed to sign up. Empty disables sign-up outside localhost. */
   ALLOWED_EMAILS: string;
   BETTER_AUTH_SECRET: string;
-  /** Sender of transactional email, e.g. `IAM <no-reply@mail.example.com>`. */
+  /** Sender of transactional email, e.g. `IAM <no-reply@mail.example.com>`. It must be on a domain verified in Resend. */
   EMAIL_FROM: string;
   /**
-   * Workers `send_email` binding. Optional so node tests, and any runtime where
-   * the binding is missing, still typecheck: `sendEmail` handles its absence.
+   * Resend API key (`re_…`). Optional so node tests, and any runtime where the
+   * secret is missing, still typecheck: `sendEmail` handles its absence.
    */
-  EMAIL?: SendEmail;
+  RESEND_API_KEY?: string;
 }

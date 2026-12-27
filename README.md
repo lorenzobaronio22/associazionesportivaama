@@ -189,8 +189,9 @@ npm run dev                # http://127.0.0.1:5173
 `npm run dev` runs the SPA and the Worker together in workerd. Local D1 data
 lives in `.wrangler/state`; delete that folder to start from zero.
 
-Secrets for local dev live in `.dev.vars` (gitignored). `APP_URL` and
-`ALLOWED_EMAILS` are non-secret `vars` in `wrangler.jsonc`.
+Secrets for local dev live in `.dev.vars` (gitignored): `BETTER_AUTH_SECRET` and
+`RESEND_API_KEY`. `APP_URL`, `ALLOWED_EMAILS` and `EMAIL_FROM` are non-secret
+`vars` in `wrangler.jsonc`.
 
 **Sign-up policy** (`worker/domain/access.ts`): on `http://localhost` /
 `http://127.0.0.1` any email can register; anywhere else only the addresses in
@@ -209,56 +210,39 @@ and forwards to the SPA page given as `redirectTo`, which is why the page has to
 exist. An address with no account gets exactly the same answer as one that
 exists.
 
-`worker/email.ts` sends through the Workers `send_email` binding (`EMAIL`), from
-`EMAIL_FROM`. A failure is logged (`E_SENDER_DOMAIN_NOT_AVAILABLE`,
-`E_RECIPIENT_PLAN_RESTRICTED`, …) and never changes the reply. On a local origin
-the message — link included — is printed to the `npm run dev` terminal instead of
-being sent, so the flow is testable without mail.
+`worker/email.ts` sends through the Resend REST API (`POST
+https://api.resend.com/emails`) with the `RESEND_API_KEY` secret, from
+`EMAIL_FROM`. Any address can receive mail once the sending domain is verified
+in Resend; there is no recipient allowlist. A failure is logged (HTTP status and
+Resend's message, e.g. `domain is not verified`) and never changes the reply. On
+a local origin the message — link included — is printed to the `npm run dev`
+terminal instead of being sent, so the flow is testable without mail. On the Free
+plan Resend allows 3,000 emails a month and 100 a day; when the daily cap is
+reached, sends pause until midnight UTC.
 
 ### Primo deploy
 
-`wrangler` can declare the binding but cannot onboard the domain, so the sending
-subdomain is one API call (or the dashboard: **Compute → Email Service → Email
-Sending → Onboard Domain**). Cloudflare writes the MX/SPF/DKIM/DMARC records
-itself, there is nothing to copy.
+Resend must know the sending domain before it accepts mail for it:
 
-The zone ID is in the dashboard, on the domain's **Overview** page: right-hand
-sidebar, **Zone ID**, with a copy button. (Looking a zone up over the API instead
-would need *Zone → Zone → Read* on the token, which this one does not have.)
+1. In Resend, **Domains → Add Domain** and enter the sending subdomain, e.g.
+   `mail.example.com`. Copy the DNS records (SPF, DKIM, DMARC) into the Cloudflare
+   DNS zone; with Cloudflare DNS, the **Sign in to Cloudflare** button adds them
+   automatically.
+2. Wait until the domain shows **Verified** in Resend.
+3. Create an API key under **API Keys** (sending permission) and store it as a
+   Worker secret:
 
-```bash
-ZONE_ID=<paste the Zone ID>
+   ```bash
+   npx wrangler secret put RESEND_API_KEY
+   ```
 
-curl -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/email/sending/subdomains" \
-  -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"name":"mail.example.com"}'
-```
+4. Set `EMAIL_FROM` in `wrangler.jsonc` to an address of that domain, e.g.
+   `IAM <no-reply@mail.example.com>` (already done for `mail.associazionesportivaama.org`).
+5. `npm run types`, then commit `worker-configuration.d.ts`.
+6. `npm run deploy`.
 
-`$CLOUDFLARE_API_TOKEN` is **not** something `wrangler login` leaves in the
-repository: that command stores an OAuth credential outside the project
-(`~/.config/.wrangler/config/default.toml`, or `default.enc` with `--use-keyring`).
-Create a token in **My Profile → API Tokens → Create Token** — custom token,
-*Zone → Email Sending → Edit* plus *Zone → DNS → Edit*, scoped to that one zone,
-short expiry. `npx wrangler auth token` prints the OAuth one instead, if you would
-rather reuse the login. Either way keep it out of the repo and out of `.dev.vars`,
-and do not leave it exported for `npm run deploy`: Wrangler prefers
-`CLOUDFLARE_API_TOKEN` over the login, and this token cannot deploy Workers.
-
-Then:
-
-1. set `EMAIL_FROM` in `wrangler.jsonc` to an address of that subdomain, e.g.
-   `IAM <no-reply@mail.example.com>`;
-2. `npm run types`, then commit `worker-configuration.d.ts`;
-3. `npm run deploy` — there is no new secret;
-4. on the **Free** plan, add every recipient under **Compute → Email Service →
-   Email Routing → Destination Addresses** and click the link in the verification
-   email Cloudflare sends. Sending to an unverified address fails with
-   `E_RECIPIENT_PLAN_RESTRICTED`; Workers Paid removes the restriction.
-
-Adding someone to `ALLOWED_EMAILS` later means adding the address there too,
-otherwise their reset email fails (logged, and the person sees the generic
-reply).
+For local dev, put `RESEND_API_KEY=` in `.dev.vars` (empty is fine: the message is
+logged to the terminal on a local origin anyway).
 
 Changing the password drops the browser sessions. It does **not** delete the
 MCP refresh tokens of connected assistants: their `session_id` is set to `NULL`
@@ -296,10 +280,12 @@ has no revoke button yet.
 
 ## Deploy to your own Cloudflare account
 
-All infrastructure is declared in `wrangler.jsonc`; there is no other hosting
-involved and a single environment describes production. `.dev.vars` (gitignored)
-overrides `APP_URL`, `ALLOWED_EMAILS` and the auth secret for `npm run dev`, so
-the same config file is never edited back and forth between local and prod.
+All Cloudflare infrastructure is declared in `wrangler.jsonc`; the only external
+service is Resend for email, and a single environment describes production.
+`.dev.vars` (gitignored)
+overrides `APP_URL`, `ALLOWED_EMAILS`, the auth secret and `RESEND_API_KEY` for
+`npm run dev`, so the same config file is never edited back and forth between
+local and prod.
 
 Run these once:
 
@@ -307,15 +293,18 @@ Run these once:
 npx wrangler login
 npx wrangler d1 create iam-app          # copy database_id into wrangler.jsonc
 npx wrangler secret put BETTER_AUTH_SECRET   # paste `openssl rand -base64 32`
+npx wrangler secret put RESEND_API_KEY       # API key from resend.com (see above)
 ```
 
-Then set two values in `wrangler.jsonc` → `vars`:
+Then set these values in `wrangler.jsonc` → `vars`:
 
 - `APP_URL` — the exact public origin, here `https://gest.associazionesportivaama.org`.
   It must match the `routes` custom domain entry in `wrangler.jsonc`. This is
   the OAuth **issuer** and the token audience base; changing it invalidates
   existing assistant connections, and browser sessions must sign in again on
   the new origin.
+- `EMAIL_FROM` — sender of the password-reset email, on a domain verified in
+  Resend (see **Primo deploy** above).
 
 The Worker is served only from the custom domain (`workers_dev: false`), so
 `associazionesportivaama.org` must be an active zone in the same Cloudflare
@@ -331,8 +320,8 @@ npm run db:migrate:remote   # applies drizzle/migrations to the remote D1
 npm run deploy              # builds the SPA + Worker and uploads them
 ```
 
-The only required Worker secret is `BETTER_AUTH_SECRET`; everything else is
-non-secret configuration in `wrangler.jsonc`.
+The required Worker secrets are `BETTER_AUTH_SECRET` and `RESEND_API_KEY`;
+everything else is non-secret configuration in `wrangler.jsonc`.
 
 The catalogue added in `0003` is additive: it creates `services`, `editions` and
 `participations` and touches nothing that already existed.
@@ -390,8 +379,8 @@ The dump holds personal data. `backups/` is gitignored; delete old copies.
   one that created it, so a cross-request singleton throws.
 - **No email verification** yet: accounts are created by the two people who run
   the association, and sign-up is allowlisted. Password reset is implemented
-  (see above) and needs the sending domain plus, on the Free plan, a verified
-  destination address per recipient.
+  (see above) and needs a domain verified in Resend and the `RESEND_API_KEY`
+  secret.
 - `member.name` is free text with no uniqueness constraint: two people can
   legitimately share a name, which is why `codiceFiscale` is unique when set.
 - **VAT regimes are recorded, not advised**: the derived value is a bookkeeping

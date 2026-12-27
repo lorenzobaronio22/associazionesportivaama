@@ -3,15 +3,17 @@
  * `wrangler login` (no third-party hosting involved).
  *
  * There is a single environment: this file describes production. Local
- * development overrides `APP_URL`, `ALLOWED_EMAILS` and the auth secret from
- * `.dev.vars`, which takes precedence over `vars` during `wrangler dev`.
+ * development overrides `APP_URL`, `ALLOWED_EMAILS`, the auth secret and
+ * `RESEND_API_KEY` from `.dev.vars`, which takes precedence over `vars` during
+ * `wrangler dev`.
  *
  * First-time setup:
  *   1. npx wrangler login
  *   2. npx wrangler d1 create iam-app          -> copy `database_id` below
  *   3. npx wrangler secret put BETTER_AUTH_SECRET
- *   4. npm run db:migrate:remote
- *   5. npm run deploy
+ *   4. npx wrangler secret put RESEND_API_KEY   (domain verified in Resend, see README)
+ *   5. npm run db:migrate:remote
+ *   6. npm run deploy
  */
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
@@ -46,18 +48,10 @@
 	"vars": {
 		"APP_URL": "https://gest.associazionesportivaama.org",
 		"ALLOWED_EMAILS": "nataliaorl93@gmail.com,lorenzo.baronio@gmail.com,amministrazione.ama.asd@gmail.com,dona2509@gmail.com,acarabelli83@gmail.com,eleonora_pisoni@yahoo.it,relazionipubbliche.ama.asd@outlook.com",
-		// Sender of the password-reset email. It must belong to a domain onboarded
-		// as a sending subdomain of this account (see README).
+		// Sender of the password-reset email. It must belong to a domain verified
+		// in Resend, which sends to any recipient address (see README).
 		"EMAIL_FROM": "IAM <no-reply@mail.associazionesportivaama.org>"
 	},
-	// Transactional email for the password reset flow. On the Workers Free plan
-	// every recipient must also be a verified destination address of the account,
-	// otherwise the send fails with E_RECIPIENT_PLAN_RESTRICTED.
-	"send_email": [
-		{
-			"name": "EMAIL"
-		}
-	],
 	"d1_databases": [
 		{
 			"binding": "DB",
