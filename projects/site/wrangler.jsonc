@@ -1,0 +1,26 @@
+/**
+ * Static site deployed as a Worker with static assets and served on its own
+ * subdomain. No JavaScript runs on the server: every page is built by Astro.
+ *
+ * First deploy: `npm run deploy` from projects/site. Cloudflare creates the
+ * DNS record and certificate for projects.associazionesportivaama.org.
+ * Deploy this before projects/api: its route needs that DNS record.
+ */
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "projects-site",
+  "compatibility_date": "2026-11-28",
+  "workers_dev": false,
+  "routes": [
+    {
+      "pattern": "projects.associazionesportivaama.org",
+      "custom_domain": true
+    }
+  ],
+  "assets": {
+    "directory": "./dist"
+  },
+  "observability": {
+    "enabled": true
+  }
+}

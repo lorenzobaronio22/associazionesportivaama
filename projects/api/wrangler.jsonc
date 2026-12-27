@@ -1,0 +1,25 @@
+/**
+ * Form API for the project landing pages. It answers only under /api/* on the
+ * projects subdomain; the static site (projects/site) owns the rest.
+ *
+ * The route needs the DNS record for projects.associazionesportivaama.org,
+ * which the site Worker's custom domain creates. Deploy the site first.
+ *
+ * Secrets: `npx wrangler secret put RESEND_API_KEY` once a form sends email.
+ */
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "projects-api",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-11-28",
+  "workers_dev": false,
+  "routes": [
+    {
+      "pattern": "projects.associazionesportivaama.org/api/*",
+      "zone_name": "associazionesportivaama.org"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}

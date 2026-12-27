@@ -1,0 +1,14 @@
+node_modules
+dist
+# Verification evidence (screenshots, logs, run notes): never committed.
+.verification
+.wrangler
+.dev.vars
+.env
+.env.*
+!.env.example
+*.local
+.DS_Store
+*.tsbuildinfo
+# D1 dumps from `npm run db:backup`: personal data, never committed.
+backups/
