@@ -21,6 +21,13 @@
 	"compatibility_flags": [
 		"nodejs_compat"
 	],
+	"workers_dev": false,
+	"routes": [
+		{
+			"pattern": "gest.associazionesportivaama.org",
+			"custom_domain": true
+		}
+	],
 	"observability": {
 		"enabled": true
 	},
@@ -34,15 +41,14 @@
 	},
 	// Non-secret runtime configuration for the deployed Worker. `APP_URL` must be
 	// the exact public origin: it is the OAuth issuer and redirect base, and MCP
-	// clients validate it. Replace the placeholder with your workers.dev
-	// subdomain (or custom domain) before deploying.
+	// clients validate it. It matches the custom domain route above; changing it
+	// invalidates existing assistant connections.
 	"vars": {
-		"APP_URL": "https://iam-app.lorenzo-baronio.workers.dev",
+		"APP_URL": "https://gest.associazionesportivaama.org",
 		"ALLOWED_EMAILS": "nataliaorl93@gmail.com,lorenzo.baronio@gmail.com,amministrazione.ama.asd@gmail.com,dona2509@gmail.com,acarabelli83@gmail.com,eleonora_pisoni@yahoo.it,relazionipubbliche.ama.asd@outlook.com",
 		// Sender of the password-reset email. It must belong to a domain onboarded
-		// as a sending subdomain of this account (see README); the placeholder is
-		// replaced on the first deploy.
-		"EMAIL_FROM": "IAM <no-reply@iam.lorenzobaronio.com>"
+		// as a sending subdomain of this account (see README).
+		"EMAIL_FROM": "IAM <no-reply@mail.associazionesportivaama.org>"
 	},
 	// Transactional email for the password reset flow. On the Workers Free plan
 	// every recipient must also be a verified destination address of the account,

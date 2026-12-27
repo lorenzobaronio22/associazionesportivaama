@@ -312,9 +312,16 @@ npx wrangler secret put BETTER_AUTH_SECRET   # paste `openssl rand -base64 32`
 
 Then set two values in `wrangler.jsonc` → `vars`:
 
-- `APP_URL` — the exact public origin, e.g. `https://iam-app.<subdomain>.workers.dev`
-  or your custom domain. This is the OAuth **issuer** and the token audience
-  base; changing it invalidates existing assistant connections.
+- `APP_URL` — the exact public origin, here `https://gest.associazionesportivaama.org`.
+  It must match the `routes` custom domain entry in `wrangler.jsonc`. This is
+  the OAuth **issuer** and the token audience base; changing it invalidates
+  existing assistant connections, and browser sessions must sign in again on
+  the new origin.
+
+The Worker is served only from the custom domain (`workers_dev: false`), so
+`associazionesportivaama.org` must be an active zone in the same Cloudflare
+account, and `gest.associazionesportivaama.org` must have no existing CNAME,
+A or AAAA record. `npm run deploy` creates the DNS record and the certificate.
 - `ALLOWED_EMAILS` — comma-separated addresses allowed to sign up (yours and
   your wife's). Leave it empty only while testing.
 
