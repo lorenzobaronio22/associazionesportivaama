@@ -1,0 +1,13 @@
+// Static assets only. All API, auth, MCP and database logic lives in ../api.
+// Wrangler manages this Custom Domain's DNS and certificate; no CNAME is needed.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "ama-gest",
+  "compatibility_date": "2026-11-28",
+  "workers_dev": false,
+  "routes": [{ "pattern": "gest.associazionesportivaama.org", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+  },
+}

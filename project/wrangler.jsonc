@@ -1,0 +1,13 @@
+// Static Astro assets only. The registration API and email queue live in ../api.
+// Wrangler manages this Custom Domain's DNS and certificate; no CNAME is needed.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "ama-projects",
+  "compatibility_date": "2026-11-28",
+  "workers_dev": false,
+  "routes": [{ "pattern": "projects.associazionesportivaama.org", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page",
+  },
+}

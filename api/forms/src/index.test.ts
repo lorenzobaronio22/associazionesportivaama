@@ -1,0 +1,190 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import worker from "./index";
+
+const SITE = "https://projects.associazionesportivaama.org";
+const FORM = "https://api.associazionesportivaama.org/api/forms/trasformazioni-in-movimento";
+const BACK = `${SITE}/trasformazioni-in-movimento/`;
+const VALID = { nome: "Giulia", email: "Giulia@Example.com", citta: "Modena", privacy: "on", "cf-turnstile-response": "valid-token" };
+
+type Row = { id: string; project: string; email: string; name: string; city: string | null; news_opt_in: number; status: string; accepted_at: string; last_enqueued_at: string | null; provider_id?: string };
+let rows: Row[];
+let queue: { id: string }[];
+let enqueueFails: boolean;
+let rateAllowed: boolean;
+let providerCalls: Array<{ headers: Headers; body: Record<string, unknown> }>;
+let providerResponse: { status: number; body: object };
+
+const db = {
+  prepare(sql: string) {
+    let args: unknown[] = [];
+    const statement = {
+      bind(...values: unknown[]) { args = values; return statement; },
+      async run() {
+        if (sql.startsWith("INSERT")) {
+          const [id, project, email, name, city, news_opt_in] = args as [string, string, string, string, string | null, number];
+          if (rows.some((r) => r.project === project && r.email === email)) throw new Error("UNIQUE constraint failed: form_requests.project, form_requests.email");
+          rows.push({ id, project, email, name, city, news_opt_in, status: "pending", accepted_at: new Date().toISOString().slice(0, 19).replace("T", " "), last_enqueued_at: null });
+        } else {
+          const id = args[args.length - 1];
+          const row = rows.find((r) => r.id === id);
+          if (row && row.status === "pending") {
+            if (sql.includes("last_enqueued_at")) row.last_enqueued_at = "now";
+            if (sql.includes("needs_review")) row.status = "needs_review";
+            if (sql.includes("status = 'sent'")) { row.status = "sent"; row.provider_id = args[0] as string; }
+          }
+        }
+        return { success: true };
+      },
+      async first() { return rows.find((r) => r.id === args[0]) ?? null; },
+      async all() { return { results: rows.filter((r) => r.status === "pending" && !r.last_enqueued_at).map(({ id }) => ({ id })) }; },
+    };
+    return statement;
+  },
+};
+const env = {
+  REQUESTS_DB: db,
+  EMAIL_QUEUE: { async send(message: { id: string }) { if (enqueueFails) throw new Error("Queue unavailable"); queue.push(message); } },
+  FORM_RATE_LIMITER: { async limit() { return { success: rateAllowed }; } },
+  TURNSTILE_SECRET_KEY: "test-secret",
+  RESEND_API_KEY: "test-api-key",
+} as unknown as Parameters<typeof worker.fetch>[1];
+
+function postForm(fields: Record<string, string> = VALID, origin: string | null = SITE, url = FORM) {
+  const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded", "cf-connecting-ip": "192.0.2.1" };
+  if (origin) headers.origin = origin;
+  return worker.fetch(new Request(url, { method: "POST", headers, body: new URLSearchParams(fields) }), env, {} as ExecutionContext);
+}
+function message(id: string) {
+  const ack = vi.fn(); const retry = vi.fn();
+  return { body: { id }, ack, retry };
+}
+async function consume(queueName = "projects-form-email") {
+  const msg = message(queue[0].id);
+  await worker.queue({ queue: queueName, messages: [msg] } as unknown as MessageBatch<{ id: string }>, env);
+  return msg;
+}
+
+beforeEach(() => {
+  rows = []; queue = []; enqueueFails = false; rateAllowed = true; providerCalls = [];
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-28T12:00:00Z"));
+  env.RESEND_API_KEY = "test-api-key";
+  providerResponse = { status: 200, body: { id: "resend-id" } };
+  vi.stubGlobal("fetch", vi.fn(async (input: string, init: RequestInit) => {
+    if (input.includes("siteverify")) return Response.json({ success: init.body?.toString().includes("valid-token"), hostname: "projects.associazionesportivaama.org", action: "trasformazioni-in-movimento" });
+    providerCalls.push({ headers: new Headers(init.headers), body: JSON.parse(init.body as string) });
+    return Response.json(providerResponse.body, { status: providerResponse.status });
+  }));
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+describe("form submission", () => {
+  it("accepts a valid request, stores consent and queues one email", async () => {
+    const res = await postForm({ ...VALID, novita: "on" });
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(`${BACK}grazie/`);
+    expect(rows[0]).toMatchObject({ email: "giulia@example.com", news_opt_in: 1, status: "pending" });
+    expect(queue).toEqual([{ id: rows[0].id }]);
+    expect(providerCalls).toHaveLength(0);
+  });
+  it("rejects invalid fields and missing consent", async () => {
+    for (const fields of [{ ...VALID, nome: " " }, { ...VALID, email: "invalid" }, { ...VALID, privacy: "" }, { ...VALID, citta: "Roma" }, { ...VALID, novita: "yes" }]) {
+      const res = await postForm(fields);
+      expect(res.headers.get("location")).toBe(`${BACK}?esito=campi#iscrizione`);
+    }
+    expect(rows).toHaveLength(0);
+  });
+  it("limits requests by client IP before challenge and storage", async () => {
+    rateAllowed = false;
+    const res = await postForm();
+    expect(res.headers.get("location")).toBe(`${BACK}?esito=limite#iscrizione`);
+    expect(rows).toHaveLength(0);
+  });
+  it("rejects missing or invalid challenge before storage", async () => {
+    const res = await postForm({ ...VALID, "cf-turnstile-response": "fake" });
+    expect(res.headers.get("location")).toBe(`${BACK}?esito=verifica#iscrizione`);
+    expect(rows).toHaveLength(0);
+  });
+  it("prevents duplicates regardless of case and never requeues them", async () => {
+    await postForm();
+    const res = await postForm({ ...VALID, email: "  giulia@example.com  " });
+    expect(res.headers.get("location")).toBe(`${BACK}?esito=gia-richiesto#iscrizione`);
+    expect(queue).toHaveLength(1);
+  });
+  it("keeps the durable request if queue publishing fails so the schedule can recover it", async () => {
+    enqueueFails = true;
+    const res = await postForm();
+    expect(res.headers.get("location")).toBe(`${BACK}?esito=temporaneo#iscrizione`);
+    expect(rows[0].last_enqueued_at).toBeNull();
+    enqueueFails = false;
+    await worker.scheduled({} as ScheduledEvent, env);
+    expect(queue).toHaveLength(1);
+  });
+  it("redirects to localhost only when the API is local", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ success: true, hostname: "127.0.0.1", action: "trasformazioni-in-movimento" }));
+    const res = await postForm(VALID, "http://127.0.0.1:4321", "http://127.0.0.1:8787/api/forms/trasformazioni-in-movimento");
+    expect(res.headers.get("location")).toBe("http://127.0.0.1:4321/trasformazioni-in-movimento/grazie/");
+  });
+  it("never redirects a production API request to a localhost Origin", async () => {
+    const res = await postForm(VALID, "http://127.0.0.1:4321");
+    expect(res.headers.get("location")).toBe(`${BACK}grazie/`);
+  });
+});
+
+describe("queued delivery", () => {
+  it("personalizes the plain-text email, sends one CC and routes replies to the office", async () => {
+    await postForm({ ...VALID, nome: "  Giulia  Bianchi  " });
+    const msg = await consume();
+    expect(msg.ack).toHaveBeenCalled();
+    expect(msg.retry).not.toHaveBeenCalled();
+    expect(rows[0]).toMatchObject({ status: "sent", provider_id: "resend-id" });
+    expect(providerCalls).toHaveLength(1);
+    expect(providerCalls[0].body).toMatchObject({
+      from: "IAM <no-reply@mail.associazionesportivaama.org>",
+      to: ["giulia@example.com"],
+      cc: ["amministrazione.ama.asd@gmail.com"],
+      reply_to: "amministrazione.ama.asd@gmail.com",
+      subject: "Completa il tesseramento · Trasformazioni in Movimento",
+    });
+    const text = providerCalls[0].body.text;
+    expect(text).toContain("Ciao Giulia Bianchi,\ngrazie per aver scelto Trasformazioni in Movimento.");
+    expect(text).toContain("https://forms.gle/PD3XP2pLDn9Mpw418");
+    expect(text).toContain("25 € valida per 12 mesi");
+    expect(text).toContain("• tutti gli appuntamenti online del cerchio");
+    expect(text).toContain("Il team di A.M.A.\nASD Acqua in Movimento Academy APS");
+    expect(providerCalls[0].headers.get("Idempotency-Key")).toBe(`project-form/${rows[0].id}`);
+    await consume();
+    expect(providerCalls).toHaveLength(1);
+  });
+  it("does not send without this Worker's Resend API key", async () => {
+    env.RESEND_API_KEY = undefined;
+    await postForm();
+    const msg = await consume();
+    expect(msg.ack).toHaveBeenCalled();
+    expect(rows[0].status).toBe("needs_review");
+    expect(providerCalls).toHaveLength(0);
+  });
+  it("retries temporary provider failures with the same idempotency key", async () => {
+    await postForm();
+    providerResponse = { status: 503, body: {} };
+    const msg = await consume();
+    expect(msg.retry).toHaveBeenCalled();
+    expect(rows[0].status).toBe("pending");
+    providerResponse = { status: 200, body: { id: "resend-id" } };
+    await consume();
+    expect(rows[0].status).toBe("sent");
+    expect(providerCalls[0].headers.get("Idempotency-Key")).toBe(providerCalls[1].headers.get("Idempotency-Key"));
+  });
+  it("moves exhausted queue deliveries to manual review", async () => {
+    await postForm();
+    await consume("projects-form-email-dead");
+    expect(rows[0].status).toBe("needs_review");
+  });
+});
+
+describe("health", () => {
+  it("responds without dependencies", async () => {
+    const res = await worker.fetch(new Request(`${SITE}/api/health`), env, {} as ExecutionContext);
+    expect(await res.json()).toEqual({ ok: true });
+  });
+});

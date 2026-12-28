@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.worker.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test.tsbuildinfo",
+    "types": ["node", "./worker-configuration.d.ts"]
+  },
+  "include": ["worker", "forms/src", "src"],
+  "exclude": []
+}

@@ -1,0 +1,1857 @@
+---
+import Layout from "../layouts/Layout.astro";
+import Footer from "../components/Footer.astro";
+
+// The API worker is a separate app. Locally it runs on its own port; in
+// production the worker serves /api/* on the site host.
+const apiOrigin = import.meta.env.DEV
+  ? "http://127.0.0.1:8787"
+  : "https://api.associazionesportivaama.org";
+const formAction = `${apiOrigin}/api/forms/trasformazioni-in-movimento`;
+const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
+
+const mente = [
+  {
+    day: "28",
+    month: "gen",
+    title: "7 passi verso una mente più libera",
+    sub: "Mindfulness e non giudizio, con Riccardo Perandin",
+  },
+  {
+    day: "11",
+    month: "feb",
+    title: "Pazienza e mente del principiante",
+    sub: "Mindfulness, con Riccardo Perandin",
+  },
+  {
+    day: "25",
+    month: "feb",
+    title: "Fiducia e non cercare risultati",
+    sub: "Mindfulness, con Riccardo Perandin",
+  },
+  {
+    day: "9",
+    month: "mar",
+    title: "Accettazione e lasciar andare",
+    sub: "Mindfulness, con Riccardo Perandin",
+  },
+];
+
+const corpo = [
+  {
+    day: "4",
+    month: "feb",
+    title: "Il corpo senza giudizio",
+    sub: "Pilates a ritmo di respiro, 30 minuti",
+  },
+  {
+    day: "18",
+    month: "feb",
+    title: "Principianti per scelta",
+    sub: "Judo, un passo alla volta, 30 minuti",
+  },
+  {
+    day: "4",
+    month: "mar",
+    title: "Cadere e riprovare",
+    sub: "Yoga dell'equilibrio, 30 minuti",
+  },
+  {
+    day: "11",
+    month: "mar",
+    title: "Lasciar andare",
+    sub: "Movimento libero e danza, 30 minuti",
+  },
+];
+
+const playlist = [
+  {
+    label: "Nov – dic 2026 · 4 appuntamenti",
+    title: "Forza e fiducia",
+    text: "Dal corpo alla consapevolezza di sé.",
+    color: "pl-terracotta",
+  },
+  {
+    label: "Set – ott 2026 · 6 appuntamenti",
+    title: "Stress",
+    text: "Capirlo, ascoltarlo, trasformarlo.",
+    color: "pl-teal",
+  },
+  {
+    label: "Gen – feb 2026 · 8 appuntamenti",
+    title: "Corpo e respiro",
+    text: "Da dove tutto comincia.",
+    color: "pl-yellow",
+  },
+];
+
+const quotes = [
+  {
+    text: "«Finalmente un posto dove non devo dimostrare niente. Arrivo stanca e torno a casa più leggera.»",
+    name: "Giulia, 34 anni",
+  },
+  {
+    text: "«Pensavo di non essere capace. In acqua ho scoperto che potevo fidarmi, e ora mi muovo anche fuori.»",
+    name: "Marco, 41 anni",
+  },
+];
+
+const faq = [
+  {
+    q: "Perché serve la tessera?",
+    a: "Trasformazioni in Movimento è un progetto di A.M.A., un'associazione sportiva: le attività sono per chi ne fa parte. La quota ne sostiene i progetti.",
+    open: true,
+  },
+  {
+    q: "Quanto pago in tutto?",
+    a: "25 € per 12 mesi, invece di 30 €, se ti tesseri da questa pagina. Gli appuntamenti online sono compresi. Paghi a parte solo gli incontri dal vivo a pagamento, a prezzo scontato.",
+    open: false,
+  },
+  {
+    q: "Ho già la tessera A.M.A. Cosa devo fare?",
+    a: "Niente: se la tua tessera è valida, gli appuntamenti online sono già compresi. Trovi date e link nella mail ai tesserati.",
+    open: false,
+  },
+  {
+    q: "Serve essere in forma?",
+    a: "No, e non devi dimostrare nulla. Parti da come stai oggi e segui il tuo ritmo.",
+    open: false,
+  },
+  {
+    q: "Ho un infortunio o una disabilità. Posso partecipare?",
+    a: "Sì, nello stesso gruppo. Raccontacelo prima, così chi conduce il cerchio ne tiene conto. Se sei in cura, chiedi anche al tuo medico.",
+    open: false,
+  },
+  {
+    q: "Devo seguire tutti gli appuntamenti?",
+    a: "No. Puoi iniziare da uno solo. Seguire tutto il cerchio aiuta a dare continuità.",
+    open: false,
+  },
+];
+---
+
+<Layout title="Trasformazioni in Movimento · Landing iscrizione">
+  <!-- HERO -->
+  <header class="hero">
+    <div class="container hero-grid">
+      <div class="brand">
+        <span>Trasformazioni</span>
+        <span class="brand-accent">in Movimento</span>
+      </div>
+
+      <div class="hero-copy">
+        <h1>
+          Non scegli una disciplina.<br />
+          <span class="yellow">Scegli un'ora<br />per te.</span>
+        </h1>
+        <p class="hero-text">
+          Movimento, respiro e ascolto, insieme a un gruppo che ti accoglie senza
+          giudizio. Con la tessera A.M.A. <strong>gli appuntamenti online sono compresi</strong>
+          e gli incontri dal vivo sono scontati.
+        </p>
+        <p class="hero-bold">
+          «Mente libera», il nuovo cerchio, parte giovedì 28 gennaio
+        </p>
+        <a class="btn" href="#iscrizione">Voglio entrare</a>
+        <p class="hero-note">25 € per 12 mesi, invece di 30 €.</p>
+      </div>
+
+      <div class="hero-art" aria-hidden="true">
+        <svg viewBox="0 0 500 500">
+          <defs>
+            <clipPath id="hero-circle">
+              <circle cx="250" cy="250" r="215.2" />
+            </clipPath>
+          </defs>
+          <circle cx="250" cy="250" r="230" fill="#f5f1e9" />
+          <g clip-path="url(#hero-circle)">
+            <circle cx="250" cy="211" r="89.6" fill="#e2c484" />
+            <path
+              d="M 10.6 239.8 C 15.1 237.6 19.6 235.5 24.0 233.3 C 28.5 231.2 33.0 229.0 37.5 226.9 C 42.0 224.7 46.5 222.4 50.9 220.4 C 55.4 218.4 59.9 216.6 64.4 215.0 C 68.9 213.5 73.4 212.3 77.8 211.3 C 82.3 210.2 86.8 209.2 91.3 208.6 C 95.8 207.9 100.3 207.8 104.7 207.5 C 109.2 207.2 113.7 206.9 118.2 207.0 C 122.7 207.0 127.2 207.5 131.6 208.0 C 136.1 208.6 140.6 209.2 145.1 210.2 C 149.6 211.2 154.1 212.6 158.5 214.0 C 163.0 215.3 167.5 216.6 172.0 218.3 C 176.5 220.0 181.0 222.0 185.4 224.2 C 189.9 226.3 194.4 228.8 198.9 231.2 C 203.4 233.5 207.9 235.8 212.3 238.2 C 216.8 240.5 221.3 243.1 225.8 245.2 C 230.3 247.2 234.8 248.9 239.2 250.5 C 243.7 252.2 248.2 253.7 252.7 254.8 C 257.2 256.0 261.7 256.7 266.1 257.5 C 270.6 258.3 275.1 259.1 279.6 259.7 C 284.1 260.2 288.6 260.7 293.0 260.8 C 297.5 260.8 302.0 260.4 306.5 260.2 C 311.0 260.0 315.5 260.0 319.9 259.7 C 324.4 259.4 328.9 258.8 333.4 258.3 C 337.9 257.9 342.4 257.7 346.8 257.0 C 351.3 256.3 355.8 255.3 360.3 254.3 C 364.8 253.3 369.3 252.2 373.7 251.1 C 378.2 249.9 382.7 248.6 387.2 247.3 C 391.7 246.1 396.2 244.9 400.6 243.5 C 405.1 242.2 409.6 240.8 414.1 239.2 C 418.6 237.7 423.1 236.1 427.5 234.4 C 432.0 232.7 436.5 230.8 441.0 229.0 C 445.5 227.2 450.0 225.4 454.4 223.6 C 458.9 221.8 463.4 220.1 467.9 218.3 C 472.4 216.5 476.9 214.7 481.3 212.9 L 500 500 L 0 500 Z"
+              fill="#c7e8e4"
+            />
+            <path
+              d="M 10.6 291.4 C 15.1 292.7 19.6 293.9 24.0 295.2 C 28.5 296.4 33.0 297.7 37.5 299.0 C 42.0 300.2 46.5 301.5 50.9 302.7 C 55.4 304.0 59.9 305.3 64.4 306.5 C 68.9 307.7 73.4 308.8 77.8 309.7 C 82.3 310.6 86.8 311.2 91.3 311.9 C 95.8 312.5 100.3 313.1 104.7 313.5 C 109.2 313.8 113.7 314.0 118.2 314.0 C 122.7 314.0 127.2 313.8 131.6 313.5 C 136.1 313.2 140.6 312.9 145.1 312.4 C 149.6 311.9 154.1 311.1 158.5 310.3 C 163.0 309.5 167.5 308.6 172.0 307.6 C 176.5 306.6 181.0 305.6 185.4 304.3 C 189.9 303.1 194.4 301.6 198.9 300.0 C 203.4 298.4 207.9 296.4 212.3 294.7 C 216.8 292.9 221.3 291.2 225.8 289.3 C 230.3 287.3 234.8 284.9 239.2 282.8 C 243.7 280.8 248.2 278.7 252.7 276.9 C 257.2 275.1 261.7 273.6 266.1 272.1 C 270.6 270.5 275.1 269.1 279.6 267.8 C 284.1 266.4 288.6 265.1 293.0 264.0 C 297.5 262.9 302.0 262.0 306.5 261.3 C 311.0 260.6 315.5 260.1 319.9 259.7 C 324.4 259.2 328.9 258.9 333.4 258.6 C 337.9 258.3 342.4 258.1 346.8 258.1 C 351.3 258.1 355.8 258.3 360.3 258.6 C 364.8 258.9 369.3 259.2 373.7 259.7 C 378.2 260.1 382.7 260.6 387.2 261.3 C 391.7 262.0 396.2 263.1 400.6 264.0 C 405.1 264.9 409.6 265.6 414.1 266.7 C 418.6 267.8 423.1 269.1 427.5 270.4 C 432.0 271.8 436.5 273.3 441.0 274.7 C 445.5 276.2 450.0 277.6 454.4 279.1 C 458.9 280.5 463.4 281.9 467.9 283.4 C 472.4 284.8 476.9 286.2 481.3 287.7 L 500 500 L 0 500 Z"
+              fill="#73b6d3"
+            />
+            <path
+              d="M 10.6 344.7 C 15.1 343.6 19.6 342.5 24.0 341.5 C 28.5 340.4 33.0 339.3 37.5 338.2 C 42.0 337.2 46.5 336.1 50.9 335.0 C 55.4 333.9 59.9 332.9 64.4 331.8 C 68.9 330.7 73.4 329.4 77.8 328.5 C 82.3 327.7 86.8 326.9 91.3 326.4 C 95.8 325.9 100.3 325.5 104.7 325.3 C 109.2 325.1 113.7 325.1 118.2 325.3 C 122.7 325.5 127.2 326.0 131.6 326.4 C 136.1 326.8 140.6 326.8 145.1 327.5 C 149.6 328.1 154.1 329.2 158.5 330.2 C 163.0 331.2 167.5 332.2 172.0 333.4 C 176.5 334.6 181.0 335.7 185.4 337.2 C 189.9 338.6 194.4 340.3 198.9 342.0 C 203.4 343.7 207.9 345.4 212.3 347.4 C 216.8 349.4 221.3 351.9 225.8 353.8 C 230.3 355.8 234.8 357.5 239.2 359.2 C 243.7 360.9 248.2 362.6 252.7 364.1 C 257.2 365.5 261.7 366.7 266.1 367.8 C 270.6 369.0 275.1 370.2 279.6 371.1 C 284.1 371.9 288.6 372.6 293.0 373.2 C 297.5 373.8 302.0 374.4 306.5 374.8 C 311.0 375.3 315.5 375.7 319.9 375.9 C 324.4 376.1 328.9 376.0 333.4 375.9 C 337.9 375.8 342.4 375.7 346.8 375.4 C 351.3 375.0 355.8 374.3 360.3 373.7 C 364.8 373.2 369.3 372.8 373.7 372.1 C 378.2 371.4 382.7 370.4 387.2 369.4 C 391.7 368.5 396.2 367.4 400.6 366.2 C 405.1 365.0 409.6 363.7 414.1 362.4 C 418.6 361.2 423.1 359.9 427.5 358.7 C 432.0 357.4 436.5 356.2 441.0 354.9 C 445.5 353.7 450.0 352.4 454.4 351.1 C 458.9 349.9 463.4 348.6 467.9 347.4 C 472.4 346.1 476.9 344.9 481.3 343.6 L 500 500 L 0 500 Z"
+              fill="#4c8d94"
+            />
+            <path
+              d="M 10.6 427.0 C 15.1 427.0 19.6 427.0 24.0 427.0 C 28.5 427.0 33.0 427.0 37.5 427.0 C 42.0 427.0 46.5 427.0 50.9 427.0 C 55.4 427.0 59.9 427.0 64.4 427.0 C 68.9 427.0 73.4 427.0 77.8 427.0 C 82.3 427.0 86.8 427.0 91.3 427.0 C 95.8 427.0 100.3 427.0 104.7 427.0 C 109.2 427.0 113.7 427.0 118.2 427.0 C 122.7 427.0 127.2 427.0 131.6 427.0 C 136.1 427.0 140.6 427.2 145.1 427.0 C 149.6 426.8 154.1 426.4 158.5 425.9 C 163.0 425.5 167.5 425.0 172.0 424.3 C 176.5 423.6 181.0 422.5 185.4 421.6 C 189.9 420.7 194.4 419.9 198.9 418.9 C 203.4 417.9 207.9 416.9 212.3 415.7 C 216.8 414.5 221.3 413.3 225.8 411.9 C 230.3 410.6 234.8 409.2 239.2 407.6 C 243.7 406.1 248.2 404.3 252.7 402.8 C 257.2 401.3 261.7 399.8 266.1 398.5 C 270.6 397.1 275.1 395.9 279.6 394.7 C 284.1 393.6 288.6 392.5 293.0 391.5 C 297.5 390.5 302.0 389.5 306.5 388.8 C 311.0 388.1 315.5 387.7 319.9 387.2 C 324.4 386.7 328.9 385.9 333.4 385.6 C 337.9 385.2 342.4 385.1 346.8 385.0 C 351.3 385.0 355.8 385.0 360.3 385.0 C 364.8 385.1 369.3 385.3 373.7 385.6 C 378.2 385.8 382.7 386.2 387.2 386.7 C 391.7 387.1 396.2 387.7 400.6 388.3 C 405.1 388.8 409.6 389.3 414.1 389.9 C 418.6 390.4 423.1 391.0 427.5 391.5 C 432.0 392.0 436.5 392.6 441.0 393.1 C 445.5 393.6 450.0 394.2 454.4 394.7 C 458.9 395.3 463.4 395.8 467.9 396.3 C 472.4 396.9 476.9 397.4 481.3 398.0 L 500 500 L 0 500 Z"
+              fill="#316165"
+            />
+          </g>
+          <circle cx="250" cy="26.5" r="25.6" fill="#e2c484" />
+          <circle cx="57.1" cy="360.6" r="25.8" fill="#73b6d3" />
+          <circle cx="442.9" cy="360.6" r="25.8" fill="#d86a47" />
+        </svg>
+      </div>
+    </div>
+  </header>
+
+  <!-- FA PER TE SE -->
+  <section class="terracotta">
+    <div class="container fa-grid">
+      <h2 class="fa-title">Fa per te se…</h2>
+      <ul class="fa-list">
+        <li>Corri tutto il giorno, e il tempo per te finisce in fondo alla lista.</li>
+        <li>Arrivi a sera con addosso tensione e stanchezza.</li>
+        <li>Nei corsi tradizionali non ti senti a tuo agio.</li>
+        <li>A gennaio riparti sempre, e a febbraio ti fermi.</li>
+        <li>Cerchi un gruppo che ti accoglie, non una gara.</li>
+      </ul>
+    </div>
+    <svg class="wave" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 26 C230 58 430 4 720 22 C1000 40 1230 58 1440 30 L1440 60 L0 60 Z" fill="var(--cream)" />
+    </svg>
+  </section>
+
+  <!-- COSA TI ASPETTA -->
+  <section class="cream cosa">
+    <div class="container">
+      <h2 class="section-title">Cosa ti aspetta</h2>
+      <div class="features">
+        <article class="feature feature-mint">
+          <h3>Più discipline, un metodo</h3>
+          <p>Allenamento, yoga, respiro, mindfulness. Si parte sempre da come stai.</p>
+          <svg class="feature-icon" viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="43" cy="12" r="7" fill="var(--terracotta)" />
+            <path d="M20 30 L38 22 L45 32 L32 40 L40 54 M38 22 L32 46 L22 56 M25 40 L38 38" fill="none" stroke="var(--terracotta)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </article>
+        <article class="feature feature-dark">
+          <h3>Ogni corpo, stesso cerchio</h3>
+          <p>Persone con e senza disabilità insieme: la proposta si modella su ciascuno.</p>
+          <svg class="feature-icon" viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="12" r="6" fill="none" stroke="#9fd6b8" stroke-width="4" />
+            <path d="M32 20 L32 34 M18 24 L46 24 M32 34 L22 54 M32 34 L42 54" fill="none" stroke="#9fd6b8" stroke-width="4" stroke-linecap="round" />
+          </svg>
+        </article>
+        <article class="feature feature-terracotta">
+          <h3>Professionisti accanto</h3>
+          <p>Ti guidano, ti ascoltano, si adattano al gruppo. Basta anche una sola parola.</p>
+          <svg class="feature-icon" viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="30" cy="13" r="6" fill="var(--yellow)" />
+            <path d="M20 22 L36 20 L44 34 L34 40 L34 56 M36 20 L26 36 L34 34" fill="none" stroke="var(--yellow)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- MENTE LIBERA -->
+  <section class="white mente">
+    <div class="container">
+      <p class="eyebrow">Il prossimo cerchio · dal 28 gennaio all'11 marzo</p>
+      <h2 class="big-title">
+        Mente libera. <span class="terracotta-text">Lasciar andare il controllo.</span>
+      </h2>
+      <p class="lead lead-mente">
+        Otto appuntamenti per passare dal giudizio alla presenza. Una settimana
+        lavori con la mente, quella dopo lo provi con il corpo.
+      </p>
+      <div class="legend">
+        <span><i class="dot" style="background:#6e9db2"></i> Mente</span>
+        <span><i class="dot" style="background:var(--terracotta)"></i> Corpo</span>
+      </div>
+
+      <div class="sessions">
+        <ul class="session-col">
+          {mente.map((s) => (
+            <li class="session">
+              <span class="date-badge date-mind">
+                <strong>{s.day}</strong>
+                <small>{s.month}</small>
+              </span>
+              <span class="session-text">
+                <strong>{s.title}</strong>
+                <small>{s.sub}</small>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <ul class="session-col">
+          {corpo.map((s) => (
+            <li class="session">
+              <span class="date-badge date-body">
+                <strong>{s.day}</strong>
+                <small>{s.month}</small>
+              </span>
+              <span class="session-text">
+                <strong>{s.title}</strong>
+                <small>{s.sub}</small>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div class="live-banner">
+        <strong>14 marzo, ci vediamo dal vivo</strong>
+        <span>Il cerchio si chiude insieme, all'evento di Trasformazioni in Movimento.</span>
+      </div>
+
+      <p class="insta-note">
+        Vuoi conoscerci prima? <strong>Venerdì 15 e venerdì 22 gennaio</strong> ti
+        presentiamo il cerchio e gli ospiti in diretta su Instagram,
+        <a href="https://instagram.com/associazionesportivaama" target="_blank" rel="noopener">@associazionesportivaama</a>.
+      </p>
+    </div>
+  </section>
+
+  <!-- LA PLAYLIST -->
+  <section class="cream playlist-section">
+    <div class="container">
+      <h2 class="big-title">
+        La playlist, <span class="terracotta-text">sempre con te</span>
+      </h2>
+      <p class="lead lead-playlist">
+        Quando un cerchio finisce, resta nella playlist di Trasformazioni in
+        Movimento. Con la tessera la riapri quando vuoi. Ecco cosa contiene oggi:
+      </p>
+      <div class="playlist">
+        {playlist.map((c) => (
+          <article class={`pl-card ${c.color}`}>
+            <small>{c.label}</small>
+            <h3>{c.title}</h3>
+            <p>{c.text}</p>
+            <span class="pl-plus" aria-hidden="true">+</span>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- UNA TESSERA -->
+  <section class="pale-teal tessera-section">
+    <div class="container tessera-grid">
+      <div>
+        <h2 class="big-title">
+          Una tessera, <span class="terracotta-text">un anno insieme</span>
+        </h2>
+        <p class="lead lead-tessera">
+          Trasformazioni in Movimento è per chi è tesserato A.M.A. Se non lo sei
+          ancora, parti da qui.
+        </p>
+
+        <div class="membership-card" aria-hidden="true">
+          <div class="mc-top">
+            <div>
+              <span class="mc-label">Tessera</span>
+              <span class="mc-name">A.M.A.</span>
+            </div>
+            <svg class="mc-ring" viewBox="672 84 164 172">
+              <circle
+                cx="752.5"
+                cy="176"
+                r="70"
+                fill="none"
+                stroke="#f5f1e9"
+                stroke-width="10.5"
+              />
+              <circle cx="749" cy="105.3" r="16" fill="#e2c484" />
+              <circle cx="693.8" cy="213.1" r="16" fill="#73b6d3" />
+              <circle cx="815.2" cy="206.7" r="16" fill="#d86a47" />
+            </svg>
+          </div>
+          <div class="mc-bottom">
+            <div>
+              <span>Acqua in Movimento Academy</span>
+              <small>12 mesi</small>
+            </div>
+            <strong>25 €</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="tessera-right">
+        <div class="included">
+          <h3>Compreso</h3>
+          <ul>
+            <li>Tutti gli appuntamenti online</li>
+            <li>La playlist con i cerchi passati, sempre disponibile</li>
+            <li>Alcuni incontri dal vivo nelle città</li>
+          </ul>
+        </div>
+        <div class="discount">
+          <h3>Scontato per te</h3>
+          <ul>
+            <li>I due grandi eventi di marzo e settembre</li>
+            <li>Gli altri incontri dal vivo durante l'anno</li>
+          </ul>
+        </div>
+        <a class="btn btn-wide" href="#iscrizione">Voglio entrare</a>
+      </div>
+    </div>
+    <svg class="wave" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 30 C230 62 430 6 720 24 C1000 42 1230 62 1440 28 L1440 60 L0 60 Z" fill="var(--deep-teal)" />
+    </svg>
+  </section>
+
+  <!-- E POI DAL VIVO -->
+  <section class="deep-teal dalvivo">
+    <div class="container">
+      <h2 class="big-title light">
+        E poi <span class="yellow-text">dal vivo.</span>
+      </h2>
+      <p class="lead lead-dalvivo light-text">
+        Due grandi eventi all'anno, e in mezzo tanti incontri più piccoli. Se
+        vuoi, ti mandiamo le date via email appena ci sono.
+      </p>
+
+      <div class="events">
+        <article class="event event-yellow">
+          <div>
+            <h3>Marzo</h3>
+            <small>14 marzo 2027</small>
+            <small>luogo in arrivo</small>
+            <small>Scontato con la tessera A.M.A.</small>
+          </div>
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="42" cy="12" r="7" fill="var(--teal)" />
+            <path d="M18 30 L36 22 L44 32 L31 40 L39 54 M36 22 L30 46 L20 56 M23 40 L36 38" fill="none" stroke="var(--teal)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </article>
+        <article class="event event-mint">
+          <div>
+            <h3>Settembre</h3>
+            <small>2027</small>
+            <small>data e luogo in arrivo</small>
+            <small>Scontato con la tessera A.M.A.</small>
+          </div>
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="13" r="7" fill="var(--terracotta)" />
+            <path d="M32 22 L32 38 M16 26 L48 26 M32 38 L22 57 M32 38 L42 57" fill="none" stroke="var(--terracotta)" stroke-width="6" stroke-linecap="round" />
+          </svg>
+        </article>
+      </div>
+
+      <h3 class="cities-title">E durante l'anno, vicino a te</h3>
+      <ul class="cities">
+        <li><span class="city yellow-text">Modena</span><small>date in arrivo</small></li>
+        <li><span class="city cream-text">Bologna</span><small>date in arrivo</small></li>
+        <li><span class="city pale-text">Milano</span><small>date in arrivo</small></li>
+        <li><span class="city yellow-text">Varese</span><small>date in arrivo</small></li>
+      </ul>
+      <p class="cities-note">Alcuni sono compresi nella tessera, gli altri li trovi a prezzo scontato.</p>
+    </div>
+  </section>
+
+  <!-- NASCE NELL'ACQUA -->
+  <section class="cream nasce">
+    <div class="container">
+      <h2 class="big-title">
+        Nasce nell'acqua. <span class="terracotta-text">Si vive ovunque.</span>
+      </h2>
+      <p class="lead lead-nasce">
+        L'acqua insegna a non lottare per stare a galla. Con il metodo
+        registrato Acqua in Movimento®, dal 2017, portiamo quella fiducia fuori
+        dalla vasca.
+      </p>
+      <div class="pillars">
+        <article>
+          <h3><i class="dot" style="background:var(--yellow)"></i>L'ascolto prima del gesto</h3>
+          <p>Prima di muoverci ci chiediamo come stai.</p>
+        </article>
+        <article>
+          <h3><i class="dot" style="background:var(--terracotta)"></i>La relazione autentica</h3>
+          <p>Il gruppo ti accoglie, e ti muovi senza paura del giudizio.</p>
+        </article>
+        <article>
+          <h3><i class="dot" style="background:#7fb9dc"></i>La trasformazione integrata</h3>
+          <p>Porti la leggerezza dell'incontro dentro la tua giornata.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHI C'È GIÀ STATO -->
+  <section class="pale-teal chi-section">
+    <div class="container">
+      <h2 class="big-title">Chi c'è già stato</h2>
+      <div class="quotes">
+        {quotes.map((q) => (
+          <figure class="quote-card">
+            <blockquote>{q.text}</blockquote>
+            <figcaption><cite>{q.name}</cite></figcaption>
+          </figure>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- FORM -->
+  <section class="signup" id="iscrizione">
+    <div class="container signup-grid">
+      <div class="signup-copy">
+        <h2 class="big-title light">
+          Di cosa hai bisogno <span class="yellow-text">oggi?</span>
+        </h2>
+        <p class="lead light-text">Tesserarsi richiede tre passaggi:</p>
+        <ol class="steps">
+          <li>
+            <span class="step step-1">1</span>
+            <span>Lasci nome ed email qui.</span>
+          </li>
+          <li>
+            <span class="step step-2">2</span>
+            <span>Completi il modulo e versi la quota di 25 €.</span>
+          </li>
+          <li>
+            <span class="step step-3">3</span>
+            <span>Ricevi via email il numero di tessera e i link agli appuntamenti.</span>
+          </li>
+        </ol>
+      </div>
+
+      <form class="signup-form" method="post" action={formAction}>
+        <h3>Inizia il tesseramento</h3>
+
+        <label for="nome">Nome</label>
+        <input
+          id="nome"
+          name="nome"
+          type="text"
+          autocomplete="name"
+          maxlength="100"
+          required
+        />
+
+        <label for="email">Email</label>
+        <input
+          id="email"
+          name="email"
+          type="email"
+          autocomplete="email"
+          maxlength="254"
+          required
+        />
+
+        <label for="citta">Dove ti piacerebbe incontrarci dal vivo? (facoltativo)</label>
+        <select id="citta" name="citta">
+          <option>Solo online, per ora</option>
+          <option>Modena</option>
+          <option>Bologna</option>
+          <option>Milano</option>
+          <option>Varese</option>
+        </select>
+
+        <label class="check">
+          <input type="checkbox" name="privacy" required />
+          <span>
+            Ho letto l'<a href="/trasformazioni-in-movimento/privacy/" target="_blank" rel="noopener">informativa privacy</a> (obbligatorio)
+          </span>
+        </label>
+
+        <label class="check">
+          <input type="checkbox" name="novita" />
+          <span>Voglio ricevere anche le novità di A.M.A. e le date dal vivo (facoltativo)</span>
+        </label>
+
+        <div class="cf-turnstile" data-sitekey={turnstileSiteKey} data-action="trasformazioni-in-movimento"></div>
+
+        <p class="form-error" role="alert" hidden></p>
+
+        <button class="btn btn-wide" type="submit">Continua</button>
+        <p class="form-note">Quota: 25 € per 12 mesi. Paghi nel passaggio successivo.</p>
+      </form>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="cream faq-section">
+    <div class="faq">
+      <h2 class="big-title">Prima di iniziare</h2>
+      {faq.map((item) => (
+        <details open={item.open}>
+          <summary>{item.q}</summary>
+          <p>{item.a}</p>
+        </details>
+      ))}
+    </div>
+  </section>
+
+  <Footer />
+</Layout>
+
+<script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+<script>
+  const params = new URLSearchParams(window.location.search);
+  const note = document.querySelector<HTMLElement>(".form-error");
+  const messages: Record<string, string> = {
+    campi: "Controlla nome, email e consenso privacy, poi riprova.",
+    verifica: "Completa la verifica di sicurezza e riprova.",
+    limite: "Ci sono state troppe richieste da questa connessione. Attendi qualche minuto e riprova.",
+    "gia-richiesto": "Se hai già fatto richiesta, controlla la tua email o contatta A.M.A.",
+    temporaneo: "Non siamo riusciti a completare la richiesta. Riprova più tardi o contatta A.M.A.",
+  };
+  const message = messages[params.get("esito") ?? ""];
+  if (message && note) {
+    note.textContent = message;
+    note.hidden = false;
+    window.history.replaceState(null, "", `${window.location.pathname}#iscrizione`);
+  }
+</script>
+
+<style>
+  .container {
+    width: min(1254px, calc(100% - 48px));
+    margin-inline: auto;
+  }
+
+  section,
+  header {
+    position: relative;
+  }
+
+  section {
+    padding: 56px 0 60px;
+  }
+
+  .wave {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    width: 100%;
+    height: 64px;
+    pointer-events: none;
+  }
+
+  /* colours */
+  .cream { background: var(--cream); }
+  .white { background: #fff; }
+  .terracotta { background: var(--terracotta); color: #fff; }
+  .pale-teal { background: var(--pale-teal); }
+  .deep-teal { background: var(--deep-teal); color: var(--cream); }
+  .hero { background: var(--ink); color: var(--cream); }
+
+  .yellow { color: var(--yellow); }
+  .yellow-text { color: var(--yellow); }
+  .terracotta-text { color: var(--terracotta); }
+  .cream-text { color: var(--cream); }
+  .pale-text { color: #b9e0e4; }
+
+  .btn {
+    display: inline-block;
+    background: var(--terracotta);
+    color: #fff;
+    border: 0;
+    border-radius: 999px;
+    padding: 17px 36px;
+    font-family: inherit;
+    font-size: 23px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+
+  .btn:hover {
+    background: #a54c31;
+  }
+
+  .btn-wide {
+    display: block;
+    width: 100%;
+    text-align: center;
+    padding: 18px 20px;
+  }
+
+  .section-title,
+  .big-title {
+    font-size: clamp(38px, 5.75vw, 83px);
+    font-weight: 800;
+    line-height: 1.03;
+    color: var(--teal);
+    margin-bottom: 30px;
+  }
+
+  .big-title.light {
+    color: var(--cream);
+  }
+
+  .lead {
+    font-size: clamp(18px, 1.7vw, 24px);
+    line-height: 1.36;
+    max-width: 690px;
+    margin-bottom: 28px;
+  }
+
+  .light-text {
+    color: var(--cream);
+  }
+
+  .eyebrow {
+    color: var(--terracotta);
+    font-size: 20px;
+    font-weight: 700;
+    margin-bottom: 24px;
+  }
+
+  .dot {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    margin-right: 8px;
+    vertical-align: middle;
+  }
+
+  /* HERO */
+  .hero {
+    padding: 18px 0 56px;
+  }
+
+  .hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 520px;
+    grid-template-areas:
+      "brand art"
+      "copy art";
+    column-gap: 24px;
+    align-items: center;
+  }
+
+  .brand {
+    grid-area: brand;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    font-family: "Baloo 2", "Outfit", sans-serif;
+    font-weight: 800;
+    font-size: 27px;
+    line-height: 1.05;
+    margin-bottom: 29px;
+  }
+
+  .brand-accent {
+    color: var(--yellow);
+  }
+
+  .hero-copy {
+    grid-area: copy;
+    max-width: 710px;
+  }
+
+  .hero h1 {
+    font-size: clamp(42px, 6.1vw, 88px);
+    font-weight: 800;
+    line-height: 0.98;
+    letter-spacing: -0.015em;
+    margin-bottom: 24px;
+  }
+
+  .hero-text {
+    font-size: clamp(18px, 1.7vw, 24px);
+    line-height: 1.34;
+    max-width: 720px;
+    margin-bottom: 32px;
+  }
+
+  .hero-bold {
+    font-family: "Baloo 2", "Outfit", sans-serif;
+    font-weight: 700;
+    font-size: clamp(21px, 1.95vw, 28px);
+    line-height: 1.15;
+    max-width: 620px;
+    margin-bottom: 20px;
+  }
+
+  .hero .btn {
+    font-family: "Baloo 2", "Outfit", sans-serif;
+    font-size: 24px;
+    line-height: 1.15;
+    padding: 18px 36px;
+  }
+
+  .hero-note {
+    font-size: 20px;
+    margin-top: 22px;
+  }
+
+  .hero-art {
+    grid-area: art;
+    display: flex;
+    justify-content: center;
+  }
+
+  .hero-art svg {
+    width: 520px;
+    max-width: 100%;
+    height: auto;
+  }
+
+  /* FA PER TE SE */
+  .terracotta {
+    padding: 62px 0 100px;
+  }
+
+  .fa-grid {
+    display: grid;
+    grid-template-columns: 0.46fr 0.54fr;
+    gap: 60px;
+    align-items: center;
+  }
+
+  .fa-title {
+    font-size: clamp(38px, 5.75vw, 83px);
+    font-weight: 800;
+    line-height: 1.03;
+    color: #fff;
+  }
+
+  .fa-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 16px;
+  }
+
+  .fa-list li {
+    position: relative;
+    padding-left: 38px;
+    font-size: clamp(18px, 1.6vw, 23px);
+    font-weight: 500;
+    line-height: 1.35;
+  }
+
+  .fa-list li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.28em;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--yellow);
+  }
+
+  /* FEATURES */
+  .cosa {
+    padding: 46px 0 56px;
+  }
+
+  .features {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+
+  .feature {
+    position: relative;
+    border-radius: 24px;
+    padding: 28px 30px;
+    min-height: 245px;
+  }
+
+  .feature h3 {
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1.15;
+    margin-bottom: 12px;
+    max-width: 250px;
+  }
+
+  .feature p {
+    font-size: 20px;
+    line-height: 1.34;
+  }
+
+  .feature-mint {
+    background: var(--mint);
+    color: var(--ink);
+  }
+
+  .feature-dark {
+    background: var(--ink);
+    color: #fff;
+  }
+
+  .feature-terracotta {
+    background: var(--terracotta);
+    color: #fff;
+  }
+
+  .feature-icon {
+    position: absolute;
+    right: 26px;
+    bottom: 26px;
+    width: 76px;
+    height: 76px;
+  }
+
+  /* MENTE LIBERA */
+  .mente {
+    padding: 55px 0 56px;
+  }
+
+  .lead-mente {
+    max-width: 730px;
+  }
+
+  .legend {
+    display: flex;
+    gap: 34px;
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 28px;
+  }
+
+  .legend .dot {
+    width: 18px;
+    height: 18px;
+  }
+
+  .sessions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 48px;
+    margin-bottom: 32px;
+  }
+
+  .session-col {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .session {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 18px 0;
+    border-top: 1px solid #d9d2c4;
+  }
+
+  .session-col:last-child .session:last-child {
+    border-bottom: 1px solid #d9d2c4;
+  }
+
+  .date-badge {
+    flex: none;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    display: grid;
+    place-content: center;
+    text-align: center;
+    color: #fff;
+    line-height: 1.05;
+  }
+
+  .date-badge strong {
+    font-size: 23px;
+    font-weight: 800;
+  }
+
+  .date-badge small {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .date-mind { background: #6e9db2; }
+  .date-body { background: var(--terracotta); }
+
+  .session-text {
+    display: grid;
+    gap: 3px;
+  }
+
+  .session-text strong {
+    font-size: 23px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .session-text small {
+    font-size: 17px;
+    color: #4c5c5c;
+  }
+
+  .live-banner {
+    background: var(--yellow);
+    border-radius: 22px;
+    padding: 24px 30px;
+    display: grid;
+    gap: 4px;
+    margin-bottom: 26px;
+  }
+
+  .live-banner strong {
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .live-banner span {
+    font-size: 20px;
+    line-height: 1.3;
+  }
+
+  .insta-note {
+    font-size: 20px;
+    line-height: 1.45;
+  }
+
+  .insta-note a {
+    color: var(--terracotta);
+    font-weight: 600;
+    text-decoration: underline;
+  }
+
+  /* PLAYLIST */
+  .playlist-section {
+    padding: 56px 0 52px;
+  }
+
+  .lead-playlist {
+    max-width: 740px;
+  }
+
+  .playlist {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+    align-items: start;
+    margin-top: 30px;
+  }
+
+  .pl-card {
+    position: relative;
+    border-radius: 20px;
+    padding: 26px 92px 26px 28px;
+    color: #fff;
+  }
+
+  .pl-card small {
+    display: block;
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 10px;
+  }
+
+  .pl-card h3 {
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1.1;
+    margin-bottom: 10px;
+  }
+
+  .pl-card p {
+    font-size: 19px;
+    line-height: 1.32;
+  }
+
+  .pl-plus {
+    position: absolute;
+    right: 22px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    display: grid;
+    place-content: center;
+    font-size: 26px;
+    font-weight: 500;
+    line-height: 1;
+  }
+
+  .pl-terracotta { background: var(--terracotta); }
+  .pl-teal { background: #3e707a; }
+  .pl-yellow { background: var(--yellow); color: var(--ink); }
+
+  /* UNA TESSERA */
+  .tessera-section {
+    padding: 48px 0 86px;
+  }
+
+  .tessera-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 64px;
+    align-items: center;
+  }
+
+  .lead-tessera {
+    max-width: 600px;
+  }
+
+  .tessera-right {
+    display: grid;
+    gap: 18px;
+  }
+
+  .included,
+  .discount {
+    border-radius: 22px;
+    padding: 28px 30px;
+  }
+
+  .included {
+    background: #fff;
+  }
+
+  .discount {
+    background: var(--yellow);
+  }
+
+  .included h3,
+  .discount h3 {
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1.1;
+    margin-bottom: 14px;
+  }
+
+  .included ul,
+  .discount ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+  }
+
+  .included li,
+  .discount li {
+    position: relative;
+    padding-left: 32px;
+    font-size: 20px;
+    line-height: 1.32;
+  }
+
+  .included li::before,
+  .discount li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.24em;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+  }
+
+  .included li::before { background: var(--teal); }
+  .discount li::before { background: var(--terracotta); }
+
+  .membership-card {
+    width: min(100%, 480px);
+    aspect-ratio: 1.6;
+    background: var(--ink);
+    color: var(--cream);
+    border-radius: 26px;
+    padding: 28px 30px;
+    transform: rotate(-3deg);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 22px 36px -26px rgba(0, 0, 0, 0.5);
+    margin-top: 26px;
+  }
+
+  .mc-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .mc-label {
+    display: block;
+    font-family: "Baloo 2", "Outfit", sans-serif;
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1.1;
+  }
+
+  .mc-name {
+    font-family: "Baloo 2", "Outfit", sans-serif;
+    font-size: 30px;
+    font-weight: 800;
+    color: var(--yellow);
+  }
+
+  .mc-ring {
+    width: 90px;
+    height: 94px;
+    flex: none;
+  }
+
+  .mc-bottom {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    font-size: 17px;
+    line-height: 1.35;
+  }
+
+  .mc-bottom small {
+    display: block;
+    font-size: 15px;
+  }
+
+  .mc-bottom strong {
+    color: var(--yellow);
+    font-family: "Baloo 2", "Outfit", sans-serif;
+    font-size: 32px;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  /* E POI DAL VIVO */
+  .dalvivo {
+    padding: 48px 0 56px;
+  }
+
+  .lead-dalvivo {
+    max-width: 720px;
+  }
+
+  .events {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin: 30px 0 26px;
+  }
+
+  .event {
+    border-radius: 22px;
+    padding: 32px 36px;
+    min-height: 245px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .event h3 {
+    font-size: 46px;
+    font-weight: 800;
+    line-height: 1.05;
+    margin-bottom: 12px;
+  }
+
+  .event small {
+    display: block;
+    font-size: 18px;
+    line-height: 1.6;
+  }
+
+  .event svg {
+    width: 84px;
+    height: 84px;
+    flex: none;
+  }
+
+  .event-yellow {
+    background: var(--yellow);
+    color: var(--ink);
+  }
+
+  .event-mint {
+    background: var(--mint);
+    color: var(--ink);
+  }
+
+  .cities-title {
+    font-size: 30px;
+    font-weight: 700;
+    margin-bottom: 18px;
+  }
+
+  .cities {
+    list-style: none;
+    margin: 0 0 22px;
+    padding: 0;
+  }
+
+  .cities li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding: 20px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.28);
+  }
+
+  .cities li:last-child {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.28);
+  }
+
+  .city {
+    font-family: "Baloo 2", "Outfit", sans-serif;
+    font-size: clamp(34px, 4.7vw, 68px);
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  .cities small {
+    font-size: 18px;
+  }
+
+  .cities-note {
+    font-size: 20px;
+  }
+
+  /* PILLARS */
+  .nasce {
+    padding: 56px 0 56px;
+  }
+
+  .lead-nasce {
+    max-width: 750px;
+    margin-bottom: 36px;
+  }
+
+  .pillars {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 48px;
+  }
+
+  .pillars h3 {
+    font-size: 32px;
+    font-weight: 800;
+    line-height: 1.12;
+    color: var(--teal);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .pillars h3 .dot {
+    flex: none;
+    width: 50px;
+    height: 50px;
+    margin: 0;
+  }
+
+  .pillars p {
+    font-size: 20px;
+    line-height: 1.34;
+    padding-left: 66px;
+  }
+
+  /* CHI C'È GIÀ STATO */
+  .chi-section {
+    padding: 54px 0 50px;
+  }
+
+    .chi-section .big-title {
+    margin-bottom: 28px;
+  }
+
+  .quotes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+
+  .quote-card {
+    margin: 0;
+    background: #fff;
+    border-radius: 16px;
+    padding: 24px 28px;
+    min-height: 118px;
+  }
+
+  .quote-card blockquote {
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.35;
+  }
+
+  .quote-card cite {
+    display: block;
+    margin-top: 10px;
+    font-style: normal;
+    font-weight: 700;
+    font-size: 20px;
+  }
+
+  /* SIGNUP */
+  .signup {
+    background: var(--ink);
+    color: var(--cream);
+    padding: 40px 0 38px;
+  }
+
+  .signup-grid {
+    display: grid;
+    grid-template-columns: 1fr 592px;
+    gap: 70px;
+    align-items: center;
+  }
+
+  .steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 20px;
+    max-width: 560px;
+  }
+
+  .steps li {
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+    font-size: 24px;
+    line-height: 1.3;
+    color: var(--cream);
+  }
+
+  .step {
+    flex: none;
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    display: grid;
+    place-content: center;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .step-1 { background: var(--yellow); }
+  .step-2 { background: var(--mint); }
+  .step-3 { background: var(--sky); }
+
+  .signup-form {
+    background: #f2ede3;
+    color: var(--ink);
+    border-radius: 26px;
+    padding: 40px 44px 36px;
+    max-width: 592px;
+    width: 100%;
+    justify-self: end;
+  }
+
+  .signup-form h3 {
+    color: var(--teal);
+    font-size: 34px;
+    font-weight: 800;
+    margin-bottom: 22px;
+  }
+
+  .signup-form label {
+    display: block;
+    font-size: 17px;
+    font-weight: 700;
+    margin: 0 0 8px;
+  }
+
+  .signup-form input[type="text"],
+  .signup-form input[type="email"],
+  .signup-form select {
+    width: 100%;
+    height: 58px;
+    background: #fff;
+    border: 1.5px solid #3f6a70;
+    border-radius: 12px;
+    padding: 12px 18px;
+    font-family: inherit;
+    font-size: 20px;
+    color: var(--ink);
+    margin-bottom: 18px;
+  }
+
+  .signup-form .check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 17px;
+    font-weight: 400;
+    margin-bottom: 12px;
+  }
+
+  .signup-form .check input {
+    margin: 3px 0 0;
+    width: 20px;
+    height: 20px;
+    flex: none;
+  }
+
+  .signup-form .check a {
+    color: var(--terracotta);
+    font-weight: 600;
+    text-decoration: underline;
+  }
+
+  .signup-form .btn {
+    margin-top: 14px;
+  }
+
+  .cf-turnstile {
+    margin: 16px 0;
+  }
+
+  .form-note {
+    font-size: 16px;
+    text-align: center;
+    margin-top: 16px;
+  }
+
+  .form-error {
+    background: #fbe4dc;
+    color: #8a2f18;
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 14px;
+  }
+
+  /* FAQ */
+  .faq-section {
+    padding: 50px 0 60px;
+  }
+
+  .faq {
+    width: min(854px, calc(100% - 48px));
+    margin-inline: auto;
+  }
+
+  .faq .big-title {
+    margin-bottom: 30px;
+  }
+
+  .faq details {
+    border-bottom: 1px solid #d9d2c4;
+    padding: 21px 0;
+  }
+
+  .faq summary {
+    cursor: pointer;
+    list-style: none;
+    font-weight: 700;
+    font-size: 20px;
+    line-height: 1.3;
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+  }
+
+  .faq summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .faq summary::before {
+    content: "▸";
+    font-size: 14px;
+    flex: none;
+    transition: transform 0.15s ease;
+  }
+
+  .faq details[open] summary::before {
+    content: "▾";
+  }
+
+  .faq details p {
+    margin-top: 12px;
+    font-size: 19px;
+    line-height: 1.5;
+  }
+
+  /* RESPONSIVE */
+  @media (max-width: 1180px) {
+    .hero-grid {
+      grid-template-columns: minmax(0, 1fr) 420px;
+    }
+
+    .hero-art svg {
+      width: 440px;
+    }
+
+    .signup-grid {
+      grid-template-columns: 1fr 500px;
+      gap: 44px;
+    }
+
+    .feature {
+      min-height: 230px;
+    }
+  }
+
+  @media (max-width: 960px) {
+    section {
+      padding: 48px 0 56px;
+    }
+
+    .fa-grid,
+    .tessera-grid,
+    .signup-grid {
+      grid-template-columns: 1fr;
+      gap: 32px;
+    }
+
+    .features,
+    .playlist,
+    .pillars,
+    .events,
+    .quotes {
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    .feature {
+      min-height: 0;
+      padding-right: 120px;
+    }
+
+    .sessions {
+      grid-template-columns: 1fr;
+      gap: 0;
+    }
+
+    .session-col:first-child .session:last-child {
+      border-bottom: 0;
+    }
+
+    .signup-form {
+      justify-self: stretch;
+      max-width: none;
+    }
+
+    .signup {
+      padding: 44px 0 48px;
+    }
+
+    .faq .big-title {
+      margin-bottom: 36px;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .hero-grid {
+      grid-template-columns: 1fr;
+      grid-template-areas:
+        "brand"
+        "copy"
+        "art";
+      row-gap: 28px;
+    }
+
+    .brand {
+      margin-bottom: 0;
+    }
+
+    .hero-art svg {
+      width: min(78%, 380px);
+    }
+
+    .faq {
+      width: calc(100% - 40px);
+    }
+  }
+
+  @media (max-width: 600px) {
+    .container {
+      width: calc(100% - 36px);
+    }
+
+    section {
+      padding: 40px 0 48px;
+    }
+
+    .hero {
+      padding: 20px 0 44px;
+    }
+
+    .hero h1 {
+      font-size: 42px;
+    }
+
+    .hero-art svg {
+      width: min(86%, 290px);
+    }
+
+    .fa-grid {
+      gap: 22px;
+    }
+
+    .fa-list li {
+      font-size: 17px;
+      padding-left: 32px;
+    }
+
+    .fa-list li::before {
+      width: 16px;
+      height: 16px;
+    }
+
+    .feature {
+      padding: 24px 24px 24px;
+      padding-right: 100px;
+    }
+
+    .feature-icon {
+      width: 60px;
+      height: 60px;
+      right: 20px;
+      bottom: 20px;
+    }
+
+    .session {
+      gap: 14px;
+      padding: 14px 0;
+    }
+
+    .date-badge {
+      width: 54px;
+      height: 54px;
+    }
+
+    .session-text strong {
+      font-size: 19px;
+    }
+
+    .playlist {
+      margin-top: 24px;
+    }
+
+    .pl-card {
+      padding: 22px 82px 22px 22px;
+    }
+
+    .pl-card h3 {
+      font-size: 26px;
+    }
+
+    .live-banner {
+      padding: 18px 20px;
+    }
+
+    .membership-card {
+      width: min(100%, 340px);
+      margin-inline: auto;
+      padding: 22px 24px;
+      border-radius: 20px;
+    }
+
+    .mc-label,
+    .mc-name {
+      font-size: 24px;
+    }
+
+    .mc-ring {
+      width: 76px;
+      height: 80px;
+    }
+
+    .mc-bottom {
+      font-size: 14px;
+    }
+
+    .mc-bottom strong {
+      font-size: 26px;
+    }
+
+    .event {
+      padding: 24px 24px;
+      min-height: 0;
+    }
+
+    .event h3 {
+      font-size: 34px;
+    }
+
+    .event svg {
+      width: 64px;
+      height: 64px;
+    }
+
+    .cities-title {
+      font-size: 24px;
+    }
+
+    .cities li {
+      padding: 14px 0;
+    }
+
+    .pillars {
+      gap: 26px;
+    }
+
+    .pillars h3 {
+      font-size: 26px;
+      gap: 12px;
+    }
+
+    .pillars h3 .dot {
+      width: 38px;
+      height: 38px;
+    }
+
+    .pillars p {
+      padding-left: 50px;
+    }
+
+    .quote-card {
+      padding: 20px 22px;
+    }
+
+    .quote-card blockquote {
+      font-size: 19px;
+    }
+
+    .signup {
+      padding: 38px 0 42px;
+    }
+
+    .steps li {
+      font-size: 19px;
+      gap: 14px;
+    }
+
+    .step {
+      width: 42px;
+      height: 42px;
+      font-size: 19px;
+    }
+
+    .signup-form {
+      padding: 26px 22px 24px;
+      border-radius: 22px;
+    }
+
+    .signup-form h3 {
+      font-size: 27px;
+    }
+
+    .signup-form input[type="text"],
+    .signup-form input[type="email"],
+    .signup-form select {
+      height: 52px;
+      font-size: 18px;
+    }
+
+    .faq-section {
+      padding: 40px 0 48px;
+    }
+
+    .faq details {
+      padding: 17px 0;
+    }
+
+    .faq summary {
+      font-size: 18px;
+    }
+
+    .faq details p {
+      font-size: 17px;
+    }
+
+    .wave {
+      height: 40px;
+    }
+  }
+</style>

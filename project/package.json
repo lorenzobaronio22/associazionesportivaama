@@ -1,0 +1,25 @@
+{
+  "name": "project",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "ASTRO_DEV_BACKGROUND=0 astro dev --host 127.0.0.1 --port 4321",
+    "build": "astro build",
+    "preview": "ASTRO_PREVIEW_BACKGROUND=0 astro preview --host 127.0.0.1",
+    "typecheck": "astro check",
+    "verify": "npm run typecheck && npm run build && npm run verify:assets",
+    "verify:assets": "node ../scripts/check-static-worker.mjs project",
+    "assets:dev": "vp exec wrangler dev --local --ip 127.0.0.1 --port 8789 --inspector-port 9232",
+    "deploy": "vp -C .. run deploy",
+    "deploy:upload": "node ../scripts/upload.mjs project"
+  },
+  "dependencies": {
+    "astro": "^7.5.3"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "typescript": "^5.9.3",
+    "wrangler": "4.177.0"
+  }
+}

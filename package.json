@@ -1,0 +1,63 @@
+{
+  "name": "associazionesportivaama",
+  "private": true,
+  "workspaces": [
+    "api",
+    "gest",
+    "project"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev": "vp run --parallel --filter ama-api --filter gest --filter project dev",
+    "dev:api": "vp run --filter ama-api dev",
+    "dev:gest": "vp run --filter gest dev",
+    "dev:project": "vp run --filter project dev",
+    "verify": "vp run verify:layout && vp run verify:tooling && vp run --filter ama-api verify && vp run --filter gest --filter project verify",
+    "verify:worktree": "vp run verify:layout && vp run verify:tooling && vp run --filter ama-api verify:worktree && vp run --filter gest --filter project verify",
+    "verify:layout": "node scripts/check-layout.mjs && node --check scripts/deploy.mjs && node --check scripts/cloudflare.mjs && node --check scripts/upload.mjs && node --check scripts/check-static-worker.mjs",
+    "verify:tooling": "node --test scripts/*.test.mjs",
+    "build": "vp run --filter ama-api build && vp run --filter gest --filter project build",
+    "typecheck": "vp run --filter ama-api --filter gest --filter project typecheck",
+    "lint": "vp run --filter ama-api --filter gest lint",
+    "format": "vp fmt",
+    "format:check": "vp fmt --check",
+    "deploy": "node scripts/deploy.mjs",
+    "deploy:plan": "node scripts/deploy.mjs --plan",
+    "deploy:migrate": "node scripts/deploy.mjs --migrate",
+    "deploy:smoke": "node scripts/cloudflare.mjs smoke",
+    "infra:plan": "node scripts/cloudflare.mjs plan",
+    "infra:inspect": "node scripts/cloudflare.mjs inspect",
+    "infra:apply": "node scripts/cloudflare.mjs provision --apply",
+    "infra:migrate": "node scripts/cloudflare.mjs migrate --apply",
+    "infra:retire": "node scripts/cloudflare.mjs retire --apply"
+  },
+  "devDependencies": {
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "jsonc-parser": "3.3.1",
+    "vite-plus": "1.12.0"
+  },
+  "overrides": {
+    "@better-auth/core": "1.7.28",
+    "@better-auth/oauth-provider": "1.7.28",
+    "astro": {
+      "get-tsconfig": "5.0.0-beta.7"
+    },
+    "better-auth": "1.7.28",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": "^22.23.4 || ^24.11.0 || >=26.0.0"
+  },
+  "packageManager": "npm@11.21.3",
+  "allowScripts": {
+    "esbuild@0.18.20": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true,
+    "workerd@1.20261123.1": true,
+    "workerd@1.20261127.1": true,
+    "workerd@1.20261217.1": true,
+    "fsevents@2.3.3": false
+  }
+}

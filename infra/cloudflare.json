@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "zone": "associazionesportivaama.org",
+  "api": {
+    "directory": "api",
+    "name": "ama-api",
+    "hostname": "api.associazionesportivaama.org",
+    "management_database": {
+      "name": "iam-app",
+      "id": "a3ee1931-5d86-43ca-a129-2689e6e94303"
+    },
+    "requests_database": "projects-form-requests",
+    "queues": ["projects-form-email-dead", "projects-form-email"],
+    "required_secrets": [
+      "BETTER_AUTH_SECRET",
+      "ALLOWED_EMAILS",
+      "RESEND_API_KEY",
+      "TURNSTILE_SECRET_KEY"
+    ]
+  },
+  "clients": [
+    { "directory": "gest", "name": "ama-gest", "hostname": "gest.associazionesportivaama.org" },
+    {
+      "directory": "project",
+      "name": "ama-projects",
+      "hostname": "projects.associazionesportivaama.org"
+    }
+  ],
+  "turnstile": {
+    "name": "ama-projects-registration",
+    "mode": "managed",
+    "domains": ["projects.associazionesportivaama.org"]
+  }
+}
