@@ -1,6 +1,13 @@
 ---
 import Layout from "../layouts/Layout.astro";
 
+// The API worker is a separate app. Locally it runs on its own port; in
+// production the worker serves /api/* on the site host.
+const apiOrigin = import.meta.env.DEV
+  ? "http://127.0.0.1:8787"
+  : "https://projects.associazionesportivaama.org";
+const formAction = `${apiOrigin}/api/forms/trasformazioni-in-movimento`;
+
 const mente = [
   {
     day: "28",
@@ -497,14 +504,28 @@ const faq = [
         </ol>
       </div>
 
-      <form class="signup-form">
+      <form class="signup-form" method="post" action={formAction}>
         <h3>Inizia il tesseramento</h3>
 
         <label for="nome">Nome</label>
-        <input id="nome" name="nome" type="text" autocomplete="name" />
+        <input
+          id="nome"
+          name="nome"
+          type="text"
+          autocomplete="name"
+          maxlength="100"
+          required
+        />
 
         <label for="email">Email</label>
-        <input id="email" name="email" type="email" autocomplete="email" />
+        <input
+          id="email"
+          name="email"
+          type="email"
+          autocomplete="email"
+          maxlength="254"
+          required
+        />
 
         <label for="citta">Dove ti piacerebbe incontrarci dal vivo? (facoltativo)</label>
         <select id="citta" name="citta">
@@ -516,7 +537,7 @@ const faq = [
         </select>
 
         <label class="check">
-          <input type="checkbox" name="privacy" />
+          <input type="checkbox" name="privacy" required />
           <span>Ho letto l'informativa privacy (obbligatorio)</span>
         </label>
 
@@ -525,7 +546,12 @@ const faq = [
           <span>Voglio ricevere anche le novità di A.M.A. e le date dal vivo (facoltativo)</span>
         </label>
 
-        <button class="btn btn-wide" type="button">Continua</button>
+        <p class="form-error" role="alert" hidden>
+          Controlla i campi: nome, email e consenso privacy sono obbligatori.
+          L'email deve essere un indirizzo valido.
+        </p>
+
+        <button class="btn btn-wide" type="submit">Continua</button>
         <p class="form-note">Quota: 25 € per 12 mesi. Paghi nel passaggio successivo.</p>
       </form>
     </div>
@@ -552,6 +578,15 @@ const faq = [
     <p><a href="mailto:associazionesportivaama.asd@gmail.com">associazionesportivaama.asd@gmail.com</a></p>
   </footer>
 </Layout>
+
+<script>
+  const params = new URLSearchParams(window.location.search);
+  const note = document.querySelector<HTMLElement>(".form-error");
+  if (params.has("errore") && note) {
+    note.hidden = false;
+    window.history.replaceState(null, "", `${window.location.pathname}#iscrizione`);
+  }
+</script>
 
 <style>
   .container {
@@ -1446,6 +1481,16 @@ const faq = [
     font-size: 16px;
     text-align: center;
     margin-top: 16px;
+  }
+
+  .form-error {
+    background: #fbe4dc;
+    color: #8a2f18;
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 14px;
   }
 
   /* FAQ */

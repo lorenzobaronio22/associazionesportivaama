@@ -1,0 +1,106 @@
+---
+import Layout from "../../layouts/Layout.astro";
+---
+
+<Layout title="Grazie · Trasformazioni in Movimento">
+  <section class="thanks">
+    <div class="brand">
+      <span>Trasformazioni</span>
+      <span class="brand-accent">in Movimento</span>
+    </div>
+    <h1>
+      Grazie, <span class="yellow">ci siamo quasi.</span>
+    </h1>
+    <p class="lead">
+      Abbiamo ricevuto i tuoi dati. Ti scriviamo via email con il link per
+      completare il modulo e versare la quota di 25 €.
+    </p>
+    <p class="lead">
+      Con la tessera A.M.A. gli appuntamenti online sono compresi e gli
+      incontri dal vivo sono scontati.
+    </p>
+    <a class="btn" href="/trasformazioni-in-movimento/">Torna alla pagina</a>
+    <p class="note">
+      Per qualsiasi cosa scrivici a
+      <a href="mailto:associazionesportivaama.asd@gmail.com"
+        >associazionesportivaama.asd@gmail.com</a
+      >.
+    </p>
+  </section>
+</Layout>
+
+<style>
+  .thanks {
+    background: var(--ink);
+    color: var(--cream);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    width: min(760px, calc(100% - 48px));
+    margin-inline: auto;
+    padding: 64px 0;
+  }
+
+  .brand {
+    display: flex;
+    flex-direction: column;
+    font-family: "Baloo 2", "Outfit", sans-serif;
+    font-weight: 800;
+    font-size: 27px;
+    line-height: 1.05;
+  }
+
+  .brand-accent {
+    color: var(--yellow);
+  }
+
+  h1 {
+    font-size: clamp(42px, 6vw, 76px);
+    font-weight: 800;
+    line-height: 1;
+    margin: 26px 0 22px;
+  }
+
+  .yellow {
+    color: var(--yellow);
+  }
+
+  .lead {
+    font-size: clamp(18px, 1.7vw, 24px);
+    line-height: 1.36;
+    max-width: 600px;
+    margin-bottom: 20px;
+  }
+
+  .btn {
+    display: inline-block;
+    background: var(--terracotta);
+    color: #fff;
+    border-radius: 999px;
+    padding: 18px 36px;
+    font-family: "Baloo 2", "Outfit", sans-serif;
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.15;
+    text-decoration: none;
+    transition: background 0.15s ease;
+    margin-top: 14px;
+  }
+
+  .btn:hover {
+    background: #a54c31;
+  }
+
+  .note {
+    font-size: 18px;
+    line-height: 1.5;
+    margin-top: 28px;
+  }
+
+  .note a {
+    color: var(--yellow);
+    font-weight: 600;
+  }
+</style>
