@@ -539,7 +539,9 @@ const faq = [
 
         <label class="check">
           <input type="checkbox" name="privacy" required />
-          <span>Ho letto l'informativa privacy (obbligatorio)</span>
+          <span>
+            Ho letto l'<a href="/trasformazioni-in-movimento/privacy/" target="_blank" rel="noopener">informativa privacy</a> (obbligatorio)
+          </span>
         </label>
 
         <label class="check">
@@ -1466,6 +1468,12 @@ const faq = [
     width: 20px;
     height: 20px;
     flex: none;
+  }
+
+  .signup-form .check a {
+    color: var(--terracotta);
+    font-weight: 600;
+    text-decoration: underline;
   }
 
   .signup-form .btn {
