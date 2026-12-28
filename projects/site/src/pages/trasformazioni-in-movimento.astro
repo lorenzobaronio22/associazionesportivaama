@@ -1,5 +1,6 @@
 ---
 import Layout from "../layouts/Layout.astro";
+import Footer from "../components/Footer.astro";
 
 // The API worker is a separate app. Locally it runs on its own port; in
 // production the worker serves /api/* on the site host.
@@ -570,13 +571,7 @@ const faq = [
     </div>
   </section>
 
-  <!-- FOOTER -->
-  <footer class="footer">
-    <p>Trasformazioni in Movimento è un format di</p>
-    <p>ASD Acqua in Movimento Academy APS</p>
-    <p>@associazionesportivaama</p>
-    <p><a href="mailto:associazionesportivaama.asd@gmail.com">associazionesportivaama.asd@gmail.com</a></p>
-  </footer>
+  <Footer />
 </Layout>
 
 <script>
@@ -1544,22 +1539,6 @@ const faq = [
     line-height: 1.5;
   }
 
-  /* FOOTER */
-  .footer {
-    background: var(--ink);
-    color: var(--cream);
-    text-align: center;
-    padding: 22px 24px;
-    font-size: 17px;
-    line-height: 1.55;
-  }
-
-  .footer a {
-    color: var(--cream);
-    font-weight: 600;
-    text-decoration: underline;
-  }
-
   /* RESPONSIVE */
   @media (max-width: 1180px) {
     .hero-grid {
@@ -1847,10 +1826,6 @@ const faq = [
 
     .faq details p {
       font-size: 17px;
-    }
-
-    .footer {
-      font-size: 15px;
     }
 
     .wave {
