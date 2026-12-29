@@ -9,25 +9,63 @@ export function legacyLayout(infra) {
   };
 }
 
+export const PRESERVED_DATA_TABLES = [
+  "user",
+  "members",
+  "services",
+  "card_numerators",
+  "account",
+  "member_cards",
+  "editions",
+  "edition_links",
+  "participations",
+  "audit_log",
+  "form_requests",
+];
+
+async function countRows(cf, databaseId, table) {
+  if (!/^[a-z_]+$/.test(table)) throw new Error(`Unsafe table name: ${table}`);
+  const result = await cf.mutate("POST", cf.accountPath(`/d1/database/${databaseId}/query`), {
+    sql: `SELECT COUNT(*) AS n FROM "${table}";`,
+  });
+  return { value: result?.[0]?.results?.[0]?.n, success: result?.[0]?.success === true };
+}
+
+async function checkForeignKeys(cf, databaseId) {
+  const result = await cf.mutate("POST", cf.accountPath(`/d1/database/${databaseId}/query`), {
+    sql: "PRAGMA foreign_key_check;",
+  });
+  if (result?.[0]?.success !== true || (result?.[0]?.results ?? []).length)
+    throw new Error("Foreign key check failed");
+}
+
 export async function verifyDatabaseCounts(cf, databaseId, counts, { foreignKeys = true } = {}) {
   const actual = {};
   for (const [table, expected] of Object.entries(counts)) {
-    if (!/^[a-z_]+$/.test(table)) throw new Error(`Unsafe table name: ${table}`);
-    const result = await cf.mutate("POST", cf.accountPath(`/d1/database/${databaseId}/query`), {
-      sql: `SELECT COUNT(*) AS n FROM "${table}";`,
-    });
-    const value = result?.[0]?.results?.[0]?.n;
-    if (result?.[0]?.success !== true || value !== expected)
+    const { value, success } = await countRows(cf, databaseId, table);
+    if (!success || value !== expected)
       throw new Error(`Data verification failed for ${table}: expected ${expected}, got ${value}`);
     actual[table] = value;
   }
-  if (foreignKeys) {
-    const result = await cf.mutate("POST", cf.accountPath(`/d1/database/${databaseId}/query`), {
-      sql: "PRAGMA foreign_key_check;",
-    });
-    if (result?.[0]?.success !== true || (result?.[0]?.results ?? []).length)
-      throw new Error("Foreign key check failed");
+  if (foreignKeys) await checkForeignKeys(cf, databaseId);
+  return actual;
+}
+
+/** Confirms preserved data rows still exist; auth/session rows may change after deployment. */
+export async function verifyPreservedData(cf, databaseId, counts) {
+  const actual = {};
+  for (const table of PRESERVED_DATA_TABLES) {
+    if (!Object.hasOwn(counts, table))
+      throw new Error(`The receipt does not include preserved table ${table}`);
+    const expected = counts[table];
+    const { value, success } = await countRows(cf, databaseId, table);
+    if (!success || value < expected)
+      throw new Error(
+        `Data verification failed for ${table}: expected at least ${expected}, got ${value}`,
+      );
+    actual[table] = value;
   }
+  await checkForeignKeys(cf, databaseId);
   return actual;
 }
 
@@ -138,8 +176,8 @@ export async function legacyDataPlan(cf, infra, state, receipt) {
     if (consumers.length)
       throw new Error(`Legacy queue ${queue.queue_name} still has a consumer; refusing deletion`);
   }
-  // Re-check the new database right before deletion, so a later data loss cannot pass silently.
-  await verifyDatabaseCounts(cf, ama.uuid, receipt.counts);
+  // Preserved rows can grow after deployment, but must not drop below the imported counts.
+  await verifyPreservedData(cf, ama.uuid, receipt.counts);
   return { databases, queues };
 }
 

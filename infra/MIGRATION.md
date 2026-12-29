@@ -22,7 +22,9 @@ Four points of the original plan need a change:
    reset.** Deleting the old `iam-app` Worker does not delete its D1 database,
    but Cloudflare never returns Worker secret values. Copy the values of
    `BETTER_AUTH_SECRET`, `RESEND_API_KEY` and `ALLOWED_EMAILS` to a safe place
-   before deletion, or accept the reset described below. Deleting the old
+   before deletion, or accept the reset described below. Take the backups
+   first: before deleting old Workers, copy secrets and take fresh Time Travel
+   bookmarks and exports of both old databases. Deleting the old
    Workers is still the simplest way to free the `gest` subdomain because the
    old Worker owns it. It also removes the old queue consumers before the new
    Worker claims the new queues. Downtime is accepted.
@@ -37,12 +39,15 @@ Four points of the original plan need a change:
    the widget, and needs environment values for the other three secrets. If the
    same `BETTER_AUTH_SECRET` is used, existing `jwks` and OAuth rows remain
    valid. If it is rotated, delete only `jwks`, sessions and OAuth token rows in
-   `ama` (never member/account/password rows); users sign in again and MCP
-   clients reconnect. Passwords are hashes and are preserved either way.
+   `ama` after import and before deploy (commands in step 5; never
+   member/account/password rows). Users sign in again and MCP clients reconnect.
+   Passwords are hashes and are preserved either way. A local backup check with
+   `--dev` clears `jwks` automatically; a production import does not.
 
 ## Ordered runbook
 
-Downtime starts at step 1 and lasts until step 6.
+Downtime starts at step 1 and lasts until step 6. Before step 1, copy the old
+Worker secret values if you will reuse them. Cloudflare cannot show them again.
 
 1. **Stop old writes and free the domains.** `npm run cloudflare:login` then:
    ```bash
@@ -51,7 +56,8 @@ Downtime starts at step 1 and lasts until step 6.
    This detaches old Custom Domains/routes and deletes `iam-app`,
    `projects-site` and `projects-api` scripts only. Old databases and queues
    remain untouched. Do this before taking snapshots so no old app can write
-   after the snapshot.
+   after the snapshot. Copy the old Worker secret values before this step.
+   Cloudflare cannot show them again.
 
 2. **Take fresh snapshots of the now-quiet old databases.** Take a Time Travel
    bookmark and export both:
@@ -63,7 +69,12 @@ Downtime starts at step 1 and lasts until step 6.
    (cd api && npx wrangler d1 export projects-form-requests --remote --output=backups/legacy-forms.sql)
    ```
    Verify the dumps are non-empty. Do not edit the old databases directly in
-   the dashboard between these snapshots and step 5.
+   the dashboard between these snapshots and step 5. Check a dump locally
+   before deploy:
+   `node api/scripts/restore-backup-local.mjs api/backups/legacy-iam-app.sql`.
+   It prints every table count and checks the foreign keys in a local `.sqlite`
+   copy. It does not touch production. A local `.sql` dump is not a production
+   restore path. Use Time Travel for production restore.
 
 3. **Prepare and locally verify the import.** Offline:
    ```bash
@@ -87,17 +98,37 @@ Downtime starts at step 1 and lasts until step 6.
    Creates `ama`, `ama-form-email`, `ama-form-email-dead` and the managed
    Turnstile widget only if missing. Nothing old is recreated.
 
-5. **Apply migrations and import into `ama`.**
+5. **Take a Time Travel backup and apply migrations, then import into `ama`.**
    ```bash
+   npm run infra:migrate
    npm run infra:import-data
    ```
-   First refuses if any legacy Worker or route is still active. Then compares
+   `infra:migrate` prints the Time Travel bookmark before it applies the
+   schema. Save that bookmark. If the import fails, use:
+   `npx wrangler d1 time-travel restore ama --bookmark=<BOOKMARK>`.
+   That restores `ama` only and does not restore old databases. Fix the cause
+   before you retry the import. Run `npm run infra:inspect` before retry.
+   `infra:import-data` refuses if a legacy Worker or route is active. Then it
+   compares
    every snapshot row count with the live old databases, so a stale snapshot
    stops before import. Applies the single migration history (0000-0008,
    including `form_requests`), imports the prepared SQL, verifies every table
    count and foreign keys through D1, and writes the ignored receipt
    `.verification/deployment/data-migration.json` (including the old DB IDs).
    Do not continue if any count differs.
+
+   If you do not have the old `BETTER_AUTH_SECRET`, generate a new one with
+   `openssl rand -base64 32`. After `infra:import-data` and before step 6, clear
+   the old auth material in `ama` (never delete `user` or `account`):
+   ```bash
+   (cd api && npx wrangler d1 execute ama --remote --command "DELETE FROM jwks;")
+   (cd api && npx wrangler d1 execute ama --remote --command "DELETE FROM session;")
+   (cd api && npx wrangler d1 execute ama --remote --command "DELETE FROM oauth_refresh_token;")
+   (cd api && npx wrangler d1 execute ama --remote --command "DELETE FROM oauth_access_token;")
+   ```
+   Better Auth makes a new key pair on demand. Existing passwords keep working.
+   Users sign in again and MCP clients reconnect. Never delete `user` or
+   `account`.
 
 6. **Deploy the new Workers.** Export the three secret values in your shell
    (or secret manager; never commit them):
@@ -121,9 +152,12 @@ Downtime starts at step 1 and lasts until step 6.
    This deletes only the legacy D1 databases and legacy queues. Before any
    delete it checks: the verified receipt matches the current account, `ama`
    and old database IDs; the three new Workers exist; no legacy Worker, route
-   or domain exists; no legacy queue has a consumer; and `ama` still matches
-   every table count in the receipt. The `ama` database, its queues and the
-   widget are kept.
+   or domain exists; no legacy queue has a consumer; and every preserved data
+   table in `ama` still has at least the row count from the receipt. Preserved
+   tables are `user`, `members`, `services`, `card_numerators`, `account`,
+   `member_cards`, `editions`, `edition_links`, `participations`, `audit_log`
+   and `form_requests`. Auth and session rows may change after deploy.
+   The `ama` database, its queues and the widget are kept.
 
 ## Data safety rules
 

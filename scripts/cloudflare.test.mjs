@@ -31,11 +31,13 @@ import {
   waitForSmoke,
 } from "./cloudflare/release.mjs";
 import {
+  PRESERVED_DATA_TABLES,
   deleteLegacyData,
   detachAndDeleteLegacyWorkers,
   legacyWorkerPlan,
   verifyDatabaseCounts,
   verifyLegacySnapshotCounts,
+  verifyPreservedData,
 } from "./cloudflare/migration.mjs";
 
 const infra = loadInfrastructure();
@@ -417,6 +419,32 @@ test("database count verification checks every table and foreign keys", async ()
   );
 });
 
+test("preserved data verification allows extra rows and ignores auth tables", async () => {
+  const counts = Object.fromEntries(PRESERVED_DATA_TABLES.map((table) => [table, 2]));
+  const queries = [];
+  let memberRows = 5;
+  const cf = {
+    accountPath: (p) => p,
+    mutate: async (_method, path, body) => {
+      queries.push(body.sql);
+      if (body.sql === "PRAGMA foreign_key_check;")
+        return [{ success: true, results: [] }];
+      const table = /FROM "([a-z_]+)"/.exec(body.sql)[1];
+      return [{ success: true, results: [{ n: table === "members" ? memberRows : 3 }] }];
+    },
+  };
+  const actual = await verifyPreservedData(cf, AMA, counts);
+  assert.equal(actual.members, 5);
+  assert.ok(queries.every((sql) => !/"(?:jwks|session|verification|oauth_)/.test(sql)));
+  memberRows = 1;
+  await assert.rejects(verifyPreservedData(cf, AMA, counts), /expected at least 2, got 1/);
+  const { members, ...missing } = counts;
+  await assert.rejects(
+    verifyPreservedData(cf, AMA, missing),
+    /does not include preserved table members/,
+  );
+});
+
 test("legacy snapshot verification compares every table with the live old databases", async () => {
   const FORMS = "dddddddd-dddd-dddd-dddd-dddddddddddd";
   const current = state(true, true);
@@ -567,15 +595,17 @@ test("legacy data deletion requires a verified receipt, new Workers and no legac
   current.databases.push({ name: "projects-form-requests", uuid: FORMS });
   current.queues.push({ queue_name: "projects-form-email", queue_id: "old-q" });
   current.queues.push({ queue_name: "projects-form-email-dead", queue_id: "old-qd" });
+  const preserved = Object.fromEntries(PRESERVED_DATA_TABLES.map((table) => [table, 2]));
   const receipt = {
     verified: true,
     account: ACCOUNT,
     database: AMA,
     legacy: { "iam-app": LEGACY_IAM_DB, "projects-form-requests": FORMS },
-    counts: { members: 2, form_requests: 1 },
+    counts: { ...preserved, jwks: 1, session: 5, oauth_access_token: 3 },
   };
   const cf = new RoutingCloudflare(current);
-  cf.rowCounts = { members: 2, form_requests: 1 };
+  // Normal app use grows preserved tables and changes or clears auth rows.
+  cf.rowCounts = { ...preserved, members: 5, form_requests: 3, jwks: 0, session: 8 };
   const removed = await deleteLegacyData(cf, infra, current, receipt);
   assert.deepEqual(removed.databases.sort(), ["iam-app", "projects-form-requests"]);
   assert.deepEqual(removed.queues.sort(), ["projects-form-email", "projects-form-email-dead"]);
@@ -594,9 +624,9 @@ test("legacy data deletion requires a verified receipt, new Workers and no legac
     { ...receipt, legacy: { "iam-app": "other", "projects-form-requests": FORMS } },
   ])
     await assert.rejects(deleteLegacyData(cf, infra, current, bad), /receipt|DATA/);
-  cf.rowCounts = { members: 1, form_requests: 1 };
-  await assert.rejects(deleteLegacyData(cf, infra, current, receipt), /expected 2, got 1/);
-  cf.rowCounts = { members: 2, form_requests: 1 };
+  cf.rowCounts = { ...preserved, members: 1 };
+  await assert.rejects(deleteLegacyData(cf, infra, current, receipt), /expected at least 2, got 1/);
+  cf.rowCounts = { ...preserved };
   current.domains.push({ id: "legacy-domain", hostname: "old.example", service: "iam-app" });
   await assert.rejects(deleteLegacyData(cf, infra, current, receipt), /Custom Domain|legacy/);
   current.domains.pop();
