@@ -1,25 +1,34 @@
 #!/usr/bin/env node
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { Cloudflare } from "./cloudflare/client.mjs";
 import {
+  DATA_MIGRATION,
+  DATA_RECEIPT,
+  PRODUCTION_CONFIG,
   ROOT,
   STATE,
   loadInfrastructure,
+  resolvedConfig,
   sourceFingerprint,
   writeProductionConfig,
 } from "./cloudflare/config.mjs";
 import { inventory, provisionPlan, validateInventory } from "./cloudflare/inventory.mjs";
-import { activeRelease, smokeAPI, smokeClients, validateReceipt } from "./cloudflare/release.mjs";
-import { legacyLayout, retirementPlan } from "./cloudflare/migration.mjs";
+import { smokeAPI, smokeClients } from "./cloudflare/release.mjs";
+import {
+  deleteLegacyData,
+  detachAndDeleteLegacyWorkers,
+  verifyDatabaseCounts,
+  verifyLegacySnapshotCounts,
+} from "./cloudflare/migration.mjs";
 import { acquireLock } from "./cloudflare/lock.mjs";
 import { wranglerCommand } from "./cloudflare/commands.mjs";
 import { resolveLocalBin } from "./local-bin.mjs";
 import { provision, migrateDatabases } from "./cloudflare/provision.mjs";
 
-export const RECEIPT = resolve(STATE, "release.json");
 export function store(path, value) {
   if (!path.startsWith(`${STATE}/`) || !path.endsWith(".json"))
     throw new Error("Deployment state must stay under .verification/deployment");
@@ -53,92 +62,172 @@ export function runWrangler(step, env = process.env) {
 }
 export function printPlan(infra) {
   const { model } = infra;
+  console.log(`Zone: ${model.zone}; account discovered from Wrangler login.`);
   console.log(
-    `Account: discovered from Wrangler login and preserved management D1; zone: ${model.zone}`,
+    `Provision if absent: (cd api && wrangler d1 create ${model.api.database.name}); queues ${model.api.queues.join(", ")}; managed Turnstile ${model.turnstile.name}.`,
   );
   console.log(
-    `PRESERVE management D1 ${model.api.management_database.name} (${model.api.management_database.id}); never recreate/copy it.`,
-  );
-  console.log(`Provision if absent: (cd api && wrangler d1 create ${model.api.requests_database})`);
-  for (const queue of model.api.queues)
-    console.log(`Provision if absent: (cd api && wrangler queues create ${queue})`);
-  console.log(
-    `Provision if absent: managed Turnstile ${model.turnstile.name}; only its public site key is logged.`,
-  );
-  console.log(
-    "infra:migrate: strict API checks, Time Travel bookmarks, append-only remote D1 migrations; never part of deploy/verify.",
-  );
-  console.log(
-    `Update existing ${model.api.name} in place with --keep-vars; preserve auth/Resend secrets and ALLOWED_EMAILS. IaC installs the managed Turnstile secret without logging it.`,
-  );
-  console.log(
-    `Shared API: Vite+ (cd api/.wrangler/production && wrangler deploy --keep-vars --config wrangler.json) -> ${model.api.hostname}`,
+    `One API Worker ${model.api.name}: (cd api/.wrangler/production && wrangler deploy --keep-vars --config wrangler.json) -> ${model.api.hostname}`,
   );
   for (const client of model.clients)
     console.log(
-      `${client.directory === "gest" ? "Gest" : "Project"} assets: Vite+ (cd ${client.directory} && wrangler deploy) -> ${client.name} / ${client.hostname}`,
+      `${client.directory === "gest" ? "Gest" : "Project"} assets: (cd ${client.directory} && wrangler deploy) -> ${client.name} / ${client.hostname}`,
     );
   console.log(
-    "All three Workers use Wrangler-managed Custom Domains. No CNAME creation, static client backend code or legacy redirects.",
-  );
-  console.log("deploy: strict Vite+ verify -> API upload/smoke -> static Worker uploads/smoke.");
-  console.log(
-    "deploy:migrate: strict verify, automatic missing-resource provisioning and bookmarked migrations; detach old Gest before the in-place API upload, then switch both static clients. Requires a confirmed maintenance window.",
+    `One D1 database ${model.api.database.name}; form_requests is a table in it. All three Workers use Wrangler-managed Custom Domains; no CNAMEs or Pages.`,
   );
   console.log(
-    "infra:retire: separately confirmed removal of projects-site/projects-api after reference checks. Never deletes active iam-app, D1, queues or messages.",
+    `Legacy cleanup (separate confirmations): retire old Workers ${model.legacy.workers.join(", ")}, then old D1/queues after a verified data migration receipt.`,
+  );
+  console.log(
+    "First migration: fresh legacy snapshots -> prepare/import into ama -> deploy new Workers -> verify data/users/forms -> delete legacy data.",
   );
 }
 export async function prepare(cf, infra, { permitLegacy = false } = {}) {
-  const state = validateInventory(
-    infra,
-    await inventory(cf, infra),
-    permitLegacy ? legacyLayout(infra) : undefined,
-  );
+  const state = validateInventory(infra, await inventory(cf, infra), { permitLegacy });
   if (provisionPlan(infra, state).length)
     throw new Error(
       "Infrastructure is missing. Run infra:inspect, then the explicit infra:apply stage first.",
     );
-  const database = state.databases.find((db) => db.name === infra.model.api.requests_database);
+  const database = state.databases.find((db) => db.name === infra.model.api.database.name);
   writeProductionConfig(infra, database.uuid);
   const widget = state.widgets.find((widget) => widget.name === infra.model.turnstile.name);
   return { state, database, widget };
 }
-export async function main(argv = process.argv.slice(2)) {
+
+async function main(argv = process.argv.slice(2)) {
   const [command = "plan", ...flags] = argv;
-  if (
-    !["plan", "inspect", "provision", "migrate", "retire", "smoke"].includes(command) ||
-    flags.some((flag) => !["--apply", "--confirm=retire-legacy-workers"].includes(flag))
-  )
+  const commands = [
+    "plan",
+    "inspect",
+    "provision",
+    "migrate",
+    "import-data",
+    "retire-workers",
+    "retire-data",
+    "smoke",
+  ];
+  const allowedFlags = [
+    "--apply",
+    "--confirm=retire-legacy-workers",
+    "--confirm=delete-legacy-data",
+  ];
+  if (!commands.includes(command) || flags.some((flag) => !allowedFlags.includes(flag)))
     throw new Error(
-      "Use plan, inspect, provision, migrate, retire or smoke with the documented flags",
+      "Use plan, inspect, provision, migrate, import-data, retire-workers, retire-data or smoke with documented flags",
     );
   const infra = loadInfrastructure();
   if (command === "plan") {
     printPlan(infra);
     return;
   }
-  if (["provision", "migrate", "retire"].includes(command) && !flags.includes("--apply"))
+  const mutating = ["provision", "migrate", "import-data", "retire-workers", "retire-data"];
+  if (mutating.includes(command) && !flags.includes("--apply"))
     throw new Error("Remote changes require --apply; use infra:inspect first");
-  if (command === "retire" && !flags.includes("--confirm=retire-legacy-workers"))
+  if (command === "retire-workers" && !flags.includes("--confirm=retire-legacy-workers"))
     throw new Error(
-      "Worker retirement requires --confirm=retire-legacy-workers after verifying the new release and reviewing all legacy references",
+      "Legacy Worker retirement requires --confirm=retire-legacy-workers; databases and queues are not deleted",
     );
-  if (["provision", "migrate"].includes(command))
+  if (command === "retire-data" && !flags.includes("--confirm=delete-legacy-data"))
+    throw new Error(
+      "Legacy data deletion requires --confirm=delete-legacy-data after verifying the new release and data migration receipt",
+    );
+  if (["provision", "migrate", "import-data"].includes(command))
     runVP(["run", "--filter", infra.model.api.package, "verify"]);
   const cf = await Cloudflare.connect(infra);
-  const unlock = ["provision", "migrate", "retire"].includes(command)
-    ? acquireLock(command)
-    : () => {};
+  const unlock = mutating.includes(command) ? acquireLock(command) : () => {};
   try {
-    const state = validateInventory(
-      infra,
-      await inventory(cf, infra),
-      command === "retire" ? undefined : legacyLayout(infra),
-    );
+    if (command === "smoke") {
+      await smokeAPI(infra);
+      await smokeClients(infra);
+      return;
+    }
+    if (command === "retire-workers") {
+      const state = await inventory(cf, infra);
+      const removed = await detachAndDeleteLegacyWorkers(cf, infra, state, runWrangler);
+      if (!removed.workers.length && !removed.domains.length && !removed.routes.length)
+        console.log("No legacy Workers, domains or routes remain.");
+      else
+        console.log(
+          `Retired legacy Workers: ${removed.workers.join(", ") || "none"}. Detached domains: ${removed.domains.join(", ") || "none"}. Removed routes: ${removed.routes.join(", ") || "none"}. Legacy databases and queues were kept.`,
+        );
+      return;
+    }
+    if (command === "retire-data") {
+      const state = await inventory(cf, infra);
+      if (!existsSync(DATA_RECEIPT))
+        throw new Error(
+          "Missing verified data migration receipt; run infra:import-data after reviewing the snapshot first",
+        );
+      const receipt = JSON.parse(readFileSync(DATA_RECEIPT, "utf8"));
+      const removed = await deleteLegacyData(cf, infra, state, receipt);
+      console.log(
+        `Deleted legacy databases: ${removed.databases.join(", ") || "none"}. Deleted legacy queues: ${removed.queues.join(", ") || "none"}. The ama database and new queues were kept.`,
+      );
+      return;
+    }
+    if (command === "import-data") {
+      const legacy = infra.model.legacy;
+      const raw = await inventory(cf, infra);
+      if (
+        raw.workers.some((worker) => legacy.workers.includes(worker.id)) ||
+        raw.domains.some((domain) => legacy.workers.includes(domain.service)) ||
+        raw.routes.some((route) => legacy.workers.includes(route.script))
+      )
+        throw new Error(
+          "Legacy Workers or routing are still active. Retire them before importing so no write arrives after the snapshot.",
+        );
+      const { state, database } = await prepare(cf, infra);
+      const sqlPath = resolve(DATA_MIGRATION, "import.sql");
+      const manifestPath = resolve(DATA_MIGRATION, "manifest.json");
+      if (!existsSync(sqlPath) || !existsSync(manifestPath))
+        throw new Error("Run `npm run infra:prepare-data` with both legacy snapshots first");
+      const sql = readFileSync(sqlPath, "utf8");
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+      const sqlSha = createHash("sha256").update(sql).digest("hex");
+      if (manifest.version !== 1 || manifest.sqlSha256 !== sqlSha)
+        throw new Error("Prepared migration SQL does not match its manifest hash; prepare it again");
+      const config = JSON.parse(readFileSync(PRODUCTION_CONFIG, "utf8"));
+      if (JSON.stringify(config) !== JSON.stringify(resolvedConfig(infra, database.uuid)))
+        throw new Error("The resolved production Worker configuration changed before import");
+      const legacyIds = await verifyLegacySnapshotCounts(cf, infra, state, manifest.counts);
+      await migrateDatabases(cf, infra, database, runWrangler);
+      runWrangler(
+        {
+          directory: "api",
+          args: [
+            "d1",
+            "execute",
+            infra.model.api.database.name,
+            "--remote",
+            "--yes",
+            "--file",
+            sqlPath,
+            "--config",
+            PRODUCTION_CONFIG,
+          ],
+        },
+        cf.deploymentEnv(),
+      );
+      const counts = await verifyDatabaseCounts(cf, database.uuid, manifest.counts);
+      store(DATA_RECEIPT, {
+        version: 1,
+        verified: true,
+        account: cf.account,
+        zone: state.zone.id,
+        database: database.uuid,
+        legacy: legacyIds,
+        source: manifest.source,
+        counts,
+        at: new Date().toISOString(),
+      });
+      console.log(`Imported and verified ${sqlPath}; row counts match the fresh legacy snapshots.`);
+      return;
+    }
+    const state = validateInventory(infra, await inventory(cf, infra), { permitLegacy: true });
     if (command === "inspect") {
       console.log(
-        `Account ${state.account}; active zone ${state.zone.name}; management D1 identity verified.`,
+        `Account ${state.account}; active zone ${state.zone.name}; one ama database strategy verified.`,
       );
       const plan = provisionPlan(infra, state);
       for (const step of plan)
@@ -160,12 +249,16 @@ export async function main(argv = process.argv.slice(2)) {
         console.log(
           `${worker.hostname}: ${state.domains.find((domain) => domain.hostname === worker.hostname)?.service ?? "not attached"} -> expected ${worker.name}`,
         );
+      const legacy = infra.model.legacy;
+      console.log(
+        `Legacy present: workers ${legacy.workers.filter((name) => state.workers.some((worker) => worker.id === name)).join(", ") || "none"}; databases ${legacy.databases.filter((name) => state.databases.some((db) => db.name === name)).join(", ") || "none"}; queues ${legacy.queues.filter((name) => state.queues.some((queue) => queue.queue_name === name)).join(", ") || "none"}.`,
+      );
       return;
     }
     if (command === "provision") {
       await provision(cf, infra, runWrangler);
       console.log(
-        "Missing infrastructure ready; matching Turnstile secret installed. Existing auth/Resend secrets, databases and domains preserved; no app upload or D1 migration.",
+        "Infrastructure ready; equal production config written. Existing secrets, databases and domains preserved; no app upload or D1 migration.",
       );
       return;
     }
@@ -175,20 +268,7 @@ export async function main(argv = process.argv.slice(2)) {
       console.log("Remote migrations verified; no app upload or routing changes.");
       return;
     }
-    if (command === "smoke") {
-      await smokeAPI(infra);
-      await smokeClients(infra);
-      return;
-    }
-    const receipt = JSON.parse(readFileSync(RECEIPT, "utf8"));
-    validateReceipt(infra, state, receipt, sourceFingerprint(), await activeRelease(cf, infra));
-    await smokeAPI(infra);
-    await smokeClients(infra);
-    const plan = await retirementPlan(cf, infra, state);
-    for (const step of plan) runWrangler(step, cf.deploymentEnv());
-    console.log(
-      "Unused old Workers retired. Management/form databases, queues and messages were retained.",
-    );
+    throw new Error(`Unhandled command: ${command}`);
   } finally {
     unlock();
   }

@@ -66,6 +66,9 @@ for (const path of [
   "gest/public/_redirects",
   "project/public/_redirects",
   "scripts/cloudflare/routing.mjs",
+  "api/forms/migrations",
+  "api/forms/migrations.checksums.json",
+  "api/scripts/check-form-migrations.mjs",
 ]) {
   if (existsSync(resolve(root, path)))
     throw new Error(`Retired server/deploy entry point still exists: ${path}`);
@@ -82,5 +85,5 @@ if (!title.includes("<title>Gest · Gestione associazione</title>"))
   throw new Error("The management client must use the Gest app name.");
 loadInfrastructure(root);
 console.log(
-  "ok: one API Worker, two asset-only Workers, preserved data identities and uncached Vite+ tooling",
+  "ok: one API Worker (ama-api), two asset-only Workers, one ama database and uncached Vite+ tooling",
 );

@@ -3,12 +3,18 @@
 Monorepo for the Associazione Sportiva AMA websites. The three apps are npm
 workspaces with one root lockfile and separate deployment contracts:
 
-- `api/` — one Hono Worker for Gest, MCP and project forms. Read `api/AGENTS.md`.
-  Its gate is `npm run verify` from `api/`.
-- `gest/` — the management client on Workers Static Assets. Read
+- `api/` — one Hono Worker `ama-api` for Gest, MCP and project forms. Read
+  `api/AGENTS.md`. Its gate is `npm run verify` from `api/`.
+- `gest/` — the management client on Workers Static Assets (`ama-gest`). Read
   `gest/AGENTS.md`. Its gate is `npm run verify` from `gest/`.
-- `project/` — the Astro project site on Workers Static Assets.
+- `project/` — the Astro project site on Workers Static Assets (`ama-projects`).
   Read `project/README.md`. Its gate is `npm run verify` from `project/`.
+
+There is one D1 database named `ama`; project registrations live in the
+`form_requests` table of that database. One API Worker, two asset-only Workers.
+The old stack (`iam-app`, `projects-site`, `projects-api` Workers, `iam-app` and
+`projects-form-requests` databases) is migrated only through the confirmed
+plan in `infra/MIGRATION.md`.
 
 Install once with `npm ci` at the repository root. `npm run dev` starts all
 three loopback servers; Ctrl+C stops them. `dev:api`, `dev:gest` and
@@ -24,15 +30,13 @@ package-local lockfiles or replace Astro/Wrangler with bare Vite commands.
 
 Deployment: read `infra/AGENTS.md` and `infra/README.md`. All three Workers use
 Wrangler Custom Domains, never CNAMEs. Only the API has backend code/bindings;
-clients have assets-only configs. Root `deploy` runs the strict Vite+ gate and
-updates existing `iam-app` in place and preserves its auth/email/signup bindings.
-Wrangler login supplies credentials and account discovery. First migration
-requires `deploy:migrate` and maintenance confirmation: after strict verification
-it provisions missing resources, installs only the managed Turnstile secret,
-applies bookmarked migrations, frees old Gest before API upload, then switches
-both static clients. These are never verification side effects. Retirement is
-separate and deletes only unused project Workers, never active `iam-app`. Do not add
-Pages setup, legacy redirects or rollback compatibility code.
+clients have assets-only configs. Root `deploy` runs the strict Vite+ gate,
+deploys `ama-api`, installs missing secrets from environment/widget in memory,
+smoke-tests it, then switches both static Workers. Legacy cleanup is separate:
+retiring old Workers frees domains but keeps old databases/queues; deleting old
+data requires a verified data migration receipt from the new `ama` database.
+Never lose database rows: take fresh snapshots before migration and verify all
+counts. Do not add Pages setup, legacy redirects or rollback compatibility code.
 
 General rules for the whole repository:
 

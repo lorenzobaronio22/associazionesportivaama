@@ -17,7 +17,6 @@ function env(): ApiEnv {
   };
   return {
     DB: { prepare: () => statement },
-    REQUESTS_DB: { prepare: () => statement },
     FORM_RATE_LIMITER: { limit: async () => ({ success: true }) },
     EMAIL_QUEUE: { send: async () => {} },
     BETTER_AUTH_SECRET: "test-secret",

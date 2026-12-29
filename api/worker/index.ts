@@ -121,7 +121,7 @@ export const notFound: NotFoundHandler<AppContext> = (c) => {
     }
     return c.json({ message: NOT_FOUND_MESSAGE }, 404);
   }
-  // The two clients are served by Pages, never by this API Worker.
+  // The two clients are served by static Workers, never by this API Worker.
   return c.json({ message: NOT_FOUND_MESSAGE }, 404);
 };
 

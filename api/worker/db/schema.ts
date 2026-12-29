@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, index, uniqueIndex, check } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import {
   CONTRIBUTION_KINDS,
@@ -309,4 +309,33 @@ export const auditLog = sqliteTable(
       .default(sql`(unixepoch() * 1000)`),
   },
   (table) => [index("audit_log_created_at_idx").on(table.createdAt)],
+);
+
+/**
+ * Public registration requests from the project site. They share the single
+ * "ama" database with the management data but keep their own table and unique
+ * constraint per project and normalized email address.
+ */
+export const formRequests = sqliteTable(
+  "form_requests",
+  {
+    id: text("id").primaryKey(),
+    project: text("project").notNull(),
+    email: text("email").notNull(),
+    name: text("name").notNull(),
+    city: text("city"),
+    newsOptIn: integer("news_opt_in").notNull(),
+    noticeVersion: text("notice_version").notNull(),
+    acceptedAt: text("accepted_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    status: text("status", { enum: ["pending", "sent", "needs_review"] }).notNull().default("pending"),
+    lastEnqueuedAt: text("last_enqueued_at"),
+    providerId: text("provider_id"),
+    sentAt: text("sent_at"),
+  },
+  (table) => [
+    uniqueIndex("form_requests_project_email_idx").on(table.project, table.email),
+    index("form_requests_pending").on(table.status, table.lastEnqueuedAt),
+    check("form_requests_news_opt_in_check", sql`${table.newsOptIn} IN (0, 1)`),
+    check("form_requests_status_check", sql`${table.status} IN ('pending', 'sent', 'needs_review')`),
+  ],
 );

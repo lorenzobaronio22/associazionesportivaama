@@ -42,7 +42,7 @@ const db = {
   },
 };
 const env = {
-  REQUESTS_DB: db,
+  DB: db,
   EMAIL_QUEUE: { async send(message: { id: string }) { if (enqueueFails) throw new Error("Queue unavailable"); queue.push(message); } },
   FORM_RATE_LIMITER: { async limit() { return { success: rateAllowed }; } },
   TURNSTILE_SECRET_KEY: "test-secret",
@@ -58,7 +58,7 @@ function message(id: string) {
   const ack = vi.fn(); const retry = vi.fn();
   return { body: { id }, ack, retry };
 }
-async function consume(queueName = "projects-form-email") {
+async function consume(queueName = "ama-form-email") {
   const msg = message(queue[0].id);
   await worker.queue({ queue: queueName, messages: [msg] } as unknown as MessageBatch<{ id: string }>, env);
   return msg;
@@ -177,7 +177,7 @@ describe("queued delivery", () => {
   });
   it("moves exhausted queue deliveries to manual review", async () => {
     await postForm();
-    await consume("projects-form-email-dead");
+    await consume("ama-form-email-dead");
     expect(rows[0].status).toBe("needs_review");
   });
 });

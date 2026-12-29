@@ -4,7 +4,8 @@ The flat Astro client is served by Workers Static Assets at
 `https://projects.associazionesportivaama.org`, Worker `ama-projects`. Its
 Wrangler config declares a Custom Domain, `dist/` assets and `404-page` fallback;
 there is **no backend script, server binding or runtime secret**. Registration,
-D1 and the email queue live in `../api/forms/` at the shared API origin.
+the single `ama` database and the email queue live in `../api/forms/` at the
+shared API origin.
 
 From the repository root:
 
@@ -28,11 +29,10 @@ Use 127.0.0.1 consistently and never commit these private configuration files.
 `npm run deploy` here delegates to the root verified Vite+ release. It uses the
 provisioned production widget's public site key and the exact API origin. All
 three Workers use Wrangler-managed Custom Domains, **no CNAMEs or Pages setup**.
-The first migration removes only the known old site domain/API route just before
-uploading this static Worker. See `../infra/README.md` for maintenance confirmation,
-automatic database/queue/widget provisioning and secret installation, and explicit
-old project Worker retirement. The backend updates existing `iam-app` in place
-with its original auth/email secrets; no manual token/account setup is needed.
+The old stack is removed following `../infra/MIGRATION.md`; the legacy project
+domains/routes are detached when old Workers are retired. The backend is the new
+`ama-api` Worker using the single `ama` database; its secrets are installed
+separately and never copied from another Worker.
 
 The form, thank-you, privacy and 404 pages keep their existing behavior.
 `npm run assets:dev` previews built static routing on 127.0.0.1:8789; it is not an

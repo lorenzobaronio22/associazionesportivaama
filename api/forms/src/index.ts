@@ -3,11 +3,10 @@ import { EMAIL_FROM } from "../../src/origins";
 
 type EmailJob = { id: string };
 type Bindings = {
-  REQUESTS_DB: D1Database;
+  DB: D1Database;
   EMAIL_QUEUE: Queue<EmailJob>;
   FORM_RATE_LIMITER: RateLimit;
   TURNSTILE_SECRET_KEY: string;
-  // Each Worker needs its own secret binding, even when both use the same Resend account.
   RESEND_API_KEY?: string;
 };
 
@@ -157,7 +156,7 @@ app.post(FORM_PATH, async (c) => {
 
   const id = crypto.randomUUID();
   try {
-    await c.env.REQUESTS_DB.prepare(
+    await c.env.DB.prepare(
       "INSERT INTO form_requests (id, project, email, name, city, news_opt_in, notice_version) VALUES (?, ?, ?, ?, ?, ?, ?)",
     ).bind(id, PROJECT, email, name, city || null, news === "on" ? 1 : 0, NOTICE_VERSION).run();
   } catch (error) {
@@ -168,7 +167,7 @@ app.post(FORM_PATH, async (c) => {
 
   try {
     await c.env.EMAIL_QUEUE.send({ id });
-    await c.env.REQUESTS_DB.prepare("UPDATE form_requests SET last_enqueued_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'pending'").bind(id).run();
+    await c.env.DB.prepare("UPDATE form_requests SET last_enqueued_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'pending'").bind(id).run();
   } catch {
     // The durable pending record is recovered by the scheduled handler.
     console.error("Request accepted but queue publication failed", id);
@@ -180,30 +179,30 @@ app.post(FORM_PATH, async (c) => {
 // The database record is the outbox. Re-publishing is safe: the consumer and
 // Resend both use the stable request ID for de-duplication.
 async function reconcile(env: Bindings): Promise<void> {
-  const pending = await env.REQUESTS_DB.prepare(
+  const pending = await env.DB.prepare(
     "SELECT id FROM form_requests WHERE status = 'pending' AND last_enqueued_at IS NULL AND accepted_at < datetime('now', '-5 minutes') LIMIT 50",
   ).all<{ id: string }>();
   for (const row of pending.results) {
     await env.EMAIL_QUEUE.send({ id: row.id });
-    await env.REQUESTS_DB.prepare("UPDATE form_requests SET last_enqueued_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'pending'").bind(row.id).run();
+    await env.DB.prepare("UPDATE form_requests SET last_enqueued_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'pending'").bind(row.id).run();
   }
 }
 
 async function deliver(id: string, env: Bindings): Promise<void> {
-  const row = await env.REQUESTS_DB.prepare(
+  const row = await env.DB.prepare(
     "SELECT id, email, name, city, status, accepted_at FROM form_requests WHERE id = ?",
   ).bind(id).first<RequestRow>();
   if (!row || row.status !== "pending") return;
 
   // A missing API key cannot deliver mail: keep the request for office review.
   if (!env.RESEND_API_KEY) {
-    await env.REQUESTS_DB.prepare("UPDATE form_requests SET status = 'needs_review' WHERE id = ? AND status = 'pending'").bind(id).run();
+    await env.DB.prepare("UPDATE form_requests SET status = 'needs_review' WHERE id = ? AND status = 'pending'").bind(id).run();
     console.error("Resend API key missing", id);
     return;
   }
   // Resend's key only lasts 24 hours. Never retry an ambiguous send after that.
   if (Date.now() - Date.parse(`${row.accepted_at.replace(" ", "T")}Z`) > 23 * 60 * 60 * 1000) {
-    await env.REQUESTS_DB.prepare("UPDATE form_requests SET status = 'needs_review' WHERE id = ? AND status = 'pending'").bind(id).run();
+    await env.DB.prepare("UPDATE form_requests SET status = 'needs_review' WHERE id = ? AND status = 'pending'").bind(id).run();
     console.error("Email requires manual review", id);
     return;
   }
@@ -228,7 +227,7 @@ async function deliver(id: string, env: Bindings): Promise<void> {
     // Bad payload/credentials cannot be fixed by queue retries. Provider 429,
     // 5xx, and concurrent-idempotency conflicts may recover on a later attempt.
     if (response.status !== 429 && response.status < 500 && response.status !== 409) {
-      await env.REQUESTS_DB.prepare("UPDATE form_requests SET status = 'needs_review' WHERE id = ? AND status = 'pending'").bind(id).run();
+      await env.DB.prepare("UPDATE form_requests SET status = 'needs_review' WHERE id = ? AND status = 'pending'").bind(id).run();
       console.error("Permanent email provider failure", id, response.status);
       return;
     }
@@ -236,7 +235,7 @@ async function deliver(id: string, env: Bindings): Promise<void> {
   }
   const result = await response.json() as { id?: string };
   if (!result.id) throw new Error("Email provider returned no ID");
-  await env.REQUESTS_DB.prepare(
+  await env.DB.prepare(
     "UPDATE form_requests SET status = 'sent', provider_id = ?, sent_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'pending'",
   ).bind(result.id, id).run();
 }
@@ -246,8 +245,8 @@ export default {
   async queue(batch: MessageBatch<EmailJob>, env: Bindings) {
     for (const message of batch.messages) {
       try {
-        if (batch.queue === "projects-form-email-dead") {
-          await env.REQUESTS_DB.prepare("UPDATE form_requests SET status = 'needs_review' WHERE id = ? AND status = 'pending'").bind(message.body.id).run();
+        if (batch.queue === "ama-form-email-dead") {
+          await env.DB.prepare("UPDATE form_requests SET status = 'needs_review' WHERE id = ? AND status = 'pending'").bind(message.body.id).run();
           console.error("Email moved to manual review", message.body.id);
         } else {
           await deliver(message.body.id, env);

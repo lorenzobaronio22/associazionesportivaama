@@ -41,19 +41,18 @@ export function validateBuild(infra, env = process.env) {
           `${client.directory}: remove backend bundles and retired static deployment artifacts`,
         );
 }
-export async function checkSecrets(cf, infra, { requireTurnstile = true } = {}) {
+
+export async function checkSecrets(cf, infra, databaseId) {
   const secrets = await cf.get(cf.accountPath(`/workers/scripts/${infra.model.api.name}/secrets`), {
     allow404: true,
   });
   const names = new Set(
     (secrets ?? []).filter((secret) => secret.type === "secret_text").map((secret) => secret.name),
   );
-  const missing = infra.model.api.required_secrets.filter(
-    (name) => (requireTurnstile || name !== "TURNSTILE_SECRET_KEY") && !names.has(name),
-  );
+  const missing = infra.model.api.required_secrets.filter((name) => !names.has(name));
   if (missing.length)
     throw new Error(
-      `Missing preserved Worker secrets: ${missing.join(", ")}. Stop: never recreate BETTER_AUTH_SECRET or invent a Resend credential; IaC installs Turnstile.`,
+      `Missing ${infra.model.api.name} Worker secrets: ${missing.join(", ")}. Stop: provide values in the environment; values are never logged or copied.`,
     );
   const settings = await cf.get(
     cf.accountPath(`/workers/scripts/${infra.model.api.name}/settings`),
@@ -61,66 +60,29 @@ export async function checkSecrets(cf, infra, { requireTurnstile = true } = {}) 
   const db = (settings.bindings ?? []).find(
     (binding) => binding.name === "DB" && binding.type === "d1",
   );
-  if (db?.id !== infra.model.api.management_database.id)
+  if (db?.id !== databaseId)
     throw new Error(
-      "The existing Worker's management D1 binding does not match; never replace user credentials with another database.",
+      "The API Worker's DB binding does not match the ama database; never bind a different database.",
     );
-  for (const name of infra.model.api.preserved_variables) {
-    if (
-      !names.has(name) &&
-      !(settings.bindings ?? []).some(
-        (binding) => binding.name === name && binding.type === "plain_text",
-      )
-    )
-      throw new Error(
-        `The existing ${name} signup binding is missing; do not change authentication policy automatically.`,
-      );
-  }
   if ((settings.bindings ?? []).some((binding) => binding.name === "LOCAL_API_ORIGIN"))
     throw new Error("Remove the development-only LOCAL_API_ORIGIN binding from production");
 }
+
 export async function checkMigrations(cf, infra, databaseId) {
-  for (const [id, directory] of [
-    [infra.model.api.management_database.id, "api/drizzle/migrations"],
-    [databaseId, "api/forms/migrations"],
-  ]) {
-    const expected = readdirSync(resolve(infra.root, directory))
-      .filter((name) => name.endsWith(".sql"))
-      .sort();
-    const result = await cf.mutate("POST", cf.accountPath(`/d1/database/${id}/query`), {
-      sql: "SELECT name FROM d1_migrations ORDER BY name;",
-    });
-    const actual = result?.[0]?.results?.map((row) => row.name).sort();
-    if (result?.[0]?.success !== true || JSON.stringify(actual) !== JSON.stringify(expected))
-      throw new Error(
-        `${directory}: production migrations do not match; run the explicit infra:migrate stage first`,
-      );
-  }
-}
-export async function activeRelease(cf, infra) {
-  const deployments = {};
-  for (const worker of [infra.model.api, ...infra.model.clients]) {
-    const result = await cf.get(cf.accountPath(`/workers/scripts/${worker.name}/deployments`));
-    if (!result?.deployments?.[0]?.id)
-      throw new Error(`Cannot identify the active Worker deployment: ${worker.name}`);
-    deployments[worker.name] = result.deployments[0].id;
-  }
-  return deployments;
-}
-export function validateReceipt(infra, state, receipt, source, deployments) {
-  if (
-    receipt.version !== 2 ||
-    receipt.account !== state.account ||
-    receipt.zone !== state.zone.id ||
-    receipt.source !== source ||
-    receipt.sitekey !==
-      state.widgets.find((widget) => widget.name === infra.model.turnstile.name)?.sitekey ||
-    JSON.stringify(receipt.deployments) !== JSON.stringify(deployments)
-  )
+  const directory = "api/drizzle/migrations";
+  const expected = readdirSync(resolve(infra.root, directory))
+    .filter((name) => name.endsWith(".sql"))
+    .sort();
+  const result = await cf.mutate("POST", cf.accountPath(`/d1/database/${databaseId}/query`), {
+    sql: "SELECT name FROM d1_migrations ORDER BY name;",
+  });
+  const actual = result?.[0]?.results?.map((row) => row.name).sort();
+  if (result?.[0]?.success !== true || JSON.stringify(actual) !== JSON.stringify(expected))
     throw new Error(
-      "The verified Worker release receipt is stale; deploy and smoke-test the current release before retiring old Workers",
+      `${directory}: production migrations do not match; run the explicit infra:migrate stage first`,
     );
 }
+
 async function readHTTP(url, fetch, headers) {
   const response = await fetch(url, {
     headers,
@@ -131,6 +93,7 @@ async function readHTTP(url, fetch, headers) {
     throw new Error(`Smoke check failed: ${url} (HTTP ${response.status})`);
   return response;
 }
+
 export async function smokeAPI(infra, fetch = globalThis.fetch) {
   const origin = `https://${infra.model.api.hostname}`;
   const health = await (await readHTTP(`${origin}/api/health`, fetch)).json();
@@ -171,6 +134,7 @@ export async function smokeAPI(infra, fetch = globalThis.fetch) {
       throw new Error(`Production CORS smoke check failed for ${host}`);
   }
 }
+
 export async function smokeClient(client, fetch = globalThis.fetch) {
   const origin = `https://${client.hostname}`;
   const routes =
@@ -200,9 +164,11 @@ export async function smokeClient(client, fetch = globalThis.fetch) {
     if (response.status !== 404) throw new Error("The project site lost its static 404 behavior");
   }
 }
+
 export async function smokeClients(infra, fetch = globalThis.fetch) {
   for (const client of infra.model.clients) await smokeClient(client, fetch);
 }
+
 export async function waitForSmoke(
   check,
   {

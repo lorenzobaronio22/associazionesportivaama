@@ -15,7 +15,6 @@ import {
 import { wranglerCommand } from "./cloudflare/commands.mjs";
 import { Cloudflare } from "./cloudflare/client.mjs";
 import { inventory, validateInventory } from "./cloudflare/inventory.mjs";
-import { legacyLayout } from "./cloudflare/migration.mjs";
 import { checkSecrets } from "./cloudflare/release.mjs";
 
 const directory = process.argv[2];
@@ -39,19 +38,15 @@ try {
     throw new Error("The upload must use the root release's verified Wrangler account/session");
   const infra = loadInfrastructure();
   const cf = await Cloudflare.connect(infra);
-  const state = validateInventory(
-    infra,
-    await inventory(cf, infra),
-    ticket.migrate ? legacyLayout(infra) : undefined,
-  );
+  const state = validateInventory(infra, await inventory(cf, infra));
   if (
-    state.databases.find((db) => db.name === infra.model.api.requests_database)?.uuid !==
+    state.databases.find((db) => db.name === infra.model.api.database.name)?.uuid !==
       ticket.database ||
     state.widgets.find((widget) => widget.name === infra.model.turnstile.name)?.sitekey !==
       ticket.sitekey
   )
     throw new Error("Resource identity changed before upload; no domain overwrite is allowed");
-  await checkSecrets(cf, infra);
+  if (!ticket.installSecrets) await checkSecrets(cf, infra, ticket.database);
   const cwd = resolve(ROOT, directory);
   let args;
   if (directory === "api") {

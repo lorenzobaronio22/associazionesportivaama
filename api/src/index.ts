@@ -7,8 +7,9 @@ type ApiEnv = Env & Parameters<typeof forms.fetch>[1] & { LOCAL_API_ORIGIN?: str
 const METHODS = ["GET", "POST", "PATCH", "DELETE", "OPTIONS"];
 const HEADERS = ["content-type", "authorization", "mcp-protocol-version", "mcp-session-id", "last-event-id", "dpop"];
 
-// There is only one deployed Worker. Forms have a separate D1 binding and
-// queue, but share this Worker's route, Resend secret and lifecycle handlers.
+// There is only one deployed Worker and one D1 database. Form requests live in
+// their own table in that database and share this Worker's route, Resend secret
+// and lifecycle handlers.
 export default {
   async fetch(request: Request, env: ApiEnv, ctx: ExecutionContext) {
     let url = new URL(request.url);

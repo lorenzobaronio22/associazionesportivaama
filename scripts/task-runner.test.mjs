@@ -70,10 +70,11 @@ test("dev, build, verification and deployment tasks always execute instead of re
     "verify",
     "verify:worktree",
     "deploy",
-    "deploy:migrate",
     "infra:apply",
     "infra:migrate",
-    "infra:retire",
+    "infra:import-data",
+    "infra:retire-workers",
+    "infra:retire-data",
   ]) {
     for (const node of tasks(plan(name))) {
       for (const step of node.steps)
@@ -93,17 +94,14 @@ test("deployment planning retains the existing Cloudflare resource names without
   assert.equal(result.status, 0, result.stderr);
   assert.match(
     result.stdout,
-    /Shared API: Vite\+ \(cd api\/\.wrangler\/production && wrangler deploy --keep-vars --config/,
+    /One API Worker ama-api: \(cd api\/\.wrangler\/production && wrangler deploy --keep-vars --config/,
   );
-  assert.match(result.stdout, /Gest assets: Vite\+ \(cd gest && wrangler deploy\).*ama-gest/);
-  assert.match(
-    result.stdout,
-    /Project assets: Vite\+ \(cd project && wrangler deploy\).*ama-projects/,
-  );
-  assert.match(result.stdout, /No CNAME creation/);
+  assert.match(result.stdout, /Gest assets: .*ama-gest/);
+  assert.match(result.stdout, /Project assets: .*ama-projects/);
+  assert.match(result.stdout, /no CNAMEs or Pages/);
   assert.match(result.stdout, /discovered from Wrangler login/);
-  assert.match(result.stdout, /automatic missing-resource provisioning/);
-  assert.match(result.stdout, /Never deletes active iam-app/);
+  assert.match(result.stdout, /Provision if absent/);
+  assert.match(result.stdout, /Legacy cleanup/);
   assert.doesNotMatch(result.stdout, /wrangler pages|pages\.dev|rollback/);
   for (const directory of ["api", "gest", "project"]) {
     const manifest = JSON.parse(readFileSync(resolve(root, directory, "package.json"), "utf8"));

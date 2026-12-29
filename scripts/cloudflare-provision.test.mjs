@@ -1,20 +1,27 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { Cloudflare } from "./cloudflare/client.mjs";
 import { loadInfrastructure, ROOT } from "./cloudflare/config.mjs";
 import { inventory, validateInventory } from "./cloudflare/inventory.mjs";
 import { wranglerJSON } from "./cloudflare/auth.mjs";
-import { provision, migrateDatabases } from "./cloudflare/provision.mjs";
+import {
+  installSecrets,
+  migrateDatabases,
+  missingSecretInputs,
+  provision,
+} from "./cloudflare/provision.mjs";
+
 const infra = loadInfrastructure();
-const ACCOUNT = "a".repeat(32),
-  OTHER = "b".repeat(32),
-  ZONE = "c".repeat(32);
-const REQUESTS = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+const ACCOUNT = "a".repeat(32);
+const OTHER = "b".repeat(32);
+const ZONE = "c".repeat(32);
+const AMA = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+const LEGACY_IAM = "cccccccc-cccc-cccc-cccc-cccccccccccc";
 const token = "fake-oauth-not-for-output";
 const json = (result) => Response.json({ success: true, result });
 
-test("Wrangler login supplies OAuth in memory and discovers the account by the preserved D1 identity", async () => {
+test("Wrangler login supplies OAuth in memory and discovers the account by the active zone", async () => {
   const commands = [];
   const cli = async (args) => {
     commands.push(args);
@@ -33,8 +40,8 @@ test("Wrangler login supplies OAuth in memory and discovers the account by the p
       assert.equal(options.headers.Authorization, `Bearer ${token}`);
       return json(
         url.includes(ACCOUNT)
-          ? [{ name: "iam-app", uuid: infra.model.api.management_database.id }]
-          : [],
+          ? [{ name: infra.model.zone, status: "active" }]
+          : [{ name: infra.model.zone, status: "disabled" }],
       );
     },
   });
@@ -43,6 +50,7 @@ test("Wrangler login supplies OAuth in memory and discovers the account by the p
   assert.equal(cf.deploymentEnv({}).CLOUDFLARE_ACCOUNT_ID, ACCOUNT);
   assert.equal(cf.deploymentEnv({}).CLOUDFLARE_API_TOKEN, token);
 });
+
 test("Wrangler secret stdout is captured without disk logging and all failure output is redacted", () => {
   const output = wranglerJSON(
     ["auth", "token"],
@@ -75,7 +83,8 @@ test("CI credentials remain optional and pin all child CLIs without invoking log
   });
   assert.equal(cf.account, ACCOUNT);
 });
-test("account discovery refuses missing/ambiguous management D1 and unsupported global keys", async () => {
+
+test("account discovery refuses missing/ambiguous active zones and unsupported global keys", async () => {
   for (const accounts of [[], [{ id: ACCOUNT }], [{ id: ACCOUNT }, { id: OTHER }]]) {
     await assert.rejects(
       Cloudflare.connect(infra, {
@@ -85,7 +94,7 @@ test("account discovery refuses missing/ambiguous management D1 and unsupported 
         fetch: async () =>
           json(
             accounts.length === 2
-              ? [{ name: "iam-app", uuid: infra.model.api.management_database.id }]
+              ? [{ name: infra.model.zone, status: "active" }]
               : [],
           ),
       }),
@@ -97,21 +106,23 @@ test("account discovery refuses missing/ambiguous management D1 and unsupported 
     /Global API keys/,
   );
 });
+
 class Fake {
   constructor() {
     this.account = ACCOUNT;
     this.calls = [];
     this.commands = [];
     this.conflicts = [];
-    this.databases = [{ name: "iam-app", uuid: infra.model.api.management_database.id }];
-    this.queues = [];
-    this.widgets = [];
-    this.names = ["BETTER_AUTH_SECRET", "RESEND_API_KEY"];
-    this.bindings = [
-      { name: "DB", type: "d1", id: infra.model.api.management_database.id },
-      { name: "ALLOWED_EMAILS", type: "plain_text", text: "private-test-value@example.test" },
+    this.databases = [{ name: "iam-app", uuid: LEGACY_IAM }];
+    this.queues = [
+      { queue_name: "projects-form-email", queue_id: "old-queue" },
+      { queue_name: "projects-form-email-dead", queue_id: "old-queue-dead" },
     ];
+    this.widgets = [];
+    this.names = [];
+    this.bindings = [];
     this.domains = [
+      { id: "old-api", hostname: infra.model.api.hostname, service: "iam-app" },
       { id: "old-gest", hostname: infra.model.clients[0].hostname, service: "iam-app" },
       { id: "old-project", hostname: infra.model.clients[1].hostname, service: "projects-site" },
     ];
@@ -133,15 +144,16 @@ class Fake {
     if (path.endsWith("/workers/scripts")) return structuredClone(this.workers);
     if (path.endsWith("/challenges/widgets"))
       return this.widgets.map((w) => ({ ...w, secret: "must-not-enter-inventory" }));
-    throw Error(`Unexpected list ${path}`);
+    throw new Error(`Unexpected list ${path}`);
   }
   async get(path) {
     this.calls.push({ method: "GET", path });
-    if (path.endsWith("/secrets")) return this.names.map((name) => ({ name, type: "secret_text" }));
+    if (path.endsWith("/secrets"))
+      return this.names.map((name) => ({ name, type: "secret_text" }));
     if (path.endsWith("/settings")) return { bindings: this.bindings };
     if (path.includes("/challenges/widgets/"))
       return { ...this.widgets[0], secret: "private-widget-secret-not-for-output" };
-    throw Error(`Unexpected get ${path}`);
+    throw new Error(`Unexpected get ${path}`);
   }
   async mutate(method, path, body) {
     this.calls.push({ method, path, body });
@@ -152,89 +164,152 @@ class Fake {
       return { ...this.widgets[0], secret: "private-widget-secret-not-for-output" };
     }
     if (path.endsWith("/secrets")) {
-      assert.equal(body.name, "TURNSTILE_SECRET_KEY");
+      assert.equal(body.type, "secret_text");
       this.names.push(body.name);
       return { name: body.name, type: body.type };
     }
     if (path.endsWith("/query")) {
-      assert.equal(body.sql, "SELECT name FROM d1_migrations ORDER BY name;");
-      const directory = path.includes(REQUESTS) ? "api/forms/migrations" : "api/drizzle/migrations";
-      const { readdirSync } = await import("node:fs");
+      const result = await this.query(body);
+      return result;
+    }
+    throw new Error(`Unexpected mutate ${method} ${path}`);
+  }
+  query(body) {
+    if (body.sql === "SELECT name FROM d1_migrations ORDER BY name;")
       return [
         {
           success: true,
-          results: readdirSync(`${ROOT}/${directory}`)
-            .filter((n) => n.endsWith(".sql"))
+          results: readdirSync(`${ROOT}/api/drizzle/migrations`)
+            .filter((name) => name.endsWith(".sql"))
             .map((name) => ({ name })),
         },
       ];
-    }
-    throw Error(`Unexpected mutate ${method} ${path}`);
+    throw new Error(`Unexpected query ${body.sql}`);
   }
   run = (step, env) => {
     assert.equal(env.CLOUDFLARE_ACCOUNT_ID, ACCOUNT);
     this.commands.push(step.args);
     if (step.args[0] === "d1" && step.args[1] === "create")
-      this.databases.push({ name: step.args[2], uuid: REQUESTS });
+      this.databases.push({ name: step.args[2], uuid: AMA });
     if (step.args[0] === "queues")
       this.queues.push({ queue_name: step.args[2], queue_id: `queue-${this.queues.length}` });
   };
 }
-test("IaC creates missing form D1/queues/widget, installs only its matching secret, and never recreates IAM", async () => {
+
+test("IaC creates only the missing ama D1, new queues and Turnstile, then writes the real production config", async () => {
   const cf = new Fake();
-  const result = await provision(cf, infra, cf.run, () => {});
-  assert.equal(result.database.uuid, REQUESTS);
+  const written = [];
+  const result = await provision(cf, infra, cf.run, (_infra, id) => written.push(id));
+  assert.equal(result.database.uuid, AMA);
   assert.deepEqual(cf.commands, [
-    ["d1", "create", "projects-form-requests"],
-    ["queues", "create", "projects-form-email-dead"],
-    ["queues", "create", "projects-form-email"],
+    ["d1", "create", "ama"],
+    ["queues", "create", "ama-form-email-dead"],
+    ["queues", "create", "ama-form-email"],
   ]);
+  assert.deepEqual(written, [AMA]);
   const writes = cf.calls.filter((c) => c.method !== "GET" && !c.path.includes("changeset"));
-  assert.equal(writes.length, 2);
-  assert.equal(writes[0].body.region, "world");
-  assert.equal(writes[1].path, `/accounts/${ACCOUNT}/workers/scripts/iam-app/secrets`);
-  assert.equal(writes[1].body.text, "private-widget-secret-not-for-output");
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].path, `/accounts/${ACCOUNT}/challenges/widgets`);
   assert.ok(!JSON.stringify(result).includes("secret"));
-  assert.deepEqual(cf.databases[0], {
-    name: "iam-app",
-    uuid: infra.model.api.management_database.id,
-  });
+  assert.deepEqual(
+    cf.databases.find((db) => db.name === "iam-app"),
+    { name: "iam-app", uuid: LEGACY_IAM },
+  );
   const commands = cf.commands.length;
-  await provision(cf, infra, cf.run, () => {});
+  await provision(cf, infra, cf.run, (_infra, id) => written.push(id));
   assert.equal(cf.commands.length, commands);
   assert.equal(cf.widgets.length, 1);
 });
-test("provisioning stops before creation when existing auth/Resend/signup material is missing", async () => {
-  for (const mutate of [
-    (cf) => {
-      cf.names = [];
-    },
-    (cf) => {
-      cf.bindings = [];
-    },
-    (cf) => {
-      cf.workers = [];
-    },
-    (cf) => {
-      cf.bindings = cf.bindings.filter((binding) => binding.name !== "ALLOWED_EMAILS");
-    },
-    (cf) => {
-      cf.bindings.find((binding) => binding.name === "DB").id = REQUESTS;
-    },
-  ]) {
-    const cf = new Fake();
-    mutate(cf);
-    await assert.rejects(
-      provision(cf, infra, cf.run, () => {}),
-      /Missing preserved|signup binding|existing iam-app|management D1 binding/,
-    );
-    assert.equal(cf.commands.length, 0);
-    assert.equal(
-      cf.calls.filter((c) => c.method !== "GET" && !c.path.includes("changeset")).length,
-      0,
-    );
-  }
+
+test("provisioning reuses existing ama D1/queues/widget and never recreates legacy resources", async () => {
+  const cf = new Fake();
+  cf.databases.push({ name: "ama", uuid: AMA });
+  cf.queues.push({ queue_name: "ama-form-email", queue_id: "new-q" });
+  cf.queues.push({ queue_name: "ama-form-email-dead", queue_id: "new-qd" });
+  cf.widgets.push({ ...infra.model.turnstile, sitekey: "0x4-public-widget" });
+  const written = [];
+  const result = await provision(cf, infra, cf.run, (_infra, id) => written.push(id));
+  assert.equal(result.database.uuid, AMA);
+  assert.deepEqual(cf.commands, []);
+  assert.deepEqual(written, [AMA]);
 });
+
+test("installSecrets installs only missing secrets from env and the widget, never logs values", async () => {
+  const cf = new Fake();
+  cf.workers.push({ id: "ama-api" });
+  cf.widgets.push({ ...infra.model.turnstile, sitekey: "0x4-public-widget" });
+  const env = {
+    BETTER_AUTH_SECRET: "private-auth-secret",
+    RESEND_API_KEY: "private-resend-secret",
+    ALLOWED_EMAILS: "private-allowlist@example.test",
+  };
+  const original = { ...env };
+  await installSecrets(cf, infra, cf.widgets[0], env);
+  const writes = cf.calls.filter((c) => c.method === "PUT" && c.path.endsWith("/secrets"));
+  assert.deepEqual(
+    writes.map((c) => c.body.name).sort(),
+    ["ALLOWED_EMAILS", "BETTER_AUTH_SECRET", "RESEND_API_KEY", "TURNSTILE_SECRET_KEY"],
+  );
+  assert.equal(
+    writes.find((c) => c.body.name === "TURNSTILE_SECRET_KEY").body.text,
+    "private-widget-secret-not-for-output",
+  );
+  assert.deepEqual(env, original);
+  const count = writes.length;
+  await installSecrets(cf, infra, cf.widgets[0], env);
+  assert.equal(cf.calls.filter((c) => c.method === "PUT" && c.path.endsWith("/secrets")).length, count);
+});
+
+test("missing or mismatched secret inputs stop before any secret mutation", async () => {
+  const cf = new Fake();
+  cf.workers.push({ id: "ama-api" });
+  cf.widgets.push({ ...infra.model.turnstile, sitekey: "0x4-public-widget" });
+  const inputs = await missingSecretInputs(cf, infra, {});
+  assert.deepEqual(inputs, ["BETTER_AUTH_SECRET", "RESEND_API_KEY", "ALLOWED_EMAILS"]);
+  assert.deepEqual(
+    await missingSecretInputs(cf, infra, {
+      BETTER_AUTH_SECRET: "a",
+      RESEND_API_KEY: "b",
+      ALLOWED_EMAILS: "c",
+    }),
+    [],
+  );
+  await assert.rejects(
+    installSecrets(cf, infra, cf.widgets[0], { RESEND_API_KEY: "only-one" }),
+    /Missing secret input BETTER_AUTH_SECRET/,
+  );
+  assert.equal(cf.calls.filter((c) => c.method === "PUT" && c.path.endsWith("/secrets")).length, 0);
+});
+
+test("a conflicting managed widget never gets a guessed or rotated secret", async () => {
+  const cf = new Fake();
+  cf.workers.push({ id: "ama-api" });
+  cf.widgets.push({ ...infra.model.turnstile, sitekey: "public", domains: ["unreviewed.example"] });
+  await assert.rejects(installSecrets(cf, infra, cf.widgets[0], {}), /managed widget/);
+  assert.equal(cf.calls.filter((c) => c.method === "PUT" && c.path.endsWith("/secrets")).length, 0);
+});
+
+test("database migration bookmarks the single ama D1 and never clears auth tables", async () => {
+  const cf = new Fake();
+  cf.databases.push({ name: "ama", uuid: AMA });
+  const written = [];
+  await migrateDatabases(
+    cf,
+    infra,
+    { name: "ama", uuid: AMA },
+    cf.run,
+    (_infra, id) => written.push(id),
+  );
+  assert.deepEqual(cf.commands.length, 2);
+  assert.deepEqual(cf.commands[0].slice(0, 3), ["d1", "time-travel", "info"]);
+  assert.equal(cf.commands[0][3], "ama");
+  assert.deepEqual(cf.commands[1].slice(0, 3), ["d1", "migrations", "apply"]);
+  assert.equal(cf.commands[1][3], "ama");
+  assert.ok(cf.commands[1].includes("--remote"));
+  assert.ok(!JSON.stringify(cf.commands).includes("delete"));
+  assert.deepEqual(written, [AMA]);
+});
+
 test("inventory strips widget secrets and computes DNS conflicts with Workers APIs, not DNS access", async () => {
   const cf = new Fake();
   cf.widgets.push({ ...infra.model.turnstile, sitekey: "public" });
@@ -247,41 +322,16 @@ test("inventory strips widget secrets and computes DNS conflicts with Workers AP
     /Conflicting existing DNS/,
   );
 });
-test("a conflicting managed widget never gets a guessed or rotated secret", async () => {
-  const cf = new Fake();
-  cf.widgets.push({ ...infra.model.turnstile, sitekey: "public", domains: ["unreviewed.example"] });
-  await assert.rejects(
-    provision(cf, infra, cf.run, () => {}),
-    /Turnstile/,
-  );
-  assert.equal(cf.commands.length, 0);
-});
-test("database migration bookmarks both preserved D1 resources and never clears auth tables", async () => {
-  const cf = new Fake();
-  await migrateDatabases(
-    cf,
-    infra,
-    { name: "projects-form-requests", uuid: REQUESTS },
-    cf.run,
-    () => {},
-  );
-  assert.equal(cf.commands.length, 4);
-  for (let i = 0; i < 4; i += 2) {
-    assert.deepEqual(cf.commands[i].slice(0, 3), ["d1", "time-travel", "info"]);
-    assert.deepEqual(cf.commands[i + 1].slice(0, 3), ["d1", "migrations", "apply"]);
-  }
-  assert.ok(!JSON.stringify(cf.commands).includes("delete"));
-});
-test("in-place release verifies before provisioning and frees old Gest before uploading IAM with preserved vars", () => {
+
+test("production release verifies first, uploads the API before clients and preserves secrets on deploy", () => {
   const source = readFileSync(`${ROOT}/scripts/deploy.mjs`, "utf8");
-  assert.ok(source.indexOf('runVP(["run", "verify"])') < source.indexOf("await provision(cf"));
-  assert.ok(
-    source.indexOf("if (migrate) await journal(infra.model.clients[0]") <
-      source.indexOf('infra.model.api.package, "deploy:upload"'),
-  );
+  assert.ok(source.indexOf('runVP(["run", "verify"])') < source.indexOf("await prepare(cf"));
+  assert.ok(source.indexOf('"deploy:upload"') < source.indexOf("await installSecrets"));
+  assert.ok(source.indexOf("await installSecrets") < source.indexOf('--filter", "gest"'));
   const upload = readFileSync(`${ROOT}/scripts/upload.mjs`, "utf8");
   assert.ok(upload.includes('"deploy", "--keep-vars", "--config"'));
   assert.ok(upload.includes("await inventory(cf, infra)"));
-  assert.equal(infra.model.api.name, "iam-app");
+  assert.equal(infra.model.api.name, "ama-api");
   assert.equal(infra.model.api.package, "ama-api");
+  assert.equal(infra.model.api.database.name, "ama");
 });

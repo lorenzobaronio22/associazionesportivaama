@@ -22,35 +22,39 @@ import {
 } from "./cloudflare/config.mjs";
 import { acquireLock } from "./cloudflare/lock.mjs";
 import { wranglerCommand } from "./cloudflare/commands.mjs";
-import { provision, migrateDatabases } from "./cloudflare/provision.mjs";
-import { inventory } from "./cloudflare/inventory.mjs";
-import { provisionPlan, validateInventory } from "./cloudflare/inventory.mjs";
+import { inventory, provisionPlan, validateInventory } from "./cloudflare/inventory.mjs";
 import {
-  activeRelease,
   checkMigrations,
   checkSecrets,
   smokeClient,
   validateBuild,
-  validateReceipt,
   waitForSmoke,
 } from "./cloudflare/release.mjs";
-import { detachForMigration, legacyLayout, retirementPlan } from "./cloudflare/migration.mjs";
+import {
+  deleteLegacyData,
+  detachAndDeleteLegacyWorkers,
+  legacyWorkerPlan,
+  verifyDatabaseCounts,
+  verifyLegacySnapshotCounts,
+} from "./cloudflare/migration.mjs";
 
 const infra = loadInfrastructure();
 const ACCOUNT = "a".repeat(32);
 const ZONE = "b".repeat(32);
-const REQUESTS = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+const AMA = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+const LEGACY_IAM_DB = "cccccccc-cccc-cccc-cccc-cccccccccccc";
+
 function state(ready = false, legacy = false) {
   const { model } = infra;
-  const layout = legacyLayout(infra);
   const workers = [model.api, ...model.clients];
   return {
     account: ACCOUNT,
     zone: { id: ZONE, name: model.zone },
-    databases: [
-      { name: "iam-app", uuid: model.api.management_database.id },
-      ...(ready ? [{ name: model.api.requests_database, uuid: REQUESTS }] : []),
-    ],
+    databases: ready
+      ? [{ name: model.api.database.name, uuid: AMA }]
+      : legacy
+        ? [{ name: "iam-app", uuid: LEGACY_IAM_DB }]
+        : [],
     queues: ready
       ? model.api.queues.map((queue_name, index) => ({ queue_name, queue_id: `queue${index}` }))
       : [],
@@ -58,13 +62,24 @@ function state(ready = false, legacy = false) {
       ? [{ ...structuredClone(model.turnstile), sitekey: "0x4-public-production-key" }]
       : [],
     consumers: {},
-    workers: [...workers.map((worker) => worker.name), ...layout.names].map((id) => ({ id })),
+    workers: [
+      ...workers.map((worker) => worker.name),
+      ...(legacy ? model.legacy.workers : []),
+    ].map((id) => ({ id })),
     domains: workers.map((worker) => ({
       id: `${worker.name}-domain`,
       hostname: worker.hostname,
-      service: legacy && worker.directory !== "api" ? layout.owners[worker.hostname] : worker.name,
+      service: legacy ? model.legacy.workers[worker.directory === "gest" ? 0 : worker.directory === "project" ? 1 : 0] : worker.name,
     })),
-    routes: legacy ? [{ id: "old-route", ...layout.routes[0] }] : [],
+    routes: legacy
+      ? [
+          {
+            id: "old-route",
+            pattern: `${model.clients[1].hostname}/api/*`,
+            script: "projects-api",
+          },
+        ]
+      : [],
     conflicts: [],
   };
 }
@@ -82,8 +97,12 @@ function fixture(t) {
   return root;
 }
 
-test("one API backend and two script-free asset Workers use Custom Domains with correct fallbacks", () => {
+test("one API backend and two script-free asset Workers share the single ama database", () => {
   assert.equal(infra.api.assets, undefined);
+  assert.equal(infra.model.api.name, "ama-api");
+  assert.equal(infra.model.api.database.name, "ama");
+  assert.equal(infra.api.d1_databases.length, 1);
+  assert.equal(infra.api.d1_databases[0].binding, "DB");
   for (const app of infra.model.clients) {
     const config = readConfig(resolve(ROOT, app.directory, "wrangler.jsonc"));
     assert.equal(config.main, undefined);
@@ -135,25 +154,22 @@ test("Wrangler runs generated production config from its own directory but uses 
   assert.throws(() => wranglerCommand("api", ["deploy", "--config"]), /missing/);
 });
 
-test("fresh provisioning creates only form D1, two queues and Turnstile, never client backends or management D1", () => {
+test("fresh provisioning creates only ama D1, two queues and Turnstile, never Workers or legacy resources", () => {
   validateInventory(infra, state());
   const plan = provisionPlan(infra, state());
   assert.equal(plan.length, 4);
   assert.equal(plan.filter((step) => step.args?.[0] === "d1").length, 1);
-  assert.equal(plan.find((step) => step.args?.[0] === "d1").args[2], "projects-form-requests");
+  assert.equal(plan.find((step) => step.args?.[0] === "d1").args[2], "ama");
   assert.equal(plan.filter((step) => step.widget).length, 1);
+  assert.deepEqual(
+    plan.filter((step) => step.args?.[0] === "queues").map((step) => step.args[2]),
+    ["ama-form-email-dead", "ama-form-email"],
+  );
   assert.ok(plan.every((step) => !step.args?.includes("pages")));
   assert.deepEqual(provisionPlan(infra, state(true)), []);
 });
 
 for (const [name, change, message] of [
-  [
-    "management database replacement",
-    (s) => {
-      s.databases[0].uuid = REQUESTS;
-    },
-    /management D1/,
-  ],
   [
     "API hostname ownership",
     (s) => {
@@ -192,7 +208,7 @@ for (const [name, change, message] of [
   [
     "queue consumer takeover",
     (s) => {
-      s.consumers["projects-form-email"] = [{ type: "worker", script_name: "projects-api" }];
+      s.consumers["ama-form-email"] = [{ type: "worker", script_name: "projects-api" }];
     },
     /queue consumer/,
   ],
@@ -218,20 +234,20 @@ for (const [name, change, message] of [
   });
 }
 
-test("only the explicit first-migration mode accepts the known old domain/route owners", () => {
+test("legacy owners are accepted only when explicitly permitted for preparation", () => {
   const current = state(true, true);
-  assert.throws(() => validateInventory(infra, current), /deploy:migrate/);
-  assert.doesNotThrow(() => validateInventory(infra, current, legacyLayout(infra)));
+  assert.throws(() => validateInventory(infra, current), /Worker owner/);
+  assert.doesNotThrow(() => validateInventory(infra, current, { permitLegacy: true }));
   current.routes[0].script = "unrelated";
-  assert.throws(() => validateInventory(infra, current, legacyLayout(infra)), /Overlapping/);
+  assert.throws(() => validateInventory(infra, current, { permitLegacy: true }), /Overlapping/);
 });
 
-test("resolved API configuration changes only the form ID and path resolution, never source vars or management identity", () => {
+test("resolved API configuration changes only the ama database ID and path resolution", () => {
   const before = structuredClone(infra.api);
-  const config = resolvedConfig(infra, REQUESTS);
+  const config = resolvedConfig(infra, AMA);
   assert.deepEqual(infra.api, before);
-  assert.equal(config.d1_databases[0].database_id, infra.model.api.management_database.id);
-  assert.equal(config.d1_databases[1].database_id, REQUESTS);
+  assert.equal(config.d1_databases.length, 1);
+  assert.equal(config.d1_databases[0].database_id, AMA);
   assert.equal(config.main, resolve(ROOT, "api/src/index.ts"));
   assert.equal(
     resolve(dirname(PRODUCTION_CONFIG), config.tsconfig),
@@ -239,23 +255,12 @@ test("resolved API configuration changes only the form ID and path resolution, n
   );
   const temporaryConfig = resolve(ROOT, ".verification/static-workers/api-dryrun.json");
   assert.equal(
-    resolve(dirname(temporaryConfig), resolvedConfig(infra, REQUESTS, temporaryConfig).tsconfig),
+    resolve(dirname(temporaryConfig), resolvedConfig(infra, AMA, temporaryConfig).tsconfig),
     resolve(ROOT, "api/tsconfig.worker.json"),
   );
-  assert.equal(config.d1_databases[1].migrations_dir, resolve(ROOT, "api/forms/migrations"));
+  assert.equal(config.d1_databases[0].migrations_dir, resolve(ROOT, "api/drizzle/migrations"));
   assert.deepEqual(config.vars, before.vars);
-  assert.throws(() => resolvedConfig(infra, "REPLACE_WITH_D1_DATABASE_ID"), /real form D1/);
-  assert.throws(
-    () => resolvedConfig(infra, infra.model.api.management_database.id),
-    /real form D1/,
-  );
-});
-
-test("a manually configured form database cannot silently resolve to a different resource", () => {
-  const changed = { ...infra, api: structuredClone(infra.api) };
-  changed.api.d1_databases[1].database_id = "cccccccc-cccc-cccc-cccc-cccccccccccc";
-  assert.throws(() => resolvedConfig(changed, REQUESTS), /disagrees/);
-  assert.throws(() => validateInventory(changed, state(true)), /ID drift/);
+  assert.throws(() => resolvedConfig(infra, "REPLACE_WITH_AMA_DATABASE_ID"), /real ama D1/);
 });
 
 test("production builds reject dummy/different widgets, local APIs and retired backend artifacts", (t) => {
@@ -343,77 +348,100 @@ test("invalid accounts, missing tokens, redirects and invalid API paths fail clo
 });
 
 test("missing Worker secrets produce names and instructions only", async () => {
-  const cf = { accountPath: (p) => p, get: async () => [] };
-  await assert.rejects(checkSecrets(cf, infra), /BETTER_AUTH_SECRET.*RESEND_API_KEY/);
+  const cf = { accountPath: (p) => p, get: async () => [], mutate: async () => {} };
+  await assert.rejects(
+    checkSecrets(cf, infra, AMA),
+    /BETTER_AUTH_SECRET.*RESEND_API_KEY.*TURNSTILE_SECRET_KEY.*ALLOWED_EMAILS/,
+  );
 });
 
-test("production schema preflight reads migration names only, not registration/member data", async () => {
+test("checkSecrets verifies the ama DB binding and rejects LOCAL_API_ORIGIN", async () => {
+  const names = infra.model.api.required_secrets.map((name) => ({
+    name,
+    type: "secret_text",
+  }));
+  const bindings = [
+    { name: "DB", type: "d1", id: AMA },
+    { name: "LOCAL_API_ORIGIN", type: "plain_text", text: "http://127.0.0.1:8787" },
+  ];
+  const cf = {
+    accountPath: (p) => p,
+    get: async (path) => (path.endsWith("/secrets") ? names : { bindings }),
+  };
+  await assert.rejects(checkSecrets(cf, infra, AMA), /LOCAL_API_ORIGIN/);
+  bindings.pop();
+  assert.doesNotThrow(() => checkSecrets(cf, infra, AMA));
+  await assert.rejects(checkSecrets(cf, infra, LEGACY_IAM_DB), /DB binding/);
+});
+
+test("production schema preflight reads only the ama migration names", async () => {
   const queried = [];
   const cf = {
     accountPath: (p) => p,
     mutate: async (method, path, body) => {
       queried.push({ method, path, body });
-      const directory = path.includes(REQUESTS) ? "api/forms/migrations" : "api/drizzle/migrations";
       return [
         {
           success: true,
-          results: readdirSync(resolve(ROOT, directory))
+          results: readdirSync(resolve(ROOT, "api/drizzle/migrations"))
             .filter((name) => name.endsWith(".sql"))
             .map((name) => ({ name })),
         },
       ];
     },
   };
-  await checkMigrations(cf, infra, REQUESTS);
-  assert.equal(queried.length, 2);
-  assert.ok(
-    queried.every((query) => query.body.sql === "SELECT name FROM d1_migrations ORDER BY name;"),
+  await checkMigrations(cf, infra, AMA);
+  assert.equal(queried.length, 1);
+  assert.equal(queried[0].path, `/d1/database/${AMA}/query`);
+  assert.equal(queried[0].body.sql, "SELECT name FROM d1_migrations ORDER BY name;");
+});
+
+test("database count verification checks every table and foreign keys", async () => {
+  const queries = [];
+  const cf = {
+    accountPath: (p) => p,
+    mutate: async (_method, path, body) => {
+      queries.push({ path, sql: body.sql });
+      if (body.sql === "PRAGMA foreign_key_check;")
+        return [{ success: true, results: [] }];
+      const table = /FROM "([a-z_]+)"/.exec(body.sql)[1];
+      return [{ success: true, results: [{ n: table === "members" ? 2 : 1 }] }];
+    },
+  };
+  const counts = await verifyDatabaseCounts(cf, AMA, { members: 2, form_requests: 1 });
+  assert.deepEqual(counts, { members: 2, form_requests: 1 });
+  assert.equal(queries.length, 3);
+  await assert.rejects(
+    verifyDatabaseCounts(cf, AMA, { members: 3 }),
+    /expected 3, got 2/,
   );
 });
 
-test("retirement receipts require the current account, source, widget and all three Worker versions", () => {
-  const current = state(true);
-  const deployments = {
-    "iam-app": "api-version",
-    "ama-gest": "gest-version",
-    "ama-projects": "project-version",
-  };
-  const receipt = {
-    version: 2,
-    account: ACCOUNT,
-    zone: ZONE,
-    source: "source-hash",
-    sitekey: current.widgets[0].sitekey,
-    deployments,
-  };
-  assert.doesNotThrow(() => validateReceipt(infra, current, receipt, "source-hash", deployments));
-  for (const changed of [
-    { ...receipt, account: "other" },
-    { ...receipt, source: "stale" },
-    { ...receipt, sitekey: "old-key" },
-    { ...receipt, deployments: {} },
-  ])
-    assert.throws(
-      () => validateReceipt(infra, current, changed, "source-hash", deployments),
-      /stale/,
-    );
-});
-
-test("active release metadata uses Worker deployments for all three applications", async () => {
-  const paths = [];
+test("legacy snapshot verification compares every table with the live old databases", async () => {
+  const FORMS = "dddddddd-dddd-dddd-dddd-dddddddddddd";
+  const current = state(true, true);
+  current.databases.push({ name: "iam-app", uuid: LEGACY_IAM_DB });
+  current.databases.push({ name: "projects-form-requests", uuid: FORMS });
+  const queries = [];
   const cf = {
     accountPath: (p) => p,
-    get: async (path) => {
-      paths.push(path);
-      return { deployments: [{ id: path.split("/").at(-2) }] };
+    mutate: async (_method, path, body) => {
+      queries.push({ path, sql: body.sql });
+      const table = /FROM "([a-z_]+)"/.exec(body.sql)[1];
+      const expectedDatabase = table === "form_requests" ? FORMS : LEGACY_IAM_DB;
+      assert.ok(path.includes(expectedDatabase));
+      return [{ success: true, results: [{ n: table === "members" ? 2 : 1 }] }];
     },
   };
-  assert.deepEqual(await activeRelease(cf, infra), {
-    "iam-app": "iam-app",
-    "ama-gest": "ama-gest",
-    "ama-projects": "ama-projects",
-  });
-  assert.ok(paths.every((path) => path.includes("/workers/scripts/") && !path.includes("/pages/")));
+  assert.deepEqual(
+    await verifyLegacySnapshotCounts(cf, infra, current, { members: 2, form_requests: 1 }),
+    { "iam-app": LEGACY_IAM_DB, "projects-form-requests": FORMS },
+  );
+  assert.equal(queries.length, 2);
+  await assert.rejects(
+    verifyLegacySnapshotCounts(cf, infra, current, { members: 5, form_requests: 1 }),
+    /Snapshot is stale for members/,
+  );
 });
 
 test("static Worker smoke checks request only real custom domains and retain project 404 behavior", async () => {
@@ -455,122 +483,148 @@ test("propagation smoke retries only the checks, then returns a maintenance reco
 
 class RoutingCloudflare {
   constructor(current) {
+    this.account = ACCOUNT;
     this.current = structuredClone(current);
     this.mutations = [];
+    this.commands = [];
+    this.rowCounts = {};
   }
   accountPath(path) {
     return `/accounts/${ACCOUNT}${path}`;
   }
+  deploymentEnv() {
+    return { CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: "test" };
+  }
   async list(path) {
+    if (path === "/zones") return [this.current.zone];
     if (path.endsWith("/workers/domains")) return structuredClone(this.current.domains);
     if (path.endsWith("/workers/routes")) return structuredClone(this.current.routes);
-    if (path === "/zones") return [this.current.zone];
+    if (path.endsWith("/workers/scripts")) return structuredClone(this.current.workers);
+    if (path.endsWith("/d1/database")) return structuredClone(this.current.databases);
+    if (path.endsWith("/queues")) return structuredClone(this.current.queues);
     if (path.endsWith("/consumers")) return [];
+    if (path.endsWith("/challenges/widgets")) return structuredClone(this.current.widgets);
     throw new Error(`Unexpected fake list: ${path}`);
   }
-  async get() {
-    return { bindings: [] };
+  async get(path) {
+    if (path.endsWith("/settings")) return { bindings: [] };
+    if (path.endsWith("/secrets")) return [];
+    throw new Error(`Unexpected fake get: ${path}`);
   }
-  async mutate(method, path) {
+  async mutate(method, path, body) {
     this.mutations.push({ method, path });
+    if (path.endsWith("/query")) {
+      if (body.sql === "PRAGMA foreign_key_check;")
+        return [{ success: true, results: [] }];
+      const table = /FROM "([a-z_]+)"/.exec(body.sql)?.[1];
+      return [{ success: true, results: [{ n: this.rowCounts[table] ?? 0 }] }];
+    }
     const id = path.split("/").at(-1);
     if (path.includes("/workers/routes/"))
       this.current.routes = this.current.routes.filter((route) => route.id !== id);
-    else this.current.domains = this.current.domains.filter((domain) => domain.id !== id);
+    if (path.includes("/workers/domains/"))
+      this.current.domains = this.current.domains.filter((domain) => domain.id !== id);
   }
+  run = (step) => {
+    this.commands.push(step.args);
+  };
 }
 
-test("one-time migration detaches only each client's own old routes/domains and is repeatable", async () => {
+test("legacy Worker retirement detaches only legacy domains/routes and deletes only legacy Workers", async () => {
   const current = state(true, true);
   const cf = new RoutingCloudflare(current);
-  await detachForMigration(cf, infra, ZONE, infra.model.clients[0]);
-  assert.equal(cf.current.routes.length, 1, "Project API stays active while Gest is switched");
-  assert.equal(
-    cf.current.domains.find((domain) => domain.hostname === infra.model.clients[1].hostname)
-      .service,
-    "projects-site",
-  );
-  await detachForMigration(cf, infra, ZONE, infra.model.clients[1]);
-  assert.equal(cf.current.routes.length, 0);
-  assert.equal(cf.current.domains.length, 1, "The new API domain is untouched");
-  assert.equal(cf.current.domains[0].service, "iam-app");
-  assert.deepEqual(cf.current.databases, current.databases);
-  const writes = cf.mutations.length;
-  for (const app of infra.model.clients) await detachForMigration(cf, infra, ZONE, app);
-  assert.equal(cf.mutations.length, writes);
+  const removed = await detachAndDeleteLegacyWorkers(cf, infra, cf.current, cf.run);
+  assert.deepEqual(removed.workers.sort(), ["iam-app", "projects-api", "projects-site"]);
+  assert.equal(removed.domains.length, 3);
+  assert.equal(removed.routes.length, 1);
   assert.ok(
     cf.mutations.every(
-      (entry) => entry.method === "DELETE" && /\/workers\/(?:routes|domains)\//.test(entry.path),
+      (entry) =>
+        entry.method === "DELETE" && /\/workers\/(?:routes|domains)\//.test(entry.path),
     ),
   );
-});
-
-test("migration refuses changed domain or route ownership before any detach", async () => {
-  const current = state(true, true);
-  const app = infra.model.clients[1];
-  for (const change of [
-    (s) => {
-      s.domains[2].service = "other";
-    },
-    (s) => {
-      s.routes[0].script = "other";
-    },
-  ]) {
-    const cf = new RoutingCloudflare(current);
-    change(cf.current);
-    await assert.rejects(
-      detachForMigration(cf, infra, ZONE, app),
-      /ownership changed|Unexpected route/,
-    );
-    assert.equal(cf.mutations.length, 0);
-  }
-});
-
-test("retirement removes only old Worker scripts, never databases, queues or new Workers", async () => {
-  const current = state(true);
-  const cf = new RoutingCloudflare(current);
-  const plan = await retirementPlan(cf, infra, current);
   assert.deepEqual(
-    plan.map((step) => step.args),
-    ["projects-site", "projects-api"].map((name) => ["delete", name]),
+    cf.commands.map((args) => args),
+    ["iam-app", "projects-site", "projects-api"].map((name) => ["delete", name]),
   );
-  assert.equal(cf.mutations.length, 0, "Planning does not delete anything");
+  // Every legacy Custom Domain is freed; databases and queues are never mutated.
+  assert.equal(cf.current.domains.length, 0);
+  assert.equal(cf.current.routes.length, 0);
 });
 
-test("retirement blocks any remaining domain, zone route, queue or service reference", async () => {
+test("legacy Worker retirement refuses another Worker's service binding", async () => {
+  const current = state(true, true);
+  const cf = new RoutingCloudflare(current);
+  cf.get = async () => ({ bindings: [{ type: "service", service: "projects-api" }] });
+  await assert.rejects(legacyWorkerPlan(cf, infra, current), /service binding/);
+  assert.equal(cf.mutations.length, 0);
+});
+
+test("legacy data deletion requires a verified receipt, new Workers and no legacy routing", async () => {
+  const FORMS = "dddddddd-dddd-dddd-dddd-dddddddddddd";
   const current = state(true);
-  const domain = new RoutingCloudflare(current);
-  domain.current.domains.push({ hostname: "other.example", service: "projects-site" });
-  await assert.rejects(retirementPlan(domain, infra, domain.current), /Custom Domain/);
-  const route = new RoutingCloudflare(current);
-  route.current.routes.push({ pattern: "other.example/*", script: "projects-api" });
-  await assert.rejects(retirementPlan(route, infra, route.current), /zone route/);
-  const queue = new RoutingCloudflare(current);
-  const list = queue.list.bind(queue);
-  queue.list = async (path) =>
-    path.endsWith("/consumers") ? [{ script_name: "projects-api" }] : list(path);
-  await assert.rejects(retirementPlan(queue, infra, queue.current), /queue consumer/);
-  const binding = new RoutingCloudflare(current);
-  binding.get = async () => ({ bindings: [{ type: "service", service: "projects-api" }] });
-  await assert.rejects(retirementPlan(binding, infra, binding.current), /service binding/);
+  current.databases.push({ name: "iam-app", uuid: LEGACY_IAM_DB });
+  current.databases.push({ name: "projects-form-requests", uuid: FORMS });
+  current.queues.push({ queue_name: "projects-form-email", queue_id: "old-q" });
+  current.queues.push({ queue_name: "projects-form-email-dead", queue_id: "old-qd" });
+  const receipt = {
+    verified: true,
+    account: ACCOUNT,
+    database: AMA,
+    legacy: { "iam-app": LEGACY_IAM_DB, "projects-form-requests": FORMS },
+    counts: { members: 2, form_requests: 1 },
+  };
+  const cf = new RoutingCloudflare(current);
+  cf.rowCounts = { members: 2, form_requests: 1 };
+  const removed = await deleteLegacyData(cf, infra, current, receipt);
+  assert.deepEqual(removed.databases.sort(), ["iam-app", "projects-form-requests"]);
+  assert.deepEqual(removed.queues.sort(), ["projects-form-email", "projects-form-email-dead"]);
+  const deletes = cf.mutations.filter((entry) => entry.method === "DELETE");
+  assert.ok(
+    deletes.length === 4 &&
+      deletes.every(
+        (entry) => /\/d1\/database\/|\/queues\//.test(entry.path) && !entry.path.includes(AMA),
+      ),
+  );
+  for (const bad of [
+    null,
+    { verified: false, account: ACCOUNT, database: AMA, counts: {} },
+    { verified: true, account: "other", database: AMA, counts: {} },
+    { verified: true, account: ACCOUNT, database: LEGACY_IAM_DB, counts: {} },
+    { ...receipt, legacy: { "iam-app": "other", "projects-form-requests": FORMS } },
+  ])
+    await assert.rejects(deleteLegacyData(cf, infra, current, bad), /receipt|DATA/);
+  cf.rowCounts = { members: 1, form_requests: 1 };
+  await assert.rejects(deleteLegacyData(cf, infra, current, receipt), /expected 2, got 1/);
+  cf.rowCounts = { members: 2, form_requests: 1 };
+  current.domains.push({ id: "legacy-domain", hostname: "old.example", service: "iam-app" });
+  await assert.rejects(deleteLegacyData(cf, infra, current, receipt), /Custom Domain|legacy/);
+  current.domains.pop();
+  current.workers.push({ id: "iam-app" });
+  await assert.rejects(deleteLegacyData(cf, infra, current, receipt), /Legacy Workers still exist/);
+  current.workers = current.workers.filter((worker) => worker.id !== "iam-app");
+  cf.list = async (path) =>
+    path.endsWith("/consumers") ? [{ script_name: "other" }] : [];
+  await assert.rejects(deleteLegacyData(cf, infra, current, receipt), /still has a consumer/);
 });
 
 test("operation locks reject concurrent or interrupted remote operations", (t) => {
   const directory = fixture(t);
   const unlock = acquireLock("deploy", directory);
-  assert.throws(() => acquireLock("deploy:migrate", directory), /lock exists/);
+  assert.throws(() => acquireLock("infra:apply", directory), /lock exists/);
   unlock();
-  assert.doesNotThrow(() => acquireLock("retire", directory)());
+  assert.doesNotThrow(() => acquireLock("retire-workers", directory)());
   writeFileSync(resolve(directory, "operation.json"), '{"pid":999999}');
   assert.throws(() => acquireLock("deploy", directory), /interrupted lock/);
 });
 
 for (const [file, args, message] of [
   ["scripts/cloudflare.mjs", ["provision"], /require --apply/],
-  ["scripts/cloudflare.mjs", ["retire", "--apply"], /confirm=retire-legacy-workers/],
+  ["scripts/cloudflare.mjs", ["retire-workers", "--apply"], /confirm=retire-legacy-workers/],
+  ["scripts/cloudflare.mjs", ["retire-data", "--apply"], /confirm=delete-legacy-data/],
   ["scripts/cloudflare.mjs", ["rollback", "--apply"], /Use plan/],
   ["scripts/upload.mjs", ["api"], /root npm run deploy/],
-  ["scripts/deploy.mjs", ["--migrate"], /confirm=maintenance-window/],
+  ["scripts/deploy.mjs", ["--migrate"], /cannot be skipped/],
   ["scripts/deploy.mjs", ["--worktree"], /cannot be skipped/],
 ]) {
   test(`unsafe or retired invocation is refused: ${file} ${args.join(" ")}`, () => {

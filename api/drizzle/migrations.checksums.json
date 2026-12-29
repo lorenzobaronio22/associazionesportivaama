@@ -32,6 +32,10 @@
     {
       "file": "0007_secret_brother_voodoo.sql",
       "sha256": "c36b8a1a9347797d9d7f4622f9aa1b9a979180b898fe10076f2fdc9b45743f6b"
+    },
+    {
+      "file": "0008_form_requests.sql",
+      "sha256": "837e994784740f2aa59b2113dd6e8da2aae734ea46ea08c6521b075214a7865b"
     }
   ]
 }

@@ -122,7 +122,6 @@ export default defineConfig({
       "**/public/**",
       "**/package-lock.json",
       "api/drizzle/**",
-      "api/forms/migrations/**",
       "api/worker-configuration.d.ts",
       "gest/.agents/**",
       "gest/.claude/**",

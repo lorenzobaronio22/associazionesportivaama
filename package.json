@@ -14,7 +14,7 @@
     "dev:project": "vp run --filter project dev",
     "verify": "vp run verify:layout && vp run verify:tooling && vp run --filter ama-api verify && vp run --filter gest --filter project verify",
     "verify:worktree": "vp run verify:layout && vp run verify:tooling && vp run --filter ama-api verify:worktree && vp run --filter gest --filter project verify",
-    "verify:layout": "node scripts/check-layout.mjs && node --check scripts/deploy.mjs && node --check scripts/cloudflare.mjs && node --check scripts/upload.mjs && node --check scripts/check-static-worker.mjs",
+    "verify:layout": "node scripts/check-layout.mjs && node --check scripts/deploy.mjs && node --check scripts/cloudflare.mjs && node --check scripts/upload.mjs && node --check scripts/data-migration.mjs && node --check scripts/check-static-worker.mjs",
     "verify:tooling": "node --test scripts/*.test.mjs",
     "build": "vp run --filter ama-api build && vp run --filter gest --filter project build",
     "typecheck": "vp run --filter ama-api --filter gest --filter project typecheck",
@@ -24,13 +24,15 @@
     "cloudflare:login": "vp exec wrangler login",
     "deploy": "node scripts/deploy.mjs",
     "deploy:plan": "node scripts/deploy.mjs --plan",
-    "deploy:migrate": "node scripts/deploy.mjs --migrate",
     "deploy:smoke": "node scripts/cloudflare.mjs smoke",
     "infra:plan": "node scripts/cloudflare.mjs plan",
     "infra:inspect": "node scripts/cloudflare.mjs inspect",
     "infra:apply": "node scripts/cloudflare.mjs provision --apply",
     "infra:migrate": "node scripts/cloudflare.mjs migrate --apply",
-    "infra:retire": "node scripts/cloudflare.mjs retire --apply"
+    "infra:prepare-data": "node scripts/data-migration.mjs",
+    "infra:import-data": "node scripts/cloudflare.mjs import-data --apply",
+    "infra:retire-workers": "node scripts/cloudflare.mjs retire-workers --apply",
+    "infra:retire-data": "node scripts/cloudflare.mjs retire-data --apply"
   },
   "devDependencies": {
     "eslint": "10.16.0",

@@ -1,12 +1,12 @@
-// Update the existing iam-app Worker in place; the source package stays api/.
-// Root deployment preserves existing secrets and vars with --keep-vars.
-// Never recreate BETTER_AUTH_SECRET or clear production signing keys.
-// IaC creates/reuses Turnstile and installs its matching secret automatically.
-// APP_URL and EMAIL_FROM are overridden by src/index.ts for the API origin.
+// One API Worker for Gest, MCP and project forms. The source package is api/
+// (npm package ama-api). The Worker is deployed as ama-api.
+// One D1 database named ama holds management/auth data and form_requests.
+// IaC resolves the real database ID into the ignored production config.
+// APP_URL and EMAIL_FROM are set by src/index.ts for the API origin.
 // Never commit credentials or a .dev.vars file.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "iam-app",
+  "name": "ama-api",
   "main": "./src/index.ts",
   "compatibility_date": "2026-11-28",
   "compatibility_flags": ["nodejs_compat"],
@@ -15,23 +15,17 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "iam-app",
-      "database_id": "a3ee1931-5d86-43ca-a129-2689e6e94303",
+      "database_name": "ama",
+      "database_id": "REPLACE_WITH_AMA_DATABASE_ID",
       "migrations_dir": "drizzle/migrations"
-    },
-    {
-      "binding": "REQUESTS_DB",
-      "database_name": "projects-form-requests",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
-      "migrations_dir": "forms/migrations"
     }
   ],
   "ratelimits": [{ "name": "FORM_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
   "queues": {
-    "producers": [{ "binding": "EMAIL_QUEUE", "queue": "projects-form-email" }],
+    "producers": [{ "binding": "EMAIL_QUEUE", "queue": "ama-form-email" }],
     "consumers": [
-      { "queue": "projects-form-email", "dead_letter_queue": "projects-form-email-dead", "max_batch_size": 1, "max_retries": 3 },
-      { "queue": "projects-form-email-dead", "max_batch_size": 1 }
+      { "queue": "ama-form-email", "dead_letter_queue": "ama-form-email-dead", "max_batch_size": 1, "max_retries": 3 },
+      { "queue": "ama-form-email-dead", "max_batch_size": 1 }
     ]
   },
   "triggers": { "crons": ["*/5 * * * *"] },

@@ -1,12 +1,16 @@
 # Associazione Sportiva AMA
 
-One API Worker and two independent Workers Static Assets clients:
+One API Worker, one D1 database and two independent Workers Static Assets
+clients:
 
 | Package    | Responsibility                                              | Production host                        |
 | ---------- | ----------------------------------------------------------- | -------------------------------------- |
-| `api/`     | Gest REST, Better Auth, MCP, project forms, D1, email queue | `api.associazionesportivaama.org`      |
+| `api/`     | Gest REST, Better Auth, MCP, project forms, D1 `ama`, queue | `api.associazionesportivaama.org`      |
 | `gest/`    | React management client                                     | `gest.associazionesportivaama.org`     |
 | `project/` | Astro landing pages and form client                         | `projects.associazionesportivaama.org` |
+
+The single D1 database is `ama`. Project registrations live in the
+`form_requests` table of the same database.
 
 ## Local development
 
@@ -18,7 +22,7 @@ no global Vite+ installation is required.
 ```bash
 npm ci                    # Install all workspace dependencies
 npm run dev               # Start API, Gest and Astro together; Ctrl+C stops them
-npm run verify:worktree   # Full checks while the generated types are uncommitted
+npm run verify:worktree   # Full checks while generated types are uncommitted
 npm run verify            # Strict gate, including generated-types commit presence
 npm run build             # API first, then the two static clients
 npm run typecheck         # Typecheck all three apps
@@ -78,41 +82,34 @@ Vitest pin together with Vite+; the layout gate checks they match its bundle.
 ## Deployment
 
 All three packages use Wrangler-managed **Worker Custom Domains**, without
-CNAME records or manual DNS creation. `api/` is the only backend; `gest/` and
-`project/` deploy static assets with no Worker application script, Functions,
-D1 bindings or runtime secrets. Gest uses the SPA fallback; the project site
-uses its static `404.html`.
+CNAME records or manual DNS creation. `api/` is the only backend and deploys as
+`ama-api`; `gest/` deploys as `ama-gest`; `project/` deploys as `ama-projects`.
+Both clients are script-free static assets with no backend bindings or runtime
+secrets. Gest uses the SPA fallback; the project site uses its static `404.html`.
+The single D1 database is `ama`; `form_requests` is a table inside it.
 
 `npm run deploy` from the root or either client delegates to the same verified
 Vite+ release: strict checks and all three dry-runs, API upload/smoke, then static
-Worker uploads/smoke. The backend updates the existing `iam-app` Worker in place,
-preserving its auth/Resend secrets and signup binding. Subsequent releases keep
-the domains in place. The confirmed first migration automatically provisions
-missing resources, installs the matching Turnstile secret and applies bookmarked
-migrations. Normal deployment never implicitly migrates remote D1.
+Worker uploads/smoke. New Worker secrets are installed from environment values
+for `BETTER_AUTH_SECRET`, `RESEND_API_KEY` and `ALLOWED_EMAILS`, plus the managed
+Turnstile secret from Cloudflare; values are never logged or stored. Normal
+deployment never implicitly migrates remote D1.
 
 ```bash
 npm run cloudflare:login   # Wrangler OAuth; no manual API token/account ID
 npm run deploy:plan        # Offline plan; no Cloudflare changes
-npm run infra:inspect      # Read-only resource/ownership checks; discovers account
-npm run deploy:migrate -- --confirm=maintenance-window  # Provision + migrate + switch
-npm run deploy            # Later releases
+npm run infra:inspect      # Read-only resource/ownership checks
+npm run infra:apply        # Create missing ama DB, queues, Turnstile
+npm run infra:prepare-data -- --iam <iam-app.sql> --forms <forms.sql>
+npm run infra:import-data  # Apply migrations, import, verify counts
+npm run deploy             # Build and deploy all three Workers
 npm run deploy:smoke       # Read-only production checks
 ```
 
-The first migration accepts a short maintenance window. After strict checks,
-resource preparation and production builds, it frees old Gest's domain before
-the in-place API upload, then deploys Gest. The project domain/API route are
-removed only immediately before that client's upload. There is no legacy API proxy, redirect or long-term
-rollback compatibility layer. Users reload/sign in again; MCP clients reconnect
-to `https://api.associazionesportivaama.org/mcp`. After verifying real user
-flows, separately confirm `infra:retire` to remove only `projects-site` and
-`projects-api`. The active `iam-app` Worker is never retired.
-
-The management D1 remains named `iam-app` with its existing ID and migration
-history. Static Worker names are `ama-gest` and `ama-projects`; production
-client domains are unchanged. The API Worker keeps the internal name `iam-app`
-on its new API domain; its npm package remains `ama-api`.
-See **`infra/README.md`** for credentials, safe migration, retirement and partial
-failure recovery. Nothing deploys, migrates remote D1 or retires Workers during
-installation, development or verification.
+The old stack (`iam-app`, `projects-site`, `projects-api` Workers and the
+`iam-app` / `projects-form-requests` databases) is migrated following
+**`infra/MIGRATION.md`**. Old Workers can be retired first to free the domains;
+old databases are deleted only after the verified data migration receipt and the
+new release smoke checks. The single `ama` database and its queues are never
+deleted by legacy cleanup. Nothing deploys, migrates remote D1 or retires
+resources during installation, development or verification.

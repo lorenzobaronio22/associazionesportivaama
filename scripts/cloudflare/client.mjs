@@ -31,19 +31,16 @@ export class Cloudflare {
         env: { CLOUDFLARE_ACCOUNT_ID: entry.id, CLOUDFLARE_API_TOKEN: token },
         fetch,
       });
-      const databases = await candidate.list(candidate.accountPath("/d1/database"));
-      if (
-        databases.some(
-          (db) =>
-            db.name === infra.model.api.management_database.name &&
-            db.uuid === infra.model.api.management_database.id,
-        )
-      )
+      const zones = await candidate.list("/zones", {
+        name: infra.model.zone,
+        "account.id": entry.id,
+      });
+      if (zones.some((zone) => zone.name === infra.model.zone && zone.status === "active"))
         matches.push(candidate);
     }
     if (matches.length !== 1)
       throw new Error(
-        "Cannot uniquely identify the account containing the preserved management D1; no resources were changed.",
+        "Cannot uniquely identify the account containing the active zone; no resources were changed.",
       );
     return matches[0];
   }

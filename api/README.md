@@ -1,10 +1,14 @@
 # Shared API Worker
 
 `api.associazionesportivaama.org` serves Gest REST, Better Auth, MCP at `/mcp`,
-and `/api/forms/trasformazioni-in-movimento`. It has no HTML/static asset
-binding. The independent clients are asset-only Workers in `../gest/` and
-`../project/`. Management D1 stays `DB` / `iam-app`; form requests use the separate
-`REQUESTS_DB`, email queue and scheduled outbox recovery.
+and `/api/forms/trasformazioni-in-movimento`. It deploys as Worker `ama-api`
+(npm package `ama-api`) and has no HTML/static asset binding. The independent
+clients are asset-only Workers in `../gest/` and `../project/`.
+
+One D1 database named `ama` is bound as `DB`. It holds management/auth tables
+and the project `form_requests` table. The email queues are `ama-form-email`
+and its dead-letter queue; scheduled recovery uses the same `form_requests`
+outbox.
 
 | Domain vocabulary | Values                                                                                                         |
 | ----------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -27,42 +31,33 @@ Local bindings remain in gitignored `.dev.vars`, including auth/allowlist,
 Resend and Turnstile secrets. Do not use real sending credentials for form
 experiments. Development Turnstile needs its own widget/hostname setup; dummy
 keys do not pass the API's strict action/hostname checks.
+Migrations live in `drizzle/migrations` and are append-only; `form_requests` is
+migration `0008_form_requests.sql`.
 
 ## Deployment
 
-Read **`../infra/README.md`**. Root Vite+ deployment verifies all apps, deploys
-this API first, checks it, then uploads the two script-free static Workers.
-All package `deploy` commands delegate to that root workflow. Wrangler Custom
-Domains manage DNS/certificates; no CNAMEs are created.
+Read **`../infra/README.md`** and **`../infra/MIGRATION.md`**. Root Vite+
+deployment verifies all apps, deploys `ama-api` first, smoke-tests it, then
+uploads the two script-free static Workers. All package `deploy` commands
+delegate to that root workflow. Wrangler Custom Domains manage DNS and
+certificates; no CNAMEs or Pages are created.
 
-The management D1 remains named `iam-app` with its existing ID. Form D1 is
-created/reused separately; its real ID is resolved into an ignored production
-Wrangler config, without changing source vars/secrets or local state.
-The confirmed first migration automatically provisions missing resources and
-applies bookmarked append-only migrations; optional separate preparation commands
-remain available. Normal releases do not implicitly migrate remote D1. Never replace the management
-database, restore a local backup over production or clear production signing keys.
+`infra:apply` creates or reuses only the single `ama` D1, the two queues and
+the managed Turnstile widget. The resolved real D1 ID is written only into
+ignored `api/.wrangler/production/wrangler.json`. `infra:migrate` applies the
+bookmarked append-only migrations; normal releases never migrate remote D1
+implicitly. Never replace the database, restore a local backup over production
+or clear production signing keys.
 
-The API updates the **existing `iam-app` Worker**; the npm package is still
-`ama-api`. Wrangler login/account discovery replace manual token setup. Existing
-auth/Resend secrets remain on that Worker, and `--keep-vars` preserves the signup
-binding. IaC creates/reuses Turnstile and installs its matching secret without
-printing/saving it. Missing auth/email/signup bindings stop the operation. The sender stays
-`IAM <no-reply@mail.associazionesportivaama.org>`; email/consent/idempotency and
-indefinite registration storage are unchanged. No existing auth/email secret is
-retrieved or copied, and no production JWKS is cleared.
-
-First migration uses the confirmed maintenance command. It detaches only the
-known old Gest domain before the in-place API upload, then deploys Gest; the
-project domain/API route are removed only before that site's upload.
-Users reload/sign in again and MCP clients reconnect to the new API `/mcp`.
-Only the unused `projects-site`/`projects-api` scripts can then be retired through
-a separately confirmed reference-checked operation. Active `iam-app`, D1,
-queues, account credentials and all data remain intact.
+A new `ama-api` Worker needs `BETTER_AUTH_SECRET`, `RESEND_API_KEY`,
+`TURNSTILE_SECRET_KEY` and `ALLOWED_EMAILS`. IaC installs the matching Turnstile
+secret from the managed widget in memory. The other three come from environment
+values on first deploy and are never logged or stored. The sender stays
+`IAM <no-reply@mail.associazionesportivaama.org>`; email, consent, idempotency
+and indefinite registration storage are unchanged.
 
 Production CORS permits credentialed management calls only from the exact Gest
 origin, and project form calls only from the exact projects origin. Cookies
 stay host-only to the API (Secure/HttpOnly). CORS is not authentication; Better
 Auth still checks sessions and trusted origins. Loopback origins are trusted
-only by local API development, never by production. Preview origins need
-explicit review; do not widen trust for static Worker previews.
+only by local API development, never by production.

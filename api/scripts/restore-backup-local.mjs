@@ -23,6 +23,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
+import { resolveLocalBin } from "../../scripts/local-bin.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const backups = join(root, "backups");
@@ -49,8 +50,8 @@ function localDevFile() {
   if (!existsSync(devD1)) return undefined;
   const names = readdirSync(devD1).filter((file) => file.endsWith(".sqlite") && !file.startsWith("metadata"));
   if (names.length === 1) return join(devD1, names[0]);
-  // This Worker has two D1 bindings. Identify IAM by its schema rather than
-  // guessing from directory order (which could overwrite the form database).
+  // Identify the application database by its schema rather than guessing from
+  // directory order.
   const iam = names.filter((name) => {
     const db = new DatabaseSync(join(devD1, name), { readOnly: true });
     try {
@@ -58,7 +59,7 @@ function localDevFile() {
     } finally { db.close(); }
   });
   if (iam.length !== 1) {
-    console.error("Cannot identify the local IAM D1 safely. Apply IAM migrations first; the form database will not be modified.");
+    console.error("Cannot identify the local ama D1 safely. Apply the database migrations first.");
     return undefined;
   }
   return join(devD1, iam[0]);
@@ -182,7 +183,7 @@ console.warn("There is no undo. Stop `npm run dev` first: a running server holds
 
 // Wrangler picks the file name itself, so let it create an empty database and
 // load into that one: guessing the name is the only fragile part.
-const made = spawnSync("npx", ["wrangler", "d1", "execute", "iam-app", "--local", "--command", "select 1"], {
+const made = spawnSync(process.execPath, [resolveLocalBin("wrangler", "wrangler", root), "d1", "execute", "ama", "--local", "--command", "select 1"], {
   cwd: root,
   stdio: ["ignore", "ignore", "inherit"],
 });
