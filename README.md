@@ -22,6 +22,7 @@ no global Vite+ installation is required.
 ```bash
 npm ci                    # Install all workspace dependencies
 npm run dev               # Start API, Gest and Astro together; Ctrl+C stops them
+npm run verify:local      # With dev running: exercise live local feature flows
 npm run verify:worktree   # Full checks while generated types are uncommitted
 npm run verify            # Strict gate, including generated-types commit presence
 npm run build             # API first, then the two static clients
@@ -34,15 +35,116 @@ npm run lint              # Shared type-aware lint and import/React rules
 | API          | `http://127.0.0.1:8787` |
 | Gest         | `http://127.0.0.1:5173` |
 | Project site | `http://127.0.0.1:4321` |
+| Email inbox  | `http://127.0.0.1:8790` |
 
 Use `127.0.0.1` consistently; mixing it with `localhost` breaks same-site
 cookies. To run just one server, use `npm run dev:api`, `npm run dev:gest`, or
 `npm run dev:project`. Package commands still work, for example
 `npm --workspace gest run verify` or `cd api && npm run dev`.
-Local configuration remains in the existing gitignored `api/.dev.vars` and
-`project/.env.development`; installation and verification do not create,
-copy, or modify secrets, and do not migrate your local development database.
-See the package READMEs for the Turnstile and email precautions.
+Development needs no production secrets. The API launcher applies **local**
+migrations, generates a stable local-only auth secret under ignored
+`api/.wrangler/local/`, and starts a loopback-only email inbox. It deliberately
+does not load existing `api/.dev.vars`, `.env` files or process secrets as Worker
+bindings. Existing private files are not changed. The generated config keeps
+the normal `api/.wrangler/state` database and queues. Do not deploy that config.
+The root launcher refuses occupied ports before starting anything; Astro and
+Gest also refuse to silently switch ports.
+
+The project widget and API use Cloudflare's official, always-pass **test keys**
+in development. Siteverify is still called (Internet access is required).
+Only the explicit local runtime accepts the dummy response's `example.com`
+hostname and absent action. Production retains exact hostname/action checks.
+Development intentionally ignores a `PUBLIC_TURNSTILE_SITE_KEY` in a private
+environment file; production builds still require the real public key.
+
+Both form confirmation emails (including CC, reply-to, HTML and text) and
+password-reset emails go to the inbox, **never Resend**, even when a real key is
+present in your shell. Open the inbox and click **Refresh** to inspect them;
+HTML previews disable scripts/forms and embed logos from local project
+files, so newly changed assets can be checked before deployment. Captured
+payloads retain the production asset URLs. Reset links in the text work locally.
+Messages are in memory, capped at 100, and disappear when the API stops.
+Use a fresh synthetic registration address for each test: duplicate
+registrations intentionally do not send another email.
+
+`npm run verify:local` requires all three dev servers and the inbox. It creates
+tagged synthetic users/records **only locally**, archives its business records,
+and verifies auth/cookies, member/card CRUD, available card numerators,
+services/editions/links, participation/VAT, archive/restore, audit, MCP discovery,
+OAuth registration/login/consent/PKCE exchange, MCP reads/writes, project form
+consent/duplicates, queued email capture and persisted delivery status, password
+reset/session revocation, and the cron trigger. Existing copied records and
+active numerators are not edited. When every numerator type is already in use,
+its write cases remain covered by the offline SQLite tests instead.
+The ordinary `npm run verify` remains offline and does not migrate local dev D1.
+
+Wrangler does not run cron on a wall-clock schedule locally. Trigger outbox
+recovery explicitly (the handler only selects sufficiently old, unqueued
+pending requests):
+
+```bash
+curl 'http://127.0.0.1:8787/__scheduled?cron=*/5+*+*+*+*'
+```
+
+### Production data snapshots
+
+Stop the API first. Authenticate once with `npm run cloudflare:login`, then:
+
+```bash
+npm run db:pull -- --replace
+# Read-only production export + validation + backup of current local D1 + restore
+
+# Or keep export and restore separate:
+npm run db:snapshot
+npm run db:restore -- api/backups/snapshots/<timestamp>/ama.sql --replace
+npm run dev
+npm run verify:local
+```
+
+The command discovers the existing `ama` database from Wrangler login; it
+does not provision, migrate, deploy or write production data. Each export has
+a unique private directory under ignored `api/backups/snapshots/`, plus a
+manifest with a SHA-256 checksum, export time, checkout commit and table counts.
+These are **sensitive, unredacted production data**, not fixtures: do not
+commit, upload or share them. Keep them on a protected local disk and remove
+snapshots you no longer need. The manifest commit identifies the exporter's
+checkout, not necessarily the deployed production version.
+
+Restore checks the manifest (when present), SQLite integrity, foreign keys and
+migration compatibility. It builds and migrates a disposable copy before
+replacing local D1, refuses a running API, and saves the previous database as
+`before-restore-<timestamp>/ama.sqlite`. That backup can be restored with the
+same `db:restore ... --replace` command. Old standalone SQL exports are also
+accepted after structural validation, with an explicit missing-manifest warning.
+Ambiguous old Wrangler database files are identified through the configured
+binding; unrelated old databases are left intact.
+Dev and restore hold a shared operation lock to prevent concurrent replacement.
+If a command was forcibly killed, inspect `api/.wrangler/local-data.lock`;
+only after confirming its recorded PID is no longer running, remove that exact
+stale lock file and retry. Normal Ctrl+C releases it automatically.
+
+Business data, users/password hashes, audit and form/outbox records are
+preserved. Only the **local copy's** sessions, password-reset tokens, OAuth
+registrations/tokens/consents and encrypted signing keys are cleared; provider
+tokens in accounts are nulled. Production auth secrets are never copied.
+Sign in again with an existing password, create a local account, or reset an
+existing user's password through the local inbox. Historical pending outbox
+records stay intact; if explicitly recovered, their mail is captured locally.
+Cloudflare queue messages/rate-limit state are not part of a D1 snapshot.
+
+### What local verification cannot prove
+
+Test keys prove form integration, not real bot detection or a real widget's
+hostname/action configuration. Those need a separate development/staging widget,
+matching key pair and allowed hostname. Inbox capture proves email generation,
+queue handling and storage, not Resend delivery, sender-domain DNS, spam
+placement or receipt by a mailbox. Those require an explicitly approved live
+test with a verified sender and controlled recipients, including the form's CC.
+Local queue/cron/rate-limit emulation does not prove Cloudflare's hosted
+scheduling/retries. Hosted MCP clients cannot reach `127.0.0.1`; local protocol
+tests work, but hosted-client interoperability requires a reachable, separately
+configured environment. The external Google registration/payment form and
+manual membership/payment processing are not implemented by this repository.
 
 The root gate checks workspace/toolchain layout and tooling regressions, then
 runs the API's full offline test, migration, lint, type and Worker dry-run gate,

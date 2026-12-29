@@ -22,15 +22,31 @@ Until relocated generated types are committed, `verify:worktree` skips only the
 commit-presence guard. It is not a production deployment gate.
 
 Root `npm run dev` starts all servers; `dev:api` starts only this Worker at
-127.0.0.1:8787. The dev command sets `LOCAL_API_ORIGIN` because Wrangler rewrites
-custom-domain request URLs. Never deploy that binding; a manual port override
-must also override it to the same loopback origin. Shared lint is in the root
+127.0.0.1:8787. The dev launcher sets `LOCAL_API_ORIGIN` because Wrangler rewrites
+custom-domain request URLs. Never deploy any `LOCAL_` binding. The supported
+local ports are fixed. Shared lint is in the root
 Vite config; Vite+ runs the pinned Vitest tests and Wrangler runs the Worker.
 
-Local bindings remain in gitignored `.dev.vars`, including auth/allowlist,
-Resend and Turnstile secrets. Do not use real sending credentials for form
-experiments. Development Turnstile needs its own widget/hostname setup; dummy
-keys do not pass the API's strict action/hostname checks.
+The launcher generates an ignored local-only config/auth secret, applies local
+migrations and captures all email at `http://127.0.0.1:8790`. It does not load
+existing `.dev.vars`/`.env` or process secrets as Worker bindings; those files
+are untouched. Development uses official Turnstile test keys and calls
+Siteverify. Dummy hostname/action handling is allowed only with the explicit
+local runtime and the exact test secret; production checks are unchanged.
+Queue consumers run locally; cron recovery is on demand through
+`/__scheduled?cron=*/5+*+*+*+*`, not automatic wall-clock scheduling.
+Use root `npm run verify:local` with all dev servers running for live local
+feature checks; offline tests cover provider failures, retry/dead-letter
+handling and validation.
+
+See the root [local development and snapshot guide](../README.md#local-development).
+Root `npm run db:pull -- --replace` exports production read-only, validates it,
+backs up existing local D1 and imports a migrated copy. Separate `db:snapshot`
+and `db:restore` commands are also available. From this package, `db:backup`,
+`db:pull`, `db:restore` and `db:check-backup -- <backup-path>` use the same safe
+workflow. Stop dev first; production data remains private under ignored
+`backups/snapshots/`. Sessions, OAuth state and encrypted signing keys are
+cleared only in the local copy, never production. SQL and SQLite backups work.
 Migrations live in `drizzle/migrations` and are append-only; `form_requests` is
 migration `0008_form_requests.sql`.
 

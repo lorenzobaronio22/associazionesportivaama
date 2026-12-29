@@ -24,6 +24,27 @@ afterEach(() => {
 });
 
 describe("sendEmail", () => {
+  it("captures reset mail locally without leaking a provider key", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(resendResponse());
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await sendEmail(env({
+      APP_URL: "http://127.0.0.1:8787",
+      LOCAL_API_ORIGIN: "http://127.0.0.1:8787",
+      LOCAL_EMAIL_ORIGIN: "http://127.0.0.1:8790",
+    }), MESSAGE)).toEqual({ delivered: true });
+    expect(fetchMock.mock.calls[0][0]).toBe("http://127.0.0.1:8790/api/messages");
+    expect(new Headers(fetchMock.mock.calls[0][1].headers).has("authorization")).toBe(false);
+  });
+  it("does not fall back to external mail when the local inbox is unconfigured", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await sendEmail(env({
+      APP_URL: "http://127.0.0.1:8787",
+      LOCAL_API_ORIGIN: "http://127.0.0.1:8787",
+    }), MESSAGE)).toEqual({ delivered: false, reason: "error" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
   it("posts the message to the Resend API", async () => {
     const fetchMock = vi.fn().mockResolvedValue(resendResponse());
     vi.stubGlobal("fetch", fetchMock);
@@ -58,7 +79,7 @@ describe("sendEmail", () => {
     expect(body).not.toHaveProperty("html");
   });
 
-  it("logs the body instead of sending from a local origin", async () => {
+  it("reports an unconfigured local inbox without sending or logging personal data", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
@@ -67,7 +88,9 @@ describe("sendEmail", () => {
 
     expect(outcome).toEqual({ delivered: false, reason: "local" });
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(String(log.mock.calls[0]?.[0])).toContain("Apri il link.");
+    expect(String(log.mock.calls[0]?.[0])).toContain("npm run dev:api");
+    expect(String(log.mock.calls[0]?.[0])).not.toContain(MESSAGE.to);
+    expect(String(log.mock.calls[0]?.[0])).not.toContain(MESSAGE.text);
   });
 
   it("reports a missing API key without throwing", async () => {
@@ -96,7 +119,8 @@ describe("sendEmail", () => {
 
     expect(await sendEmail(env(), MESSAGE)).toEqual({ delivered: false, reason: "error" });
     expect(String(error.mock.calls[0]?.[0])).toContain("HTTP 403");
-    expect(String(error.mock.calls[0]?.[0])).toContain("domain is not verified");
+    expect(String(error.mock.calls[0]?.[0])).not.toContain(MESSAGE.to);
+    expect(String(error.mock.calls[0]?.[0])).not.toContain("domain is not verified");
   });
 
   it("reports a network failure without throwing", async () => {
@@ -105,6 +129,6 @@ describe("sendEmail", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
 
     expect(await sendEmail(env(), MESSAGE)).toEqual({ delivered: false, reason: "error" });
-    expect(String(error.mock.calls[0]?.[0])).toContain("fetch failed");
+    expect(String(error.mock.calls[0]?.[0])).toContain("invio non riuscito");
   });
 });

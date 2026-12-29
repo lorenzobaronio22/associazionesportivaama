@@ -3,6 +3,8 @@
  * `wrangler types` generates the ambient `D1Database`/`Fetcher` types.
  */
 export interface Env {
+  LOCAL_API_ORIGIN?: string;
+  LOCAL_EMAIL_ORIGIN?: string;
   DB: D1Database;
   /** Public origin of the app. Also the OAuth issuer and the MCP resource base. */
   APP_URL: string;

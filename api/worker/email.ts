@@ -1,5 +1,6 @@
 import { isLocalAppUrl } from "./domain/access";
 import type { Env } from "./env";
+import { localEmailEndpoint } from "../src/local";
 
 export interface OutgoingEmail {
   to: string;
@@ -14,12 +15,8 @@ export type SendOutcome =
 
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
 
-/**
- * Prints the message instead of sending it. Local development needs the reset
- * link, and the only place it can appear is the `wrangler dev` terminal.
- */
-function logUndelivered(reason: string, message: OutgoingEmail): void {
-  console.log(`[email] non inviata (${reason}): ${message.subject} → ${message.to}\n${message.text}`);
+function logUndelivered(reason: string): void {
+  console.log(`[email] non inviata (${reason}).`);
 }
 
 /**
@@ -32,21 +29,22 @@ function logUndelivered(reason: string, message: OutgoingEmail): void {
  * the mail actually left.
  */
 export async function sendEmail(env: Env, message: OutgoingEmail): Promise<SendOutcome> {
-  if (isLocalAppUrl(env.APP_URL)) {
-    logUndelivered("origine locale", message);
+  if (isLocalAppUrl(env.APP_URL) && !env.LOCAL_API_ORIGIN) {
+    logUndelivered("origine locale senza inbox: avvia npm run dev:api");
     return { delivered: false, reason: "local" };
   }
 
-  if (!env.RESEND_API_KEY) {
-    logUndelivered("secret RESEND_API_KEY assente", message);
+  if (!env.RESEND_API_KEY && !env.LOCAL_API_ORIGIN) {
+    logUndelivered("secret RESEND_API_KEY assente");
     return { delivered: false, reason: "no-key" };
   }
 
   try {
-    const response = await fetch(RESEND_ENDPOINT, {
+    const inbox = localEmailEndpoint(env);
+    const response = await fetch(inbox ?? RESEND_ENDPOINT, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        ...(!inbox ? { Authorization: `Bearer ${env.RESEND_API_KEY}` } : {}),
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
@@ -56,21 +54,18 @@ export async function sendEmail(env: Env, message: OutgoingEmail): Promise<SendO
         text: message.text,
         ...(message.html ? { html: message.html } : {}),
       }),
+      signal: AbortSignal.timeout(10000),
     });
 
     if (!response.ok) {
-      // Resend answers a failure with `{ statusCode, name, message }`. The
-      // message names the setup step that is missing (`domain is not verified`,
-      // `API key is invalid`, …), so it is worth keeping in the log.
-      const detail = await response.text().catch(() => "");
-      console.error(`[email] invio non riuscito (HTTP ${response.status}): ${message.subject} → ${message.to}${detail ? ` ${detail}` : ""}`);
+      console.error(`[email] invio non riuscito (HTTP ${response.status}).`);
       return { delivered: false, reason: "error" };
     }
 
     return { delivered: true };
   } catch (error) {
-    const detail = error instanceof Error ? error.message : "sconosciuto";
-    console.error(`[email] invio non riuscito (${detail}): ${message.subject} → ${message.to}`);
+    const detail = error instanceof Error ? error.name : "sconosciuto";
+    console.error(`[email] invio non riuscito (${detail}).`);
     return { delivered: false, reason: "error" };
   }
 }

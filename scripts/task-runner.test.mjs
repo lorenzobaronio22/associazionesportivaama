@@ -30,7 +30,8 @@ function tasks(node) {
 
 test("one dev command starts only the three workspace servers at fixed loopback ports", () => {
   const node = plan("dev");
-  const children = node.steps[0].plan;
+  assert.deepEqual(node.steps[0].args, ["scripts/dev-api.mjs", "--check-ports"]);
+  const children = node.steps[1].plan;
   assert.deepEqual(Object.keys(children).sort(), ["api#dev", "gest#dev", "project#dev"]);
   for (const [name, port, hostFlag] of [
     ["api", "8787", "--ip"],
@@ -41,9 +42,9 @@ test("one dev command starts only the three workspace servers at fixed loopback 
     assert.equal(args[args.indexOf("--port") + 1], port);
     assert.equal(args[args.indexOf(hostFlag) + 1], "127.0.0.1");
   }
-  assert.ok(children["api#dev"].steps[0].args.includes("LOCAL_API_ORIGIN:http://127.0.0.1:8787"));
+  assert.ok(children["api#dev"].steps[0].args.includes("../scripts/dev-api.mjs"));
   assert.ok(children["gest#dev"].steps[0].args.includes("--strictPort"));
-  assert.match(node.steps[0].expandedFrom, /--parallel/);
+  assert.match(node.steps[1].expandedFrom, /--parallel/);
   const project = JSON.parse(readFileSync(resolve(root, "project/package.json"), "utf8"));
   assert.match(project.scripts.dev, /^ASTRO_DEV_BACKGROUND=0 /);
   assert.match(project.scripts.preview, /^ASTRO_PREVIEW_BACKGROUND=0 /);

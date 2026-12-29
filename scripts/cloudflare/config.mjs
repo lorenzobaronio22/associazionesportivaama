@@ -117,8 +117,8 @@ export function loadInfrastructure(root = ROOT) {
     ])
   )
     throw new Error("Required production secret names must not be weakened");
-  if (Object.hasOwn(api.vars ?? {}, "LOCAL_API_ORIGIN"))
-    throw new Error("LOCAL_API_ORIGIN must never be deployed");
+  if (Object.keys(api.vars ?? {}).some(name => name.startsWith("LOCAL_")))
+    throw new Error("LOCAL_API_ORIGIN and other LOCAL_ bindings must never be deployed");
   return { model, api, root };
 }
 

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --local --ip 127.0.0.1 --port 8787 --var LOCAL_API_ORIGIN:http://127.0.0.1:8787",
+    "dev": "node ../scripts/dev-api.mjs --ip 127.0.0.1 --port 8787",
     "build": "tsc -b && wrangler deploy --dry-run --outdir node_modules/.tmp/build",
     "typecheck": "tsc -b --force",
     "lint": "vp lint -c ../vite.config.ts worker src forms/src",
@@ -32,8 +32,10 @@
     "db:migrate:local": "wrangler d1 migrations apply ama --local",
     "db:migrate:remote": "npm run db:bookmark && wrangler d1 migrations apply ama --remote --config ./.wrangler/production/wrangler.json",
     "db:bookmark": "wrangler d1 time-travel info ama --config ./.wrangler/production/wrangler.json",
-    "db:backup": "mkdir -p backups && wrangler d1 export ama --remote --config ./.wrangler/production/wrangler.json --output=backups/ama-$(date +%F).sql",
-    "db:check-backup": "node scripts/restore-backup-local.mjs"
+    "db:backup": "node ../scripts/local-data.mjs snapshot",
+    "db:restore": "node ../scripts/local-data.mjs restore",
+    "db:pull": "node ../scripts/local-data.mjs pull",
+    "db:check-backup": "node ../scripts/local-data.mjs check"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.28",

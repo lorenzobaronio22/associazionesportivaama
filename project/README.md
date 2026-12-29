@@ -21,10 +21,23 @@ Vite+ orchestrates the package scripts; Astro still handles dev, checking and
 build. Keep the root lockfile and `astro check`. Dev/preview scripts opt out of
 Astro's agent-detected background mode so Ctrl+C stops them.
 
-Local forms use the API dev server. Use a separate real development Turnstile
-widget allowing 127.0.0.1, with its public key in `.env.development` and its
-secret in `api/.dev.vars`. Dummy keys do not pass strict hostname/action checks.
-Use 127.0.0.1 consistently and never commit these private configuration files.
+Local forms use the API dev server and Cloudflare's official always-pass test
+widget, with a matching test secret installed by the API dev launcher. No
+private configuration is required; development ignores any existing public
+site-key override. Siteverify still requires Internet access. The API permits
+the dummy hostname/absent action only in its explicit local test runtime;
+production retains strict hostname/action checks and a real public widget key.
+Use 127.0.0.1 consistently. Occupied ports fail rather than silently switching.
+
+Form submission runs the normal validation, D1 insert, queue consumer and email
+template paths. All outgoing mail, including the office CC, is captured at
+`http://127.0.0.1:8790`; no real email is sent. Open the inbox and refresh to
+inspect text and sandboxed HTML (previews use local logo images; the captured
+payload retains production URLs). Restarting clears the inbox, not registration
+data: use a new synthetic email for repeat submissions.
+Root `npm run verify:local` exercises these paths while all dev servers run.
+See the root [verification limits and data snapshot guide](../README.md#local-development)
+for real Turnstile/email prerequisites and production-data reproduction.
 
 `npm run deploy` here delegates to the root verified Vite+ release. It uses the
 provisioned production widget's public site key and the exact API origin. All

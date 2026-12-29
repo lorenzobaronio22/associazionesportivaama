@@ -340,7 +340,7 @@ test("missing Worker secrets produce names and instructions only", async () => {
   );
 });
 
-test("checkSecrets verifies the ama DB binding and rejects LOCAL_API_ORIGIN", async () => {
+test("checkSecrets verifies the ama DB binding and rejects local-only bindings", async () => {
   const names = infra.model.api.required_secrets.map((name) => ({
     name,
     type: "secret_text",
@@ -353,9 +353,12 @@ test("checkSecrets verifies the ama DB binding and rejects LOCAL_API_ORIGIN", as
     accountPath: (p) => p,
     get: async (path) => (path.endsWith("/secrets") ? names : { bindings }),
   };
-  await assert.rejects(checkSecrets(cf, infra, AMA), /LOCAL_API_ORIGIN/);
+  for (const name of ["LOCAL_API_ORIGIN", "LOCAL_EMAIL_ORIGIN"]) {
+    bindings[1].name = name;
+    await assert.rejects(checkSecrets(cf, infra, AMA), /LOCAL_/);
+  }
   bindings.pop();
-  assert.doesNotThrow(() => checkSecrets(cf, infra, AMA));
+  await assert.doesNotReject(checkSecrets(cf, infra, AMA));
   await assert.rejects(
     checkSecrets(cf, infra, "cccccccc-cccc-cccc-cccc-cccccccccccc"),
     /DB binding/,

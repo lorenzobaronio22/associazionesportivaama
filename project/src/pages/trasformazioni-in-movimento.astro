@@ -2,13 +2,14 @@
 import Layout from "../layouts/Layout.astro";
 import Footer from "../components/Footer.astro";
 
-// The API worker is a separate app. Locally it runs on its own port; in
-// production the worker serves /api/* on the site host.
+// The API Worker is separate in both development and production.
 const apiOrigin = import.meta.env.DEV
   ? "http://127.0.0.1:8787"
   : "https://api.associazionesportivaama.org";
 const formAction = `${apiOrigin}/api/forms/trasformazioni-in-movimento`;
-const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
+const turnstileSiteKey = import.meta.env.DEV
+  ? "1x00000000000000000000AA"
+  : import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
 
 const mente = [
   {

@@ -1,8 +1,9 @@
 import { Hono, type Context } from "hono";
 import { EMAIL_FROM } from "../../src/origins";
+import { isLocalRuntime, localEmailEndpoint, TURNSTILE_TEST_SECRET, type LocalBindings } from "../../src/local";
 
 type EmailJob = { id: string };
-type Bindings = {
+type Bindings = LocalBindings & {
   DB: D1Database;
   EMAIL_QUEUE: Queue<EmailJob>;
   FORM_RATE_LIMITER: RateLimit;
@@ -181,7 +182,7 @@ async function readSmallBody(request: Request): Promise<string | null> {
   return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
 }
 
-async function verifyTurnstile(token: string, secret: string, expectedHost: string): Promise<boolean> {
+async function verifyTurnstile(token: string, secret: string, expectedHost: string, localTest: boolean): Promise<boolean> {
   if (!secret || !token || token.length > 2048) return false;
   const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
     method: "POST",
@@ -191,6 +192,9 @@ async function verifyTurnstile(token: string, secret: string, expectedHost: stri
   });
   if (!response.ok) throw new Error("Turnstile unavailable");
   const result = await response.json() as { success?: boolean; hostname?: string; action?: string };
+  if (localTest && secret === TURNSTILE_TEST_SECRET) {
+    return result.success === true && result.hostname === "example.com";
+  }
   return result.success === true && result.hostname === expectedHost && result.action === PROJECT;
 }
 
@@ -238,7 +242,8 @@ app.post(FORM_PATH, async (c) => {
     const requestHost = new URL(c.req.url).hostname;
     const host = ["localhost", "127.0.0.1"].includes(requestHost)
       ? new URL(siteOrigin(c)).hostname : new URL(SITE_ORIGIN).hostname;
-    if (!await verifyTurnstile(token ?? "", c.env.TURNSTILE_SECRET_KEY, host)) return back("verifica");
+    const localTest = isLocalRuntime(c.env) && ["localhost", "127.0.0.1"].includes(requestHost);
+    if (!await verifyTurnstile(token ?? "", c.env.TURNSTILE_SECRET_KEY, host, localTest)) return back("verifica");
   } catch {
     return back("temporaneo");
   }
@@ -283,8 +288,9 @@ async function deliver(id: string, env: Bindings): Promise<void> {
   ).bind(id).first<RequestRow>();
   if (!row || row.status !== "pending") return;
 
+  const inbox = localEmailEndpoint(env);
   // A missing API key cannot deliver mail: keep the request for office review.
-  if (!env.RESEND_API_KEY) {
+  if (!inbox && !env.RESEND_API_KEY) {
     await env.DB.prepare("UPDATE form_requests SET status = 'needs_review' WHERE id = ? AND status = 'pending'").bind(id).run();
     console.error("Resend API key missing", id);
     return;
@@ -295,10 +301,10 @@ async function deliver(id: string, env: Bindings): Promise<void> {
     console.error("Email requires manual review", id);
     return;
   }
-  const response = await fetch("https://api.resend.com/emails", {
+  const response = await fetch(inbox ?? "https://api.resend.com/emails", {
     method: "POST",
     headers: {
-      authorization: `Bearer ${env.RESEND_API_KEY}`,
+      ...(!inbox ? { authorization: `Bearer ${env.RESEND_API_KEY}` } : {}),
       "content-type": "application/json",
       "Idempotency-Key": `project-form/${id}`,
     },

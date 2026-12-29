@@ -56,8 +56,8 @@ export async function checkSecrets(cf, infra, databaseId) {
     throw new Error(
       "The API Worker's DB binding does not match the ama database; never bind a different database.",
     );
-  if ((settings.bindings ?? []).some((binding) => binding.name === "LOCAL_API_ORIGIN"))
-    throw new Error("Remove the development-only LOCAL_API_ORIGIN binding from production");
+  if ((settings.bindings ?? []).some((binding) => binding.name.startsWith("LOCAL_")))
+    throw new Error("Remove development-only LOCAL_API_ORIGIN / LOCAL_ bindings from production");
 }
 
 export async function checkMigrations(cf, infra, databaseId) {

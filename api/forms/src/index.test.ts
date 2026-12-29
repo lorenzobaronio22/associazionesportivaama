@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import worker from "./index";
+import { TURNSTILE_TEST_SECRET } from "../../src/local";
 
 const SITE = "https://projects.associazionesportivaama.org";
 const FORM = "https://api.associazionesportivaama.org/api/forms/trasformazioni-in-movimento";
@@ -69,6 +70,9 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-28T12:00:00Z"));
   env.RESEND_API_KEY = "test-api-key";
+  env.TURNSTILE_SECRET_KEY = "test-secret";
+  delete env.LOCAL_API_ORIGIN;
+  delete env.LOCAL_EMAIL_ORIGIN;
   providerResponse = { status: 200, body: { id: "resend-id" } };
   vi.stubGlobal("fetch", vi.fn(async (input: string, init: RequestInit) => {
     if (input.includes("siteverify")) return Response.json({ success: init.body?.toString().includes("valid-token"), hostname: "projects.associazionesportivaama.org", action: "trasformazioni-in-movimento" });
@@ -129,9 +133,67 @@ describe("form submission", () => {
     const res = await postForm(VALID, "http://127.0.0.1:4321");
     expect(res.headers.get("location")).toBe(`${BACK}grazie/`);
   });
+  it("accepts official dummy responses only with the explicit local runtime and test secret", async () => {
+    env.TURNSTILE_SECRET_KEY = TURNSTILE_TEST_SECRET;
+    const dummy = { success: true, hostname: "example.com" };
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(dummy));
+    const production = await postForm();
+    expect(production.headers.get("location")).toContain("esito=verifica");
+    const localUrl = "http://127.0.0.1:8787/api/forms/trasformazioni-in-movimento";
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(dummy));
+    const unconfigured = await postForm(VALID, "http://127.0.0.1:4321", localUrl);
+    expect(unconfigured.headers.get("location")).toContain("esito=verifica");
+    env.LOCAL_API_ORIGIN = "http://127.0.0.1:8787";
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(dummy));
+    const local = await postForm(VALID, "http://127.0.0.1:4321", localUrl);
+    expect(local.headers.get("location")).toBe("http://127.0.0.1:4321/trasformazioni-in-movimento/grazie/");
+  });
+  it("still rejects failed challenges in local test mode", async () => {
+    env.LOCAL_API_ORIGIN = "http://127.0.0.1:8787";
+    env.TURNSTILE_SECRET_KEY = TURNSTILE_TEST_SECRET;
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ success: false, hostname: "example.com" }));
+    const response = await postForm(VALID, "http://127.0.0.1:4321", "http://127.0.0.1:8787/api/forms/trasformazioni-in-movimento");
+    expect(response.headers.get("location")).toContain("esito=verifica");
+    expect(rows).toHaveLength(0);
+  });
+  it("rejects mismatched real hostname or action", async () => {
+    for (const result of [
+      { success: true, hostname: "example.com", action: "trasformazioni-in-movimento" },
+      { success: true, hostname: "projects.associazionesportivaama.org", action: "other-action" },
+    ]) {
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json(result));
+      expect((await postForm()).headers.get("location")).toContain("esito=verifica");
+    }
+    expect(rows).toHaveLength(0);
+  });
 });
 
 describe("queued delivery", () => {
+  it("captures the full form email locally, even if a real provider key was inherited", async () => {
+    await postForm();
+    env.LOCAL_API_ORIGIN = "http://127.0.0.1:8787";
+    env.LOCAL_EMAIL_ORIGIN = "http://127.0.0.1:8790";
+    const msg = await consume();
+    expect(msg.ack).toHaveBeenCalledOnce();
+    expect(rows[0].status).toBe("sent");
+    const [url, init] = vi.mocked(fetch).mock.calls.at(-1)!;
+    expect(url).toBe("http://127.0.0.1:8790/api/messages");
+    expect(new Headers(init?.headers).has("authorization")).toBe(false);
+    expect(providerCalls[0].body).toMatchObject({ cc: ["amministrazione.ama.asd@gmail.com"], html: expect.any(String) });
+  });
+  it("never falls back to Resend if the local inbox is missing or fails", async () => {
+    await postForm();
+    env.LOCAL_API_ORIGIN = "http://127.0.0.1:8787";
+    const missing = await consume();
+    expect(missing.retry).toHaveBeenCalledOnce();
+    expect(providerCalls).toHaveLength(0);
+    env.LOCAL_EMAIL_ORIGIN = "http://127.0.0.1:8790";
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("Inbox offline"));
+    const offline = await consume();
+    expect(offline.retry).toHaveBeenCalledOnce();
+    expect(rows[0].status).toBe("pending");
+    expect(providerCalls).toHaveLength(0);
+  });
   it("personalizes the plain-text email, sends one CC and routes replies to the office", async () => {
     await postForm({ ...VALID, nome: "  Giulia  Bianchi  " });
     const msg = await consume();

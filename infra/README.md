@@ -30,6 +30,13 @@ npm run dev
 
 `npm run verify` is offline and never changes Cloudflare resources. It checks
 the layout, deployment tooling tests, API tests and both client builds.
+Development uses an isolated local config, official Turnstile test keys and a
+loopback email inbox; production secrets are not required. Never deploy a
+`LOCAL_` binding or the generated local config. See the root
+[local verification and snapshot guide](../README.md#local-development).
+`npm run db:snapshot` is a read-only export of existing production `ama`;
+`npm run db:pull -- --replace` also backs up and replaces **local** D1.
+Neither command provisions resources or changes production data.
 
 ## First setup
 

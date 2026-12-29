@@ -3,7 +3,7 @@ import forms from "../forms/src/index";
 import type { Env } from "../worker/env";
 import { API_ORIGIN, EMAIL_FROM, allowedBrowserOrigin, isLocalOrigin } from "./origins";
 
-type ApiEnv = Env & Parameters<typeof forms.fetch>[1] & { LOCAL_API_ORIGIN?: string };
+type ApiEnv = Env & Parameters<typeof forms.fetch>[1];
 const METHODS = ["GET", "POST", "PATCH", "DELETE", "OPTIONS"];
 const HEADERS = ["content-type", "authorization", "mcp-protocol-version", "mcp-session-id", "last-event-id", "dpop"];
 
