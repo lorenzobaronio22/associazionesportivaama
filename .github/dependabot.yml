@@ -1,0 +1,91 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    # The root lockfile covers the api, gest and project workspaces.
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Europe/Rome
+    # Let new releases settle first. Security updates ignore the cooldown.
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      # Aliased to Vite+'s bundled versions: bump by hand with vite-plus.
+      - dependency-name: vite
+      - dependency-name: vitest
+      # Must follow the Node major used in CI.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    # A dependency joins the first group that matches. Majors outside the
+    # auth groups get their own pull request.
+    groups:
+      # 1. Login, sessions and OAuth. These packages must move in lockstep.
+      auth:
+        patterns: ["better-auth", "@better-auth/*"]
+      auth-security:
+        applies-to: security-updates
+        patterns: ["better-auth", "@better-auth/*"]
+      # 2. Code that serves production requests and touches data.
+      backend-runtime:
+        patterns: ["hono", "zod", "drizzle-orm", "@modelcontextprotocol/*"]
+        update-types: [minor, patch]
+      # check-layout fails until the vite/vitest pins are aligned by hand.
+      vite-plus:
+        patterns: ["vite-plus"]
+        update-types: [minor, patch]
+      # 3. Build, test and deploy tools.
+      tooling:
+        patterns:
+          - "cf"
+          - "@cloudflare/*"
+          - "drizzle-kit"
+          - "typescript"
+          - "eslint*"
+          - "@types/*"
+          - "@vitejs/*"
+          - "@astrojs/check"
+        update-types: [minor, patch]
+      # 4. UI libraries and the public site: low risk, check visually.
+      frontend:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "react-router"
+          - "@radix-ui/*"
+          - "astro"
+          - "tailwindcss"
+          - "@tailwindcss/*"
+          - "tailwind-merge"
+          - "tw-animate-css"
+          - "class-variance-authority"
+          - "clsx"
+          - "cmdk"
+          - "lucide-react"
+          - "sonner"
+        update-types: [minor, patch]
+      other:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]

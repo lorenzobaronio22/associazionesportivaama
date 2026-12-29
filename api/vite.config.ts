@@ -10,5 +10,5 @@ export default defineConfig({
     }),
   ],
   resolve: { tsconfigPaths: true },
-  server: { host: "127.0.0.1", port: 8787, strictPort: true },
+  server: { host: "127.0.0.1", port: 8787, strictPort: true, cors: false },
 });
