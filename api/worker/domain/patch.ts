@@ -7,25 +7,17 @@
  */
 import { hasField } from "./member-rules";
 
-export type DiffFn = (label: string, before: string | null, after: string | null) => void;
-
-/**
- * Formats a stored or normalized value as the audit line shows it. Text fields
- * pass through with `plainText`; enums, booleans and amounts give their label.
- */
-export type FormatFn<T> = (value: T) => string | null;
-
 export function fieldPatcher<S extends object, I extends object, P extends object>(
   existing: S,
   input: I,
   patch: P,
-  diff: DiffFn,
+  diff: (label: string, before: string | null, after: string | null) => void,
 ) {
   return function apply<K extends keyof P & keyof I & keyof S>(
     key: K,
     label: string,
     normalize: (value: I[K]) => P[K],
-    format: FormatFn<S[K] | P[K]>,
+    format: (value: S[K] | P[K]) => string | null,
   ): void {
     if (!hasField(input, key)) return;
     const value = normalize(input[key]);
@@ -35,4 +27,6 @@ export function fieldPatcher<S extends object, I extends object, P extends objec
 }
 
 /** Audit formatting for a text value: as it is stored, or null when empty. */
-export const plainText: FormatFn<string | null | undefined> = (value) => value ?? null;
+export function plainText(value: string | null | undefined): string | null {
+  return value ?? null;
+}

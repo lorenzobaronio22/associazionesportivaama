@@ -146,14 +146,18 @@ export function editionStore(db: AppDb) {
         : existing.endsOn;
       assertEditionOrder(startsOn, endsOn);
 
-      diff("Inizio", existing.startsOn, startsOn);
-      diff("Fine", existing.endsOn, endsOn);
-      patch.startsOn = startsOn;
-      patch.endsOn = endsOn;
+      if (hasField(input, "startsOn")) {
+        diff("Inizio", existing.startsOn, startsOn);
+        patch.startsOn = startsOn;
+      }
+      if (hasField(input, "endsOn")) {
+        diff("Fine", existing.endsOn, endsOn);
+        patch.endsOn = endsOn;
+      }
 
       apply("location", "Luogo", normalizeEditionLocation, plainText);
       apply("issuer", "Ente", normalizeIssuer, (value) => (value ? ISSUER_LABELS[value] : null));
-      apply("priceCents", "Prezzo", normalizeEditionPrice, (value) => formatEuro(value ?? null));
+      apply("priceCents", "Prezzo", normalizeEditionPrice, formatEuro);
       apply("notes", "Note", normalizeNotes, plainText);
 
       if (changes.length === 0) return existing;

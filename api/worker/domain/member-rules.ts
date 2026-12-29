@@ -315,8 +315,8 @@ export function formatItDate(iso: string): string {
   return `${day}/${month}/${year}`;
 }
 
-export function formatEuro(cents: number | null): string | null {
-  if (cents === null) return null;
+export function formatEuro(cents: number | null | undefined): string | null {
+  if (cents == null) return null;
   return `${(cents / 100).toFixed(2).replace(".", ",")} €`;
 }
 
