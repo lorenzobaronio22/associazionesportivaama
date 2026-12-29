@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
-import { spawnSync } from "node:child_process";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { resolveLocalBin } from "./local-bin.mjs";
+import { localSQL } from "./local-data.mjs";
 
 const API = "http://127.0.0.1:8787";
 const GEST = "http://127.0.0.1:5173";
@@ -189,14 +186,8 @@ async function verify() {
   assert.ok(mail.id.startsWith("local-"));
   assert.ok(mail.html.includes("Local Verification"));
   assert.ok(mail.cc.length === 1);
-  const apiDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../api");
-  const stored = spawnSync(process.execPath, [
-    resolveLocalBin("wrangler", "wrangler", apiDirectory), "d1", "execute", "ama", "--local", "--json",
-    "--command", `SELECT status, provider_id FROM form_requests WHERE email = '${formEmail}'`,
-  ], { cwd: apiDirectory, encoding: "utf8", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
-  assert.ifError(stored.error);
-  assert.equal(stored.status, 0, "Read local form delivery status");
-  assert.deepEqual(JSON.parse(stored.stdout)[0].results, [{ status: "sent", provider_id: mail.id }]);
+  const stored = localSQL(`SELECT status, provider_id FROM form_requests WHERE email = '${formEmail}'`);
+  assert.deepEqual(stored, [["sent", mail.id]], "Read local form delivery status");
   assert.ok((await submit(fields)).headers.get("location").includes("esito=gia-richiesto"));
   console.log("PASS: real Turnstile Siteverify test response, form consent, duplicate protection, local queue and HTML/text/CC inbox capture.");
 
@@ -213,7 +204,7 @@ async function verify() {
   await call("/api/auth/sign-in/email", { email, password }, { status: 401 });
   await json("/api/auth/sign-in/email", { email, password: `${password}changed` });
   console.log("PASS: reset email capture, local redirect, password change, old-password rejection and session revocation.");
-  const scheduled = await fetch(`${API}/__scheduled?cron=${encodeURIComponent("*/5 * * * *")}`);
+  const scheduled = await fetch(`${API}/cdn-cgi/local/scheduled?cron=${encodeURIComponent("*/5 * * * *")}`);
   assert.equal(scheduled.status, 200, "Local scheduled handler");
   console.log(`PASS: cron recovery trigger. ${assertions} HTTP status assertions. Synthetic local records are tagged ${tag}; no production writes or real emails.`);
 }

@@ -34,6 +34,22 @@ export function validateBuild(infra, env = process.env) {
         throw new Error(`${client.directory}: remove static Worker backend artifacts`);
 }
 
+/** The prebuilt API Worker must be the production one, bound to the real database. */
+export function validateAPIBuild(infra, databaseId) {
+  const built = JSON.parse(
+    readFileSync(
+      resolve(infra.root, "api/.cloudflare/output/v1/workers/default/worker.config.json"),
+      "utf8",
+    ),
+  );
+  if (
+    built.name !== infra.model.api.name ||
+    built.env?.DB?.id !== databaseId ||
+    Object.keys(built.env).some((name) => name.startsWith("LOCAL_"))
+  )
+    throw new Error("The API build is not the production Worker bound to the ama database");
+}
+
 export async function checkSecrets(cf, infra, databaseId) {
   const secrets = await cf.get(cf.accountPath(`/workers/scripts/${infra.model.api.name}/secrets`), {
     allow404: true,

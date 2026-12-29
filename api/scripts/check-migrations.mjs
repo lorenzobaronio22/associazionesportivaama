@@ -5,8 +5,8 @@
  * must already be migrated.
  *
  * All three checks run before anything is reported, so one run lists every
- * problem. Everything happens in an OS temp directory: no D1 in `.wrangler/`,
- * no network, no `--remote`. Dependency-free node ESM.
+ * problem. Everything happens in an OS temp directory: no local D1 state is
+ * touched, no network, no remote calls. Dependency-free node ESM.
  */
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -17,69 +17,15 @@ import { resolveLocalBin } from "../../scripts/local-bin.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const problems = [];
+// Any UUID: it only names the throwaway database.
+const databaseId = "00000000-0000-4000-8000-000000000000";
+// Where every `cf d1 migrations apply` in this repository reads from.
+const migrationsDir = "drizzle/migrations";
 
 /** A path the gate cannot determine is never defaulted: stop and say so. */
 function fail(message) {
   console.error(message);
   process.exit(1);
-}
-
-/**
- * wrangler.jsonc is JSONC: drop block and `//` line comments and trailing
- * commas, without touching string contents.
- */
-function readJsonc(path) {
-  let text;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch (error) {
-    fail(`wrangler.jsonc: unreadable (${error.message})`);
-  }
-  let clean = "";
-  let inString = false;
-  let escaped = false;
-  for (let i = 0; i < text.length; i += 1) {
-    const char = text[i];
-    if (inString) {
-      clean += char;
-      if (escaped) escaped = false;
-      else if (char === "\\") escaped = true;
-      else if (char === '"') inString = false;
-      continue;
-    }
-    if (char === '"') {
-      inString = true;
-      clean += char;
-    } else if (char === "/" && text[i + 1] === "*") {
-      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i += 1;
-      i += 1;
-    } else if (char === "/" && text[i + 1] === "/") {
-      // APP_URL is "https://...", so a /\/\/.*$/ sweep would eat the rest of
-      // the line and JSON.parse would throw.
-      while (i < text.length && text[i] !== "\n") i += 1;
-      clean += "\n";
-    } else if (char === ",") {
-      // JSONC allows a trailing comma; JSON does not.
-      let next = i + 1;
-      while (next < text.length && /\s/.test(text[next])) next += 1;
-      if (text[next] !== "}" && text[next] !== "]") clean += char;
-    } else {
-      clean += char;
-    }
-  }
-  try {
-    return JSON.parse(clean);
-  } catch (error) {
-    return fail(`wrangler.jsonc: not parseable after stripping comments (${error.message})`);
-  }
-}
-
-// --- paths, always read from config ----------------------------------------
-const d1 = readJsonc(join(root, "wrangler.jsonc")).d1_databases?.[0];
-const databaseName = d1?.database_name;
-const migrationsDir = d1?.migrations_dir;
-if (typeof databaseName !== "string" || typeof migrationsDir !== "string") {
-  fail("wrangler.jsonc: d1_databases[0].database_name and migrations_dir are required");
 }
 
 let drizzleConfig;
@@ -103,13 +49,11 @@ const schemaPaths = (Array.isArray(schema) ? schema : [schema]).map((entry) =>
 const committedOut = resolve(root, out);
 const migrationsPath = resolve(root, migrationsDir);
 
-// `db:generate` writes where drizzle's `out` points and wrangler applies what
-// `migrations_dir` points at: if those disagree, a migration is generated and
-// never applied.
+// `db:generate` writes where drizzle's `out` points and cf applies what is in
+// `drizzle/migrations`: if those disagree, a migration is generated and never
+// applied.
 if (committedOut !== migrationsPath) {
-  problems.push(
-    `drizzle.config.ts: out is ${out}, wrangler.jsonc migrations_dir is ${migrationsDir}`,
-  );
+  problems.push(`drizzle.config.ts: out is ${out}, migrations are applied from ${migrationsDir}`);
 }
 
 const sqlFilesIn = (directory) => {
@@ -127,12 +71,14 @@ const sqlFiles = sqlFilesIn(migrationsPath);
 
 // Resolve this workspace's installed version, including npm hoisting. Never
 // use npx: this offline gate must not fetch a tool from the registry.
-const wrangler = (...args) =>
-  spawnSync(process.execPath, [resolveLocalBin("wrangler", "wrangler", root), ...args], {
+const cf = (...args) =>
+  spawnSync(process.execPath, [resolveLocalBin("cf", "cf", root), ...args], {
     cwd: root,
     encoding: "utf8",
-    // No telemetry or update traffic from a gate that promises to be offline.
-    env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+    // A closed stdin lets cf confirm the apply without prompting.
+    stdio: ["ignore", "pipe", "pipe"],
+    // No telemetry from a gate that promises to be offline.
+    env: { ...process.env, CF_SEND_TELEMETRY: "false" },
   });
 
 const lastLine = (text) =>
@@ -176,16 +122,16 @@ function checkJournal() {
 function checkApply() {
   const tmp = mkdtempSync(join(tmpdir(), "verify-migrations-"));
   try {
-    const apply = wrangler(
+    const apply = cf(
       "d1",
       "migrations",
       "apply",
-      databaseName,
+      databaseId,
       "--local",
       "--persist-to",
       tmp,
-      // Without --force the confirmation prompt hangs a non-interactive run.
-      "--force",
+      "--dir",
+      migrationsDir,
     );
     if (apply.status !== 0) {
       // The exit status is the signal, not the wizard's table format.
@@ -194,28 +140,27 @@ function checkApply() {
       );
       return;
     }
-    // Counted from wrangler's own bookkeeping table with --json: the table
-    // printed by `migrations apply`/`list` is display output, not an API.
-    const count = wrangler(
+    // Counted from the migrations bookkeeping table: the output of
+    // `migrations apply`/`list` is display output, not an API.
+    const count = cf(
       "d1",
-      "execute",
-      databaseName,
+      "raw",
+      databaseId,
       "--local",
       "--persist-to",
       tmp,
-      "--command",
+      "--sql",
       "SELECT count(*) AS applied FROM d1_migrations;",
-      "--json",
     );
     const parsed = parseJsonArray(count.stdout);
-    const applied = parsed?.[0]?.results?.[0]?.applied;
+    const applied = parsed?.[0]?.results?.rows?.[0]?.[0];
     if (typeof applied !== "number") {
       problems.push(
         `migrations apply: could not count applied migrations (exit ${count.status ?? "null"}): ${lastLine(count.stderr)}`,
       );
     } else if (applied !== sqlFiles.length) {
       problems.push(
-        `${databaseName}: ${applied} of ${sqlFiles.length} migrations applied to an empty database`,
+        `ama: ${applied} of ${sqlFiles.length} migrations applied to an empty database`,
       );
     }
   } finally {

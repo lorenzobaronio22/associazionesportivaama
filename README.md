@@ -23,8 +23,7 @@ no global Vite+ installation is required.
 npm ci                    # Install all workspace dependencies
 npm run dev               # Start API, Gest and Astro together; Ctrl+C stops them
 npm run verify:local      # With dev running: exercise live local feature flows
-npm run verify:worktree   # Full checks while generated types are uncommitted
-npm run verify            # Strict gate, including generated-types commit presence
+npm run verify            # Full offline gate
 npm run build             # API first, then the two static clients
 npm run typecheck         # Typecheck all three apps
 npm run lint              # Shared type-aware lint and import/React rules
@@ -43,12 +42,16 @@ cookies. To run just one server, use `npm run dev:api`, `npm run dev:gest`, or
 `npm --workspace gest run verify` or `cd api && npm run dev`.
 Development needs no production secrets. The API launcher applies **local**
 migrations, generates a stable local-only auth secret under ignored
-`api/.wrangler/local/`, and starts a loopback-only email inbox. It deliberately
+`api/.cloudflare/local/`, and starts a loopback-only email inbox. It deliberately
 does not load existing `api/.dev.vars`, `.env` files or process secrets as Worker
-bindings. Existing private files are not changed. The generated config keeps
-the normal `api/.wrangler/state` database and queues. Do not deploy that config.
-The root launcher refuses occupied ports before starting anything; Astro and
-Gest also refuse to silently switch ports.
+bindings. Existing private files are not changed. The API runs in Vite with
+`api/cloudflare.config.ts` in `development` mode, keeping the local database and
+queues in `api/.cloudflare/state`. The root launcher refuses occupied ports
+before starting anything; Astro and Gest also refuse to silently switch ports.
+
+Local data created before the move from Wrangler in `api/.wrangler/` is copied
+to `api/.cloudflare/` on the first dev, restore or local migration run. The old
+folder is left untouched; delete it once you no longer need it.
 
 The project widget and API use Cloudflare's official, always-pass **test keys**
 in development. Siteverify is still called (Internet access is required).
@@ -78,17 +81,18 @@ active numerators are not edited. When every numerator type is already in use,
 its write cases remain covered by the offline SQLite tests instead.
 The ordinary `npm run verify` remains offline and does not migrate local dev D1.
 
-Wrangler does not run cron on a wall-clock schedule locally. Trigger outbox
-recovery explicitly (the handler only selects sufficiently old, unqueued
-pending requests):
+Cron does not run on a wall-clock schedule locally. Trigger outbox recovery
+explicitly (the handler only selects sufficiently old, unqueued pending
+requests):
 
 ```bash
-curl 'http://127.0.0.1:8787/__scheduled?cron=*/5+*+*+*+*'
+curl 'http://127.0.0.1:8787/cdn-cgi/local/scheduled?cron=*/5+*+*+*+*'
 ```
 
 ### Production data snapshots
 
-Stop the API first. Authenticate once with `npm run cloudflare:login`, then:
+Stop the API first and sign in once with `npx cf auth login` (see
+[API token](infra/README.md#api-token)), then:
 
 ```bash
 npm run db:pull -- --replace
@@ -101,7 +105,7 @@ npm run dev
 npm run verify:local
 ```
 
-The command discovers the existing `ama` database from Wrangler login; it
+The command discovers the existing `ama` database with that token; it
 does not provision, migrate, deploy or write production data. Each export has
 a unique private directory under ignored `api/backups/snapshots/`, plus a
 manifest with a SHA-256 checksum, export time, checkout commit and table counts.
@@ -116,10 +120,10 @@ replacing local D1, refuses a running API, and saves the previous database as
 `before-restore-<timestamp>/ama.sqlite`. That backup can be restored with the
 same `db:restore ... --replace` command. Old standalone SQL exports are also
 accepted after structural validation, with an explicit missing-manifest warning.
-Ambiguous old Wrangler database files are identified through the configured
-binding; unrelated old databases are left intact.
+When several local database files exist, the one behind the configured
+binding is identified; unrelated old databases are left intact.
 Dev and restore hold a shared operation lock to prevent concurrent replacement.
-If a command was forcibly killed, inspect `api/.wrangler/local-data.lock`;
+If a command was forcibly killed, inspect `api/.cloudflare/local-data.lock`;
 only after confirming its recorded PID is no longer running, remove that exact
 stale lock file and retry. Normal Ctrl+C releases it automatically.
 
@@ -148,16 +152,17 @@ manual membership/payment processing are not implemented by this repository.
 
 The root gate checks workspace/toolchain layout and tooling regressions, then
 runs the API's full offline test, migration, lint, type and Worker dry-run gate,
-followed by both client gates. No gate deploys or touches remote D1.
-`verify:worktree` skips only the generated-types commit-presence guard; strict
-`verify` must pass after the generated type file is committed.
+followed by both client gates. No gate deploys or touches remote D1. Binding
+types are generated into ignored `api/.cloudflare/types` when needed; nothing
+generated is committed.
 
 ## Shared tooling
 
 Vite+ runs the existing package scripts. Gest uses its Vite dev/build/preview
-commands; the project site keeps Astro and `astro check`; the API keeps
-Wrangler. Use `vp run dev` / `vp run build` for package scripts, not bare
-`vp dev` / `vp build` for Astro or the Worker. When no global `vp` is installed,
+commands; the project site keeps Astro and `astro check`; the API builds and
+runs with `@cloudflare/vite-plugin`. Cloudflare operations use the `cf` CLI
+with a `cloudflare.config.ts` in each app. Use `vp run dev` / `vp run build` for
+package scripts, not bare `vp dev` / `vp build` for Astro or the Worker. When no global `vp` is installed,
 use the npm commands above or `npm exec -- vp run <task>`.
 
 The root `vite.config.ts` owns lint, optional formatting and runner settings.
@@ -183,7 +188,7 @@ Vitest pin together with Vite+; the layout gate checks they match its bundle.
 
 ## Deployment
 
-All three packages use Wrangler-managed **Worker Custom Domains**, without
+All three packages use Cloudflare-managed **Worker Custom Domains**, without
 CNAME records or manual DNS creation. `api/` is the only backend and deploys as
 `ama-api`; `gest/` deploys as `ama-gest`; `project/` deploys as `ama-projects`.
 Both clients are script-free static assets with no backend bindings or runtime
@@ -198,7 +203,7 @@ Turnstile secret from Cloudflare; values are never logged or stored. Normal
 deployment never implicitly migrates remote D1.
 
 ```bash
-npm run cloudflare:login   # Wrangler OAuth; no manual API token/account ID
+npx cf auth login         # Once; on macOS the API token is then automatic
 npm run deploy:plan        # Offline plan; no Cloudflare changes
 npm run infra:inspect      # Read-only resource/ownership checks
 npm run infra:apply        # Create missing ama DB, queues, Turnstile

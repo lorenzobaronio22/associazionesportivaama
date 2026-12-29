@@ -1,7 +1,7 @@
 # Management client (Workers Static Assets)
 
 The UI lives in `src/` and deploys as asset-only Worker `ama-gest` at
-`gest.associazionesportivaama.org`. `wrangler.jsonc` has a Custom Domain and SPA
+`gest.associazionesportivaama.org`. `cloudflare.config.ts` has a Custom Domain and SPA
 fallback, no Worker application script, server bindings or secrets. The server
 lives in `../api/worker/` and deploys as `ama-api`; read `../api/AGENTS.md`
 before changing server code. Only pure domain rules may be imported through
@@ -9,7 +9,7 @@ before changing server code. Only pure domain rules may be imported through
 
 Install once with root `npm ci`. Root `npm run dev` starts all three servers;
 Gest uses 127.0.0.1:5173 and local API 127.0.0.1:8787. `npm run verify` here runs
-typecheck, shared lint, static build and a Wrangler asset deployment dry-run.
+typecheck, shared lint, static build and a `cf` asset deployment dry-run.
 Root `npm run verify` checks shared-rule/API changes too. Keep the root lockfile
 only and preserve root `vite.config.ts` import/React Hooks rules and exemptions.
 

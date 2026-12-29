@@ -1,31 +1,17 @@
 import assert from "node:assert/strict";
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { Cloudflare } from "./cloudflare/client.mjs";
-import {
-  PRODUCTION_CONFIG,
-  ROOT,
-  loadInfrastructure,
-  readConfig,
-  resolvedConfig,
-} from "./cloudflare/config.mjs";
-import { wranglerCommand } from "./cloudflare/commands.mjs";
+import { ROOT, loadInfrastructure, loadWorkerConfig } from "./cloudflare/config.mjs";
 import { inventory, provisionPlan, validateInventory } from "./cloudflare/inventory.mjs";
 import {
   checkMigrations,
   checkSecrets,
   smokeClient,
+  validateAPIBuild,
   validateBuild,
   waitForSmoke,
 } from "./cloudflare/release.mjs";
@@ -77,72 +63,72 @@ test("one API backend and two script-free asset Workers share the single ama dat
   assert.equal(infra.api.assets, undefined);
   assert.equal(infra.model.api.name, "ama-api");
   assert.equal(infra.model.api.database.name, "ama");
-  assert.equal(infra.api.d1_databases.length, 1);
-  assert.equal(infra.api.d1_databases[0].binding, "DB");
+  assert.equal(infra.api.env.DB.name, "ama");
   for (const app of infra.model.clients) {
-    const config = readConfig(resolve(ROOT, app.directory, "wrangler.jsonc"));
-    assert.equal(config.main, undefined);
-    assert.equal(config.pages_build_output_dir, undefined);
-    assert.equal(config.vars, undefined);
-    assert.deepEqual(config.routes, [{ pattern: app.hostname, custom_domain: true }]);
+    const config = loadWorkerConfig(ROOT, app.directory);
+    assert.equal(config.entrypoint, undefined);
+    assert.equal(config.env, undefined);
+    assert.deepEqual(config.domains, [app.hostname]);
     assert.equal(
-      config.assets.not_found_handling,
+      config.assets.notFoundHandling,
       app.directory === "gest" ? "single-page-application" : "404-page",
     );
   }
 });
 
-test("static Worker configuration rejects backend bindings and retired deployment settings", (t) => {
-  const root = fixture(t);
-  for (const path of [
-    "infra/cloudflare.json",
-    "api/wrangler.jsonc",
-    "gest/wrangler.jsonc",
-    "project/wrangler.jsonc",
-  ]) {
-    mkdirSync(resolve(root, path, ".."), { recursive: true });
-    cpSync(resolve(ROOT, path), resolve(root, path));
-  }
-  const path = resolve(root, "gest/wrangler.jsonc");
-  const config = readConfig(path);
+test("static Worker configuration rejects backend bindings and retired deployment settings", () => {
   for (const addition of [
-    { main: "server.ts" },
-    { vars: { SECRET: "no" } },
-    { pages_build_output_dir: "dist" },
-    { d1_databases: [] },
+    { entrypoint: "server.ts" },
+    { env: { SECRET: "no" } },
+    { triggers: [] },
+    { observability: {} },
   ]) {
-    writeFileSync(path, JSON.stringify({ ...config, ...addition }));
-    assert.throws(() => loadInfrastructure(root), /static Workers/);
+    const load = (root, directory) => ({
+      ...loadWorkerConfig(root, directory),
+      ...(directory === "gest" ? addition : {}),
+    });
+    assert.throws(() => loadInfrastructure(ROOT, load), /static Workers/);
   }
 });
 
-test("Wrangler runs generated production config from its own directory but uses the API workspace CLI", () => {
-  const args = ["deploy", "--config", ".wrangler/production/wrangler.json"];
-  const command = wranglerCommand("api", args);
-  assert.equal(command.cwd, dirname(PRODUCTION_CONFIG));
-  assert.equal(command.args[2], PRODUCTION_CONFIG);
-  assert.deepEqual(args, ["deploy", "--config", ".wrangler/production/wrangler.json"]);
-  assert.equal(
-    wranglerCommand("gest", ["deploy", "--config", "wrangler.jsonc"]).cwd,
-    resolve(ROOT, "gest"),
-  );
-  assert.throws(() => wranglerCommand("other", []), /Unknown Wrangler/);
-  assert.throws(() => wranglerCommand("api", ["deploy", "--config"]), /missing/);
+test("the API configuration never deploys local bindings", () => {
+  const load = (root, directory) => {
+    const config = loadWorkerConfig(root, directory);
+    return directory === "api"
+      ? { ...config, env: { ...config.env, LOCAL_API_ORIGIN: { type: "text" } } }
+      : config;
+  };
+  assert.throws(() => loadInfrastructure(ROOT, load), /LOCAL_/);
 });
 
 test("fresh provisioning creates only ama D1, two queues and Turnstile, never Workers", () => {
   validateInventory(infra, state());
   const plan = provisionPlan(infra, state());
   assert.equal(plan.length, 4);
-  assert.equal(plan.filter((step) => step.args?.[0] === "d1").length, 1);
-  assert.equal(plan.find((step) => step.args?.[0] === "d1").args[2], "ama");
+  assert.deepEqual(
+    plan.filter((step) => step.database),
+    [{ database: "ama" }],
+  );
   assert.equal(plan.filter((step) => step.widget).length, 1);
   assert.deepEqual(
-    plan.filter((step) => step.args?.[0] === "queues").map((step) => step.args[2]),
+    plan.filter((step) => step.queue).map((step) => step.queue),
     ["ama-form-email-dead", "ama-form-email"],
   );
-  assert.ok(plan.every((step) => !step.args?.includes("pages")));
   assert.deepEqual(provisionPlan(infra, state(true)), []);
+});
+
+test("only a production API build bound to the real database can be uploaded", (t) => {
+  const root = fixture(t);
+  const file = resolve(root, "api/.cloudflare/output/v1/workers/default/worker.config.json");
+  mkdirSync(resolve(file, ".."), { recursive: true });
+  const write = (env) => writeFileSync(file, JSON.stringify({ name: "ama-api", env }));
+  const built = { ...infra, root };
+  write({ DB: { type: "d1", id: AMA } });
+  assert.doesNotThrow(() => validateAPIBuild(built, AMA));
+  write({ DB: { type: "d1" } });
+  assert.throws(() => validateAPIBuild(built, AMA), /production Worker/);
+  write({ DB: { type: "d1", id: AMA }, LOCAL_EMAIL_ORIGIN: { type: "text" } });
+  assert.throws(() => validateAPIBuild(built, AMA), /production Worker/);
 });
 
 for (const [name, change, message] of [
@@ -225,27 +211,6 @@ test("preflight accepts the API Worker's own existing queue consumer", () => {
     { type: "worker", script: "ama-api" },
   ];
   assert.throws(() => validateInventory(infra, current), /queue consumer/);
-});
-
-test("resolved API configuration changes only the ama database ID and path resolution", () => {
-  const before = structuredClone(infra.api);
-  const config = resolvedConfig(infra, AMA);
-  assert.deepEqual(infra.api, before);
-  assert.equal(config.d1_databases.length, 1);
-  assert.equal(config.d1_databases[0].database_id, AMA);
-  assert.equal(config.main, resolve(ROOT, "api/src/index.ts"));
-  assert.equal(
-    resolve(dirname(PRODUCTION_CONFIG), config.tsconfig),
-    resolve(ROOT, "api/tsconfig.worker.json"),
-  );
-  const temporaryConfig = resolve(ROOT, ".verification/static-workers/api-dryrun.json");
-  assert.equal(
-    resolve(dirname(temporaryConfig), resolvedConfig(infra, AMA, temporaryConfig).tsconfig),
-    resolve(ROOT, "api/tsconfig.worker.json"),
-  );
-  assert.equal(config.d1_databases[0].migrations_dir, resolve(ROOT, "api/drizzle/migrations"));
-  assert.deepEqual(config.vars, before.vars);
-  assert.throws(() => resolvedConfig(infra, "REPLACE_WITH_AMA_DATABASE_ID"), /real ama D1/);
 });
 
 test("production builds reject dummy/different widgets, local APIs and backend artifacts", (t) => {

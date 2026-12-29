@@ -1,8 +1,8 @@
 import { inventory, provisionPlan, validateInventory } from "./inventory.mjs";
 import { checkMigrations } from "./release.mjs";
-import { writeProductionConfig } from "./config.mjs";
+import { runCF } from "./cli.mjs";
 
-export async function provision(cf, infra, runWrangler, writeConfig = writeProductionConfig) {
+export async function provision(cf, infra) {
   let state = validateInventory(infra, await inventory(cf, infra));
   for (const step of provisionPlan(infra, state)) {
     if (step.widget) {
@@ -12,7 +12,11 @@ export async function provision(cf, infra, runWrangler, writeConfig = writeProdu
         region: "world",
         clearance_level: "no_clearance",
       });
-    } else runWrangler(step, cf.deploymentEnv());
+    } else if (step.database) {
+      await cf.mutate("POST", cf.accountPath("/d1/database"), { name: step.database });
+    } else {
+      await cf.mutate("POST", cf.accountPath("/queues"), { queue_name: step.queue });
+    }
   }
   state = validateInventory(infra, await inventory(cf, infra));
   if (provisionPlan(infra, state).length)
@@ -21,7 +25,6 @@ export async function provision(cf, infra, runWrangler, writeConfig = writeProdu
     );
   const database = state.databases.find((db) => db.name === infra.model.api.database.name);
   const widget = state.widgets.find((entry) => entry.name === infra.model.turnstile.name);
-  writeConfig(infra, database.uuid);
   return { state, database, widget };
 }
 
@@ -79,25 +82,20 @@ export async function installSecrets(cf, infra, widget, env = process.env) {
   }
 }
 
-export async function migrateDatabases(
-  cf,
-  infra,
-  database,
-  runWrangler,
-  writeConfig = writeProductionConfig,
-) {
-  writeConfig(infra, database.uuid);
-  const config = ["--config", "./.wrangler/production/wrangler.json"];
-  const name = infra.model.api.database.name;
-  runWrangler(
-    { directory: "api", args: ["d1", "time-travel", "info", name, ...config] },
-    cf.deploymentEnv(),
+/** The Time Travel restore point for the database as it is now. */
+export async function bookmarkDatabase(cf, database) {
+  const { bookmark } = await cf.get(
+    cf.accountPath(`/d1/database/${database.uuid}/time_travel/bookmark`),
   );
-  runWrangler(
-    {
-      directory: "api",
-      args: ["d1", "migrations", "apply", name, "--remote", "--force", ...config],
-    },
+  if (!bookmark) throw new Error("Cloudflare returned no D1 bookmark; nothing was changed.");
+  console.log(`D1 bookmark before changes: ${bookmark}`);
+}
+
+export async function migrateDatabases(cf, infra, database, run = runCF) {
+  await bookmarkDatabase(cf, database);
+  run(
+    "api",
+    ["d1", "migrations", "apply", database.uuid, "--dir", "drizzle/migrations"],
     cf.deploymentEnv(),
   );
   await checkMigrations(cf, infra, database.uuid);

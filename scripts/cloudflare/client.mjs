@@ -1,48 +1,30 @@
-// No credential files, OAuth tokens, response bodies or secret values are logged.
-import { wranglerJSON } from "./auth.mjs";
-
+// No credential files, API tokens, response bodies or secret values are logged.
 export class Cloudflare {
-  static async connect(
-    infra,
-    { env = process.env, cli = wranglerJSON, fetch = globalThis.fetch } = {},
-  ) {
-    let token = env.CLOUDFLARE_API_TOKEN;
-    if (!token) {
-      const auth = await cli(["auth", "token"], env);
-      if (
-        !["oauth", "api_token"].includes(auth?.type) ||
-        typeof auth.token !== "string" ||
-        !auth.token
-      )
-        throw new Error("Use Wrangler login or an API token; Global API keys are not supported.");
-      token = auth.token;
-    }
-    if (env.CLOUDFLARE_ACCOUNT_ID)
-      return new Cloudflare({
-        env: { CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN: token },
-        fetch,
-      });
-    const user = await cli(["whoami"], env);
-    if (user.loggedIn !== true || !Array.isArray(user.accounts) || !user.accounts.length)
-      throw new Error("Wrangler has no accessible account; run npm run cloudflare:login.");
-    const matches = [];
-    for (const entry of user.accounts) {
-      const candidate = new Cloudflare({
-        env: { CLOUDFLARE_ACCOUNT_ID: entry.id, CLOUDFLARE_API_TOKEN: token },
-        fetch,
-      });
-      const zones = await candidate.list("/zones", {
-        name: infra.model.zone,
-        "account.id": entry.id,
-      });
-      if (zones.some((zone) => zone.name === infra.model.zone && zone.status === "active"))
-        matches.push(candidate);
-    }
-    if (matches.length !== 1)
+  static async connect(infra, { env = process.env, fetch = globalThis.fetch } = {}) {
+    const token = env.CLOUDFLARE_API_TOKEN;
+    if (!token)
       throw new Error(
-        "Cannot uniquely identify the account containing the active zone; no resources were changed.",
+        "Set CLOUDFLARE_API_TOKEN (required permissions are listed in infra/README.md).",
       );
-    return matches[0];
+    let account = env.CLOUDFLARE_ACCOUNT_ID;
+    if (!account) {
+      // The zone lookup needs no account ID; it is what identifies the account.
+      const lookup = Object.assign(Object.create(Cloudflare.prototype), { token, fetch });
+      const accounts = new Set(
+        (await lookup.list("/zones", { name: infra.model.zone }))
+          .filter((zone) => zone.name === infra.model.zone && zone.status === "active")
+          .map((zone) => zone.account.id),
+      );
+      if (accounts.size !== 1)
+        throw new Error(
+          "Cannot uniquely identify the account containing the active zone; no resources were changed.",
+        );
+      [account] = accounts;
+    }
+    return new Cloudflare({
+      env: { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token },
+      fetch,
+    });
   }
   deploymentEnv(env = process.env) {
     // Pin the exact credential/account for every child CLI, including profiles.

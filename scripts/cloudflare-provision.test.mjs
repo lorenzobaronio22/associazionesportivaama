@@ -4,102 +4,108 @@ import { test } from "node:test";
 import { Cloudflare } from "./cloudflare/client.mjs";
 import { loadInfrastructure, ROOT } from "./cloudflare/config.mjs";
 import { inventory, validateInventory } from "./cloudflare/inventory.mjs";
-import { wranglerJSON } from "./cloudflare/auth.mjs";
+import { exportDatabase } from "./cloudflare/export.mjs";
 import {
   installSecrets,
   migrateDatabases,
   missingSecretInputs,
   provision,
 } from "./cloudflare/provision.mjs";
+import { dashboardVars } from "./cloudflare.mjs";
 
 const infra = loadInfrastructure();
 const ACCOUNT = "a".repeat(32);
 const OTHER = "b".repeat(32);
 const ZONE = "c".repeat(32);
 const AMA = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
-const token = "fake-oauth-not-for-output";
+const token = "fake-token-not-for-output";
 const json = (result) => Response.json({ success: true, result });
+const zone = (account, status = "active") => ({
+  name: infra.model.zone,
+  status,
+  account: { id: account },
+});
 
-test("Wrangler login supplies OAuth in memory and discovers the account by the active zone", async () => {
-  const commands = [];
-  const cli = async (args) => {
-    commands.push(args);
-    return args[0] === "auth"
-      ? { type: "oauth", token }
-      : {
-          loggedIn: true,
-          email: "not-for-output@example.test",
-          accounts: [{ id: OTHER }, { id: ACCOUNT }],
-        };
-  };
+test("the API token discovers the account by the active zone", async () => {
   const cf = await Cloudflare.connect(infra, {
-    env: {},
-    cli,
+    env: { CLOUDFLARE_API_TOKEN: token },
     fetch: async (url, options) => {
       assert.equal(options.headers.Authorization, `Bearer ${token}`);
-      return json(
-        url.includes(ACCOUNT)
-          ? [{ name: infra.model.zone, status: "active" }]
-          : [{ name: infra.model.zone, status: "disabled" }],
-      );
+      assert.equal(new URL(url).searchParams.get("name"), infra.model.zone);
+      return json([zone(ACCOUNT), zone(OTHER, "moved")]);
     },
   });
   assert.equal(cf.account, ACCOUNT);
-  assert.deepEqual(commands, [["auth", "token"], ["whoami"]]);
   assert.equal(cf.deploymentEnv({}).CLOUDFLARE_ACCOUNT_ID, ACCOUNT);
   assert.equal(cf.deploymentEnv({}).CLOUDFLARE_API_TOKEN, token);
 });
 
-test("Wrangler secret stdout is captured without disk logging and all failure output is redacted", () => {
-  const output = wranglerJSON(
-    ["auth", "token"],
-    { WRANGLER_WRITE_LOGS: "true", WRANGLER_LOG_SANITIZE: "false" },
-    (_exe, args, options) => {
-      assert.deepEqual(args.slice(-3), ["auth", "token", "--json"]);
-      assert.deepEqual(options.stdio, ["ignore", "pipe", "pipe"]);
-      assert.equal(options.env.WRANGLER_WRITE_LOGS, "false");
-      assert.equal(options.env.WRANGLER_LOG_SANITIZE, "true");
-      return { status: 0, stdout: JSON.stringify({ type: "oauth", token }) };
-    },
-  );
-  assert.equal(output.token, token);
-  for (const result of [
-    { status: 1, stdout: token, stderr: token },
-    { status: 0, stdout: token },
-  ])
-    assert.throws(
-      () => wranglerJSON(["auth", "token"], {}, () => result),
-      (error) => !error.message.includes(token),
-    );
-});
-
-test("CI credentials remain optional and pin all child CLIs without invoking login", async () => {
+test("an explicit account is used without any lookup", async () => {
   const cf = await Cloudflare.connect(infra, {
     env: { CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: token },
-    cli: () => {
+    fetch: () => {
       throw Error("must not run");
     },
   });
   assert.equal(cf.account, ACCOUNT);
 });
 
-test("account discovery refuses missing/ambiguous active zones and unsupported global keys", async () => {
-  for (const accounts of [[], [{ id: ACCOUNT }], [{ id: ACCOUNT }, { id: OTHER }]]) {
+test("account discovery refuses a missing token and missing or ambiguous active zones", async () => {
+  await assert.rejects(Cloudflare.connect(infra, { env: {} }), /CLOUDFLARE_API_TOKEN/);
+  for (const zones of [[], [zone(ACCOUNT, "pending")], [zone(ACCOUNT), zone(OTHER)]])
     await assert.rejects(
       Cloudflare.connect(infra, {
-        env: {},
-        cli: async (args) =>
-          args[0] === "auth" ? { type: "oauth", token } : { loggedIn: true, accounts },
-        fetch: async () =>
-          json(accounts.length === 2 ? [{ name: infra.model.zone, status: "active" }] : []),
+        env: { CLOUDFLARE_API_TOKEN: token },
+        fetch: async () => json(zones),
       }),
-      /account|uniquely/,
+      /uniquely/,
     );
-  }
+});
+
+test("D1 export polls to completion and never sends the token to the download URL", async () => {
+  const bodies = [];
+  const cf = {
+    accountPath: (p) => p,
+    mutate: async (_method, path, body) => {
+      assert.equal(path, `/d1/database/${AMA}/export`);
+      bodies.push(body);
+      return bodies.length === 1
+        ? { success: true, status: "active", at_bookmark: "one" }
+        : { success: true, status: "complete", result: { signed_url: "https://r2.test/dump" } };
+    },
+  };
+  const sql = await exportDatabase(cf, AMA, {
+    fetch: async (url, options) => {
+      assert.equal(url, "https://r2.test/dump");
+      assert.equal(options.headers, undefined);
+      return new Response("CREATE TABLE a(id);");
+    },
+  });
+  assert.equal(sql, "CREATE TABLE a(id);");
+  assert.deepEqual(bodies, [
+    { output_format: "polling" },
+    { output_format: "polling", current_bookmark: "one" },
+  ]);
   await assert.rejects(
-    Cloudflare.connect(infra, { env: {}, cli: async () => ({ type: "api_key", key: token }) }),
-    /Global API keys/,
+    exportDatabase({ ...cf, mutate: async () => ({ status: "error", error: "private" }) }, AMA),
+    (error) => /export failed/.test(error.message) && !error.message.includes("private"),
   );
+});
+
+test("dashboard vars are re-declared on upload, but secrets and local bindings are not", async () => {
+  const cf = {
+    accountPath: (p) => p,
+    get: async () => ({
+      bindings: [
+        { name: "NOTE", type: "plain_text", text: "kept" },
+        { name: "FLAGS", type: "json", json: { a: 1 } },
+        { name: "RESEND_API_KEY", type: "secret_text" },
+        { name: "LOCAL_API_ORIGIN", type: "plain_text", text: "no" },
+        { name: "DB", type: "d1", id: AMA },
+      ],
+    }),
+  };
+  assert.deepEqual(await dashboardVars(cf, infra), { NOTE: "kept", FLAGS: { a: 1 } });
 });
 
 class Fake {
@@ -138,6 +144,7 @@ class Fake {
     this.calls.push({ method: "GET", path });
     if (path.endsWith("/secrets")) return this.names.map((name) => ({ name, type: "secret_text" }));
     if (path.endsWith("/settings")) return { bindings: this.bindings };
+    if (path.endsWith("/time_travel/bookmark")) return { bookmark: "bookmark-1" };
     if (path.includes("/challenges/widgets/"))
       return { ...this.widgets[0], secret: "private-widget-secret-not-for-output" };
     throw new Error(`Unexpected get ${path}`);
@@ -156,6 +163,14 @@ class Fake {
       return { name: body.name, type: body.type };
     }
     if (path.endsWith("/query")) return await this.query(body);
+    if (path.endsWith("/d1/database")) {
+      this.databases.push({ name: body.name, uuid: AMA });
+      return this.databases.at(-1);
+    }
+    if (path.endsWith("/queues")) {
+      this.queues.push({ queue_name: body.queue_name, queue_id: `queue-${this.queues.length}` });
+      return this.queues.at(-1);
+    }
     throw new Error(`Unexpected mutate ${method} ${path}`);
   }
   query(body) {
@@ -170,34 +185,31 @@ class Fake {
       ];
     throw new Error(`Unexpected query ${body.sql}`);
   }
-  run = (step, env) => {
+  run = (directory, args, env) => {
     assert.equal(env.CLOUDFLARE_ACCOUNT_ID, ACCOUNT);
-    this.commands.push(step.args);
-    if (step.args[0] === "d1" && step.args[1] === "create")
-      this.databases.push({ name: step.args[2], uuid: AMA });
-    if (step.args[0] === "queues")
-      this.queues.push({ queue_name: step.args[2], queue_id: `queue-${this.queues.length}` });
+    this.commands.push([directory, ...args]);
   };
 }
 
-test("IaC creates only the missing ama D1, new queues and Turnstile, then writes the real production config", async () => {
+const writes = (cf) =>
+  cf.calls.filter((c) => c.method !== "GET" && !c.path.includes("changeset"));
+
+test("IaC creates only the missing ama D1, new queues and Turnstile", async () => {
   const cf = new Fake();
-  const written = [];
-  const result = await provision(cf, infra, cf.run, (_infra, id) => written.push(id));
+  const result = await provision(cf, infra);
   assert.equal(result.database.uuid, AMA);
-  assert.deepEqual(cf.commands, [
-    ["d1", "create", "ama"],
-    ["queues", "create", "ama-form-email-dead"],
-    ["queues", "create", "ama-form-email"],
-  ]);
-  assert.deepEqual(written, [AMA]);
-  const writes = cf.calls.filter((c) => c.method !== "GET" && !c.path.includes("changeset"));
-  assert.equal(writes.length, 1);
-  assert.equal(writes[0].path, `/accounts/${ACCOUNT}/challenges/widgets`);
+  assert.deepEqual(
+    writes(cf).map((c) => [c.path.replace(`/accounts/${ACCOUNT}`, ""), c.body.name ?? c.body.queue_name]),
+    [
+      ["/d1/database", "ama"],
+      ["/queues", "ama-form-email-dead"],
+      ["/queues", "ama-form-email"],
+      ["/challenges/widgets", infra.model.turnstile.name],
+    ],
+  );
   assert.ok(!JSON.stringify(result).includes("secret"));
-  const commands = cf.commands.length;
-  await provision(cf, infra, cf.run, (_infra, id) => written.push(id));
-  assert.equal(cf.commands.length, commands);
+  await provision(cf, infra);
+  assert.equal(writes(cf).length, 4);
   assert.equal(cf.widgets.length, 1);
 });
 
@@ -207,11 +219,9 @@ test("provisioning reuses existing ama D1, queues and widget", async () => {
   cf.queues.push({ queue_name: "ama-form-email", queue_id: "new-q" });
   cf.queues.push({ queue_name: "ama-form-email-dead", queue_id: "new-qd" });
   cf.widgets.push({ ...infra.model.turnstile, sitekey: "0x4-public-widget" });
-  const written = [];
-  const result = await provision(cf, infra, cf.run, (_infra, id) => written.push(id));
+  const result = await provision(cf, infra);
   assert.equal(result.database.uuid, AMA);
-  assert.deepEqual(cf.commands, []);
-  assert.deepEqual(written, [AMA]);
+  assert.deepEqual(writes(cf), []);
 });
 
 test("installSecrets installs only missing secrets from env and the widget, never logs values", async () => {
@@ -277,18 +287,11 @@ test("a conflicting managed widget never gets a guessed or rotated secret", asyn
 test("database migration bookmarks the single ama D1 and never clears auth tables", async () => {
   const cf = new Fake();
   cf.databases.push({ name: "ama", uuid: AMA });
-  const written = [];
-  await migrateDatabases(cf, infra, { name: "ama", uuid: AMA }, cf.run, (_infra, id) =>
-    written.push(id),
-  );
-  assert.deepEqual(cf.commands.length, 2);
-  assert.deepEqual(cf.commands[0].slice(0, 3), ["d1", "time-travel", "info"]);
-  assert.equal(cf.commands[0][3], "ama");
-  assert.deepEqual(cf.commands[1].slice(0, 3), ["d1", "migrations", "apply"]);
-  assert.equal(cf.commands[1][3], "ama");
-  assert.ok(cf.commands[1].includes("--remote"));
-  assert.ok(!JSON.stringify(cf.commands).includes("delete"));
-  assert.deepEqual(written, [AMA]);
+  await migrateDatabases(cf, infra, { name: "ama", uuid: AMA }, cf.run);
+  assert.ok(cf.calls[0].path.endsWith(`/d1/database/${AMA}/time_travel/bookmark`));
+  assert.deepEqual(cf.commands, [
+    ["api", "d1", "migrations", "apply", AMA, "--dir", "drizzle/migrations"],
+  ]);
 });
 
 test("inventory strips widget secrets and computes DNS conflicts with Workers APIs, not DNS access", async () => {
@@ -311,14 +314,14 @@ test("production release verifies first, builds, uploads the API before clients 
     source.indexOf('runVP(["run", "verify"])') <
       source.indexOf('runVP(["run", "build"], buildEnv)'),
   );
-  const apiAt = source.indexOf('directory: "api"');
+  const apiAt = source.indexOf('runCF("api"');
   assert.ok(apiAt > source.indexOf('runVP(["run", "build"], buildEnv)'));
+  assert.ok(apiAt > source.indexOf("validateAPIBuild(infra, database.uuid)"));
   assert.ok(source.indexOf("await installSecrets") > apiAt);
-  const clientsAt = source.indexOf("for (const client of infra.model.clients)");
+  const clientsAt = source.indexOf("for (const client of infra.model.clients)\n    runCF");
   assert.ok(clientsAt > source.indexOf("await installSecrets"));
-  assert.match(source.slice(clientsAt), /runWrangler\(/);
-  assert.ok(source.includes('"--keep-vars"'));
-  assert.ok(source.includes('"--config", PRODUCTION_CONFIG'));
+  assert.ok(source.includes('["deploy", "--prebuilt", "--no-provision"]'));
+  assert.ok(source.includes("AMA_DASHBOARD_VARS"));
   assert.ok(source.includes("validateInventory(infra, await inventory(cf, infra))"));
   assert.equal(infra.model.api.name, "ama-api");
   assert.equal(infra.model.api.database.name, "ama");

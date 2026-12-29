@@ -73,9 +73,10 @@ levels: service → edition → participation.
    `#link-description`, `#link-url` → **Salva link**. Click **Modifica link
    <name>**, change the name, description and URL, then **Aggiorna link**.
    Assert the row shows the new values. Check the audit trail:
-   `npx wrangler d1 execute iam-app --local --json --command "select action,
-   detail from audit_log where action = 'edition_links.update' order by
-   created_at desc limit 1"` returns `edition_links.update` with the diff
+   from `api/`,
+   `npx cf d1 raw 00000000-0000-4000-8000-000000000000 --local --persist-to
+   .cloudflare/state --sql "select action, detail from audit_log where action =
+   'edition_links.update' order by created_at desc limit 1"` returns `edition_links.update` with the diff
    (`Nome: <old> → <new>; Descrizione: <old> → <new>; URL: <old> → <new>`).
 5. Click **Iscritti** on that edition → tab **Iscrivi** → choose a member in
    `#enrol-member` (type to filter), keep `standard`, amount `45,00` →

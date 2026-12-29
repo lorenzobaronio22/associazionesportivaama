@@ -17,16 +17,16 @@ Install once with `npm ci` at the repository root. `npm run dev` starts all
 three loopback servers; Ctrl+C stops them. `dev:api`, `dev:gest` and
 `dev:project` run one server. Use 127.0.0.1 throughout.
 
-Run `npm run verify` from the root to check all packages. While generated types
-are uncommitted, `verify:worktree` skips only their commit-presence guard.
-Shared lint rules and uncached Vite+ runner settings live in `vite.config.ts`;
+Run `npm run verify` from the root to check all packages. Shared lint rules and uncached Vite+ runner settings live in `vite.config.ts`;
 `npm run verify:tooling` checks their import, promise, Hook and task behavior.
 Keep all tasks uncached until their inputs and side effects are reviewed.
 Keep Vite+ pinned and align its Vite alias/Vitest override. Do not restore
-package-local lockfiles or replace Astro/Wrangler with bare Vite commands.
+package-local lockfiles or replace Astro with bare Vite commands. Cloudflare
+work uses the `cf` CLI and each app's `cloudflare.config.ts`; do not add
+Wrangler or its config files.
 
 Deployment: read `infra/AGENTS.md` and `infra/README.md`. All three Workers use
-Wrangler Custom Domains, never CNAMEs. Only the API has backend code/bindings;
+Cloudflare Custom Domains, never CNAMEs. Only the API has backend code/bindings;
 clients have assets-only configs. Root `deploy` runs the strict Vite+ gate,
 deploys `ama-api`, installs missing secrets from environment/widget in memory,
 smoke-tests it, then switches both static Workers. Do not add Pages setup,
@@ -34,7 +34,7 @@ legacy redirects or rollback compatibility code.
 
 General rules for the whole repository:
 
-- Do not edit `wrangler.jsonc` vars or secrets; never commit `.dev.vars` or
+- Do not edit `cloudflare.config.ts` vars or secrets; never commit `.dev.vars` or
   `.env`.
 - Do not add a dependency without saying why in the change description.
 - Do not deploy unless the person asked for it.

@@ -6,15 +6,17 @@ and the managed Turnstile widget. Form requests live in `form_requests` in
 `ama`; there is no second database. Queues are `ama-form-email` and
 `ama-form-email-dead`. All resources fit the Workers Free plan at this scale.
 
-Use Wrangler login/auth metadata commands, capturing output privately in memory.
-Never read credential files, print/save tokens or secret values, or assume the
-first account. Discover the active zone account and pin it for all CLIs.
-Explicit CI credentials remain optional. Never force Custom Domain reassignment
-or remove DNS-conflict guards.
+Cloudflare access uses `CLOUDFLARE_API_TOKEN`, or on macOS a least-privilege
+token that `scripts/cloudflare/token.mjs` issues through the `cf` login and keeps
+in the Keychain, for both the REST calls and the `cf` CLI. Never read credential
+files, print/save tokens elsewhere or secret values, widen the token permissions
+without asking, or assume the first account. Discover
+the active zone account and pin it for all CLIs. Never force Custom Domain
+reassignment or remove DNS-conflict guards.
 
-The source `api/wrangler.jsonc` uses the placeholder `REPLACE_WITH_AMA_DATABASE_ID`;
-deployment resolves the real `ama` ID into ignored
-`api/.wrangler/production/wrangler.json`. Never edit source vars/secrets or
+`api/cloudflare.config.ts` has no production database ID; deployment resolves
+the real `ama` ID and passes it as `AMA_D1_DATABASE_ID`. Never change
+`LOCAL_DATABASE_ID` (it names the local database file), edit vars/secrets or
 commit `.dev.vars`/`.env`. A new Worker needs environment values for
 `BETTER_AUTH_SECRET`, `RESEND_API_KEY` and `ALLOWED_EMAILS`; IaC installs the
 managed Turnstile secret from Cloudflare in memory. Never log, store or pass

@@ -1,8 +1,8 @@
 # Gest · management client
 
 A static React/Vite app served by Workers Static Assets on
-`https://gest.associazionesportivaama.org`, Worker `ama-gest`. Its Wrangler
-configuration has only a Custom Domain and static assets with SPA fallback:
+`https://gest.associazionesportivaama.org`, Worker `ama-gest`. Its
+`cloudflare.config.ts` has only a Custom Domain and static assets with SPA fallback:
 **no backend script, bindings or secrets**. The backend/auth/MCP live in
 `../api/` at `https://api.associazionesportivaama.org`. Browser requests include
 credentials; cookies stay host-only to the API. Only pure API domain rules are
@@ -23,9 +23,9 @@ use the exact API origin. Reviewed preview overrides still require a matching
 API allowlist; do not trust arbitrary previews or mix localhost/127.0.0.1.
 
 `npm run deploy` here delegates to the **root verified Vite+ release**, deploying
-API first and then both static Workers. Wrangler login replaces manual
-token/account setup. Wrangler manages DNS/certificates; no CNAMEs, Pages setup
-or legacy API redirects are used.
+API first and then both static Workers. For Cloudflare access see
+`../infra/README.md`. Cloudflare manages DNS/certificates; no CNAMEs, Pages
+setup or legacy API redirects are used.
 
 `npm run assets:dev` serves a built static preview on 127.0.0.1:8788, for routing
 checks only. Use normal root dev servers for local sign-in. SPA fallback keeps

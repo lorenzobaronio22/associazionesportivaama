@@ -39,7 +39,7 @@ and this prompt does not override it.
 - There is **no CI provider, no hook and no pre-push**. `npm run verify` is a
   habit, not a gate. Do not describe it as CI, and do not add one unless asked.
 - `npm run verify` must stay offline and deterministic: no network, no
-  Cloudflare credentials, no `.wrangler/`, no `.dev.vars`, no remote D1.
+  Cloudflare credentials, no local D1 state, no `.dev.vars`, no remote D1.
 
 ## Hypotheses — verify each, do not assume
 
@@ -94,7 +94,7 @@ Harden mode must not manufacture findings.
 
 ## Constraints
 
-- Do not edit `wrangler.jsonc` vars or secrets, or `.dev.vars`. Migrations are
+- Do not edit `cloudflare.config.ts` vars or secrets, or `.dev.vars`. Migrations are
   append-only. The Italian API messages are contract — tests assert them
   verbatim, so no message changes.
 - Do not touch `src/components/ui/` (adapted shadcn copies) — outside this task.

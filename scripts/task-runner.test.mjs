@@ -33,16 +33,20 @@ test("one dev command starts only the three workspace servers at fixed loopback 
   assert.deepEqual(node.steps[0].args, ["scripts/dev-api.mjs", "--check-ports"]);
   const children = node.steps[1].plan;
   assert.deepEqual(Object.keys(children).sort(), ["api#dev", "gest#dev", "project#dev"]);
-  for (const [name, port, hostFlag] of [
-    ["api", "8787", "--ip"],
-    ["gest", "5173", "--host"],
-    ["project", "4321", "--host"],
+  for (const [name, port] of [
+    ["gest", "5173"],
+    ["project", "4321"],
   ]) {
     const args = children[`${name}#dev`].steps[0].args;
     assert.equal(args[args.indexOf("--port") + 1], port);
-    assert.equal(args[args.indexOf(hostFlag) + 1], "127.0.0.1");
+    assert.equal(args[args.indexOf("--host") + 1], "127.0.0.1");
   }
-  assert.ok(children["api#dev"].steps[0].args.includes("../scripts/dev-api.mjs"));
+  // The API address is fixed in its Vite config rather than passed as flags.
+  assert.deepEqual(children["api#dev"].steps[0].args, ["../scripts/dev-api.mjs"]);
+  assert.match(
+    readFileSync(resolve(root, "api/vite.config.ts"), "utf8"),
+    /host: "127\.0\.0\.1", port: 8787, strictPort: true/,
+  );
   assert.ok(children["gest#dev"].steps[0].args.includes("--strictPort"));
   assert.match(node.steps[1].expandedFrom, /--parallel/);
   const project = JSON.parse(readFileSync(resolve(root, "project/package.json"), "utf8"));
@@ -57,23 +61,8 @@ test("the API builds before the clients that consume its shared rules", () => {
   assert.deepEqual(Object.keys(node.steps[1].plan).sort(), ["gest#build", "project#build"]);
 });
 
-test("strict verification never silently becomes the uncommitted worktree gate", () => {
-  const strict = tasks(plan("verify")).find((node) => node.package === "api");
-  const worktree = tasks(plan("verify:worktree")).find((node) => node.package === "api");
-  assert.deepEqual(strict.steps[0].args, ["scripts/verify.mjs"]);
-  assert.deepEqual(worktree.steps[0].args, ["scripts/verify.mjs", "--worktree"]);
-});
-
 test("dev, build, verification and deployment tasks always execute instead of replaying cache", () => {
-  for (const name of [
-    "dev",
-    "build",
-    "verify",
-    "verify:worktree",
-    "deploy",
-    "infra:apply",
-    "infra:migrate",
-  ]) {
+  for (const name of ["dev", "build", "verify", "deploy", "infra:apply", "infra:migrate"]) {
     for (const node of tasks(plan(name))) {
       for (const step of node.steps)
         if (step.cache)
@@ -90,11 +79,11 @@ test("deployment planning retains the existing Cloudflare resource names without
   });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /One API Worker ama-api: wrangler deploy --keep-vars/);
+  assert.match(result.stdout, /One API Worker ama-api: cf deploy --prebuilt/);
   assert.match(result.stdout, /Gest assets: .*ama-gest/);
   assert.match(result.stdout, /Project assets: .*ama-projects/);
   assert.match(result.stdout, /no CNAMEs or Pages/);
-  assert.match(result.stdout, /discovered from Wrangler login/);
+  assert.match(result.stdout, /discovered with CLOUDFLARE_API_TOKEN/);
   assert.match(result.stdout, /Provision if absent/);
   assert.doesNotMatch(result.stdout, /legacy|retire|wrangler pages|pages\.dev|rollback/i);
   for (const directory of ["api", "gest", "project"]) {

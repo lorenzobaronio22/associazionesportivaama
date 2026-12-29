@@ -10,7 +10,7 @@
     "typecheck": "astro check",
     "verify": "npm run typecheck && npm run build && npm run verify:assets",
     "verify:assets": "node ../scripts/check-static-worker.mjs project",
-    "assets:dev": "vp exec wrangler dev --local --ip 127.0.0.1 --port 8789 --inspector-port 9232",
+    "assets:dev": "node ../scripts/serve-assets.mjs project 8789",
     "deploy": "vp -C .. run deploy"
   },
   "dependencies": {
@@ -18,7 +18,6 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "typescript": "^5.9.3",
-    "wrangler": "4.177.0"
+    "typescript": "^5.9.3"
   }
 }

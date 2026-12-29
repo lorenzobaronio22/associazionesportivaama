@@ -54,10 +54,6 @@ for (const [folder, expectedName] of packages) {
     if (!manifest.scripts[command]) throw new Error(`${folder}: missing ${command} script`);
   }
 }
-const config = readFileSync(resolve(root, "api/wrangler.jsonc"), "utf8");
-if (!config.includes('"api.associazionesportivaama.org"') || config.includes('"assets"')) {
-  throw new Error("The API must own the API domain only, with no static client asset binding.");
-}
 const vite = readFileSync(resolve(root, "gest/vite.config.ts"), "utf8");
 if (vite.includes("@cloudflare/vite-plugin"))
   throw new Error("The static Gest client must not include a Worker build plugin.");

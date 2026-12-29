@@ -1,6 +1,6 @@
 /**
  * Cloudflare bindings, runtime configuration and secrets.
- * `wrangler types` generates the ambient `D1Database`/`Fetcher` types.
+ * `cf workers types` generates the ambient `D1Database`/`Fetcher` types.
  */
 export interface Env {
   LOCAL_API_ORIGIN?: string;

@@ -53,7 +53,7 @@ describe("the shared API Worker", () => {
     const project = await api.fetch(new Request("http://127.0.0.1:8787/api/members", { method: "OPTIONS", headers: { origin: "http://127.0.0.1:4321" } }), env(), ctx);
     expect(project.status).toBe(403);
   });
-  it("keeps local CORS and URLs correct when Wrangler rewrites the custom-domain request", async () => {
+  it("keeps local CORS and URLs correct when the runtime rewrites the custom-domain request", async () => {
     const localEnv = { ...env(), LOCAL_API_ORIGIN: "http://127.0.0.1:8787" };
     const response = await api.fetch(new Request(`${apiUrl}/api/config`, { headers: { origin: "http://127.0.0.1:5173" } }), localEnv, ctx);
     expect(response.status).toBe(200);

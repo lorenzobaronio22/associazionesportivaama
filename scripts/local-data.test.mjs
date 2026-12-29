@@ -1,11 +1,42 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { acquireLocalDataLock, checkSnapshot, clearLocalAuth, loadDump, readSnapshot, restoreSnapshot, validateDatabase } from "./local-data.mjs";
+import { acquireLocalDataLock, adoptWranglerState, checkSnapshot, clearLocalAuth, d1FileName, loadDump, readSnapshot, restoreSnapshot, validateDatabase } from "./local-data.mjs";
+
+test("local data written by Wrangler is copied once to the new database file", () => {
+  const workspace = mkdtempSync(resolve(tmpdir(), "ama-adopt-"));
+  const folder = "v3/d1/miniflare-D1DatabaseObject";
+  const count = (file) => {
+    const db = new DatabaseSync(file, { readOnly: true });
+    try { return db.prepare("SELECT count(*) AS n FROM kept").get().n; } finally { db.close(); }
+  };
+  try {
+    const source = resolve(workspace, ".wrangler/state", folder);
+    mkdirSync(source, { recursive: true });
+    mkdirSync(resolve(workspace, ".wrangler/local"), { recursive: true });
+    writeFileSync(resolve(workspace, ".wrangler/local/auth-secret"), "local-secret");
+    const old = resolve(source, d1FileName("REPLACE_WITH_AMA_DATABASE_ID"));
+    const db = new DatabaseSync(old);
+    db.exec("PRAGMA journal_mode=WAL; CREATE TABLE kept(id); INSERT INTO kept VALUES (1)");
+    db.close();
+
+    assert.equal(adoptWranglerState(workspace, "new-id"), true);
+    const copied = resolve(workspace, ".cloudflare/state", folder, d1FileName("new-id"));
+    assert.equal(count(copied), 1);
+    assert.equal(count(old), 1);
+    assert.equal(readFileSync(resolve(workspace, ".cloudflare/local/auth-secret"), "utf8"), "local-secret");
+
+    const changed = new DatabaseSync(copied);
+    changed.exec("INSERT INTO kept VALUES (2)");
+    changed.close();
+    assert.equal(adoptWranglerState(workspace, "new-id"), false);
+    assert.equal(count(copied), 2);
+  } finally { rmSync(workspace, { recursive: true, force: true }); }
+});
 
 const schema = `
 CREATE TABLE user(id TEXT PRIMARY KEY);

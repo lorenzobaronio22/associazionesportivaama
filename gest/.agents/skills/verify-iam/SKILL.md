@@ -15,9 +15,10 @@ For the current monorepo, start `npm run dev` in `api/` (127.0.0.1:8787) and
 `gest/` (127.0.0.1:5173), and open the client on 127.0.0.1 consistently.
 Run health, auth and D1 commands from `api/` against port 8787; D1 state and
 local bindings now belong to that package. Do not reset the shared D1 state:
-it also contains the public form database. Run `npm run verify:worktree` from
-the repository root for uncommitted moves, and the strict `npm run verify`
-after committing generated types. Never copy credentials from the old app.
+it also contains the public form database. Run `npm run verify` from the
+repository root for the offline gate. Never copy credentials from the old app.
+Local D1 is now in `api/.cloudflare/state`, the database is `ama`, and it is
+queried from `api/` with `cf d1 raw` (see Evidence).
 Browser tool names below are historical; use the browser tool available in the
 current coding harness. These changed launch instructions still need a fresh
 browser journey; do not treat this note as UI verification evidence.
@@ -25,7 +26,7 @@ browser journey; do not treat this note as UI verification evidence.
 This is the app-level proof loop for **Gest**: a static React client and a Hono
 API Worker on separate origins, reading and writing D1 through Drizzle. It exists because
 `npm run verify` is deliberately offline — it never launches the app, never
-touches `.wrangler/` and never opens a browser. Use this skill when the question
+touches local D1 and never opens a browser. Use this skill when the question
 is "does the real app do this?", and `npm run verify` when the question is "is
 the tree still sound?".
 
@@ -57,13 +58,14 @@ echo $!    # record this PID; it is the only process cleanup may kill
   `localhost`, which on macOS resolves to `::1`; `http://127.0.0.1:5173` does
   **not** answer (verified 2026-12-07). Do not "fix" that with `--host`, and do
   not pass `--bypass-lock` to get a second instance: two writers sharing
-  `.wrangler/state` is exactly the corruption this rule prevents.
-- Data is local D1 in `.wrangler/state/v3/d1`. A usable instance means the
-  schema is applied. On a **fresh checkout** (no `.wrangler/state`, e.g. a
+  `.cloudflare/state` is exactly the corruption this rule prevents.
+- Data is local D1 in `api/.cloudflare/state/v3/d1`. A usable instance means the
+  schema is applied. On a **fresh checkout** (no `.cloudflare/state`, e.g. a
   scheduled runner) apply it once with `npm run db:migrate:local` before
   `npm run dev`; it creates the schema and seeds nothing, which is the state a
   journey starts from. On an instance you created you may reset with
-  `rm -rf .wrangler/state && npm run db:migrate:local`. That deletes local dev
+  `rm -rf .cloudflare/state .wrangler/state && npm run db:migrate:local`
+  (from `api/`; a leftover `.wrangler/state` would be copied back). That deletes local dev
   data: never run it against the person's instance — ask first.
 - `.dev.vars` supplies `APP_URL`, `ALLOWED_EMAILS` and the auth secret. With an
   empty `ALLOWED_EMAILS` and a `localhost`/`127.0.0.1` `APP_URL`,
@@ -164,8 +166,8 @@ For each proof capture all three:
    the strongest proof that the write went through the real path:
 
 ```bash
-npx wrangler d1 execute iam-app --local --json \
-  --command "select actor_label, source, action, detail from audit_log order by created_at desc limit 3"
+npx cf d1 raw 00000000-0000-4000-8000-000000000000 --local --persist-to .cloudflare/state \
+  --sql "select actor_label, source, action, detail from audit_log order by created_at desc limit 3"
 ```
 
 `source` is `web` or `mcp`, `actor_label` is the signed-in email, `action` is

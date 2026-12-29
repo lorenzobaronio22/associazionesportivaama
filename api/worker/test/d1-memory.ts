@@ -4,7 +4,7 @@
  * Node's built-in SQLite is the engine D1 runs, and the committed migrations
  * build the tables, so a numbering batch can be proven without a mock that only
  * repeats what we believe D1 does. Everything stays in memory: no network, no
- * `.wrangler/` state, so it can run inside `npm run verify`.
+ * local database state, so it can run inside `npm run verify`.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

@@ -12,13 +12,37 @@ One D1 database named **`ama`** holds both the management/auth tables and the
 project `form_requests` table. The API Worker has one `DB` binding. The email
 queues are `ama-form-email` and `ama-form-email-dead`; the managed Turnstile
 widget is `ama-projects-registration`. All of these fit inside Cloudflare's
-free plan at this project's scale. Wrangler Custom Domains manage DNS and TLS.
+free plan at this project's scale. Cloudflare Custom Domains manage DNS and TLS.
 There is no Pages setup or CNAME creation.
 
-`infra/cloudflare.json` version 3 is the resource contract. The source Wrangler
-config uses the placeholder `REPLACE_WITH_AMA_DATABASE_ID`; deployment resolves
-the real D1 ID into ignored `api/.wrangler/production/wrangler.json`. The source
-config is never rewritten.
+`infra/cloudflare.json` version 3 is the resource contract. Each app declares
+its Worker in a `cloudflare.config.ts`. Deployment passes the real D1 ID to the
+API build through `AMA_D1_DATABASE_ID`, and plain variables set in the dashboard
+through `AMA_DASHBOARD_VARS` so the upload keeps them. No source file is
+rewritten.
+
+## API token
+
+Commands that talk to Cloudflare use `CLOUDFLARE_API_TOKEN` when it is set.
+Without it, on macOS outside CI, they create an account-owned token through your
+`npx cf auth login` session, keep it in the Keychain
+(`ama-cloudflare-api-token`) and reuse it. It expires after 90 days and is
+replaced automatically within the last 7. The value is never printed. A Wrangler
+session is not used.
+
+To stop using it, delete the Keychain item
+(`security delete-generic-password -s ama-cloudflare-api-token`) and the
+`ama-deploy …` token under **Manage account > API tokens** in the dashboard.
+
+In CI or on other systems, create a token with:
+
+| Scope   | Permissions                                           |
+| ------- | ----------------------------------------------------- |
+| Account | Workers Scripts, D1, Queues and Turnstile: **Edit**   |
+| Zone    | `associazionesportivaama.org`: Zone **Read**, Workers Routes **Edit** |
+
+The account is discovered from the zone; `CLOUDFLARE_ACCOUNT_ID` is optional.
+Never commit or log the token.
 
 ## Local checks and development
 
@@ -30,9 +54,9 @@ npm run dev
 
 `npm run verify` is offline and never changes Cloudflare resources. It checks
 the layout, deployment tooling tests, API tests and both client builds.
-Development uses an isolated local config, official Turnstile test keys and a
-loopback email inbox; production secrets are not required. Never deploy a
-`LOCAL_` binding or the generated local config. See the root
+Development uses the config's `development` mode, official Turnstile test keys
+and a loopback email inbox; production secrets are not required. Never deploy a
+`LOCAL_` binding or a development build. See the root
 [local verification and snapshot guide](../README.md#local-development).
 `npm run db:snapshot` is a read-only export of existing production `ama`;
 `npm run db:pull -- --replace` also backs up and replaces **local** D1.
@@ -41,7 +65,7 @@ Neither command provisions resources or changes production data.
 ## First setup
 
 ```bash
-npm run cloudflare:login
+npx cf auth login   # Once
 npm run deploy:plan
 npm run infra:inspect
 npm run infra:apply
@@ -89,16 +113,19 @@ needs no Cloudflare credentials.
 
 ## Direct D1 commands
 
-Direct Wrangler commands for `ama` must use the generated production config
-from `api/`:
+From `api/`:
 
 ```bash
-cd api
-wrangler d1 time-travel info ama --config ./.wrangler/production/wrangler.json
-wrangler d1 migrations apply ama --remote --config ./.wrangler/production/wrangler.json
-wrangler d1 export ama --remote --config ./.wrangler/production/wrangler.json --output=backups/ama.sql
+npm run db:bookmark        # Print the current Time Travel bookmark
+npm run db:migrate:remote  # Verify, bookmark and apply committed migrations
+npm run db:backup          # Export production into backups/snapshots/
 ```
 
-Do not put the real database ID into `api/wrangler.jsonc`. `npm run deploy:plan`
-prints the current resource and deploy commands. Do not bypass strict
-verification or force Custom Domain reassignment.
+Do not put the real database ID into `api/cloudflare.config.ts`.
+`npm run deploy:plan` prints the current resource and deploy commands. Do not
+bypass strict verification or force Custom Domain reassignment.
+
+To move `ama-api` back to an earlier version by hand, use
+`cf workers versions list --worker ama-api` and
+`cf workers deployments create --worker ama-api --help`. This does not undo D1
+migrations.

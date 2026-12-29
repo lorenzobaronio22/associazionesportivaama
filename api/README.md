@@ -17,24 +17,24 @@ outbox.
 ## Local checks
 
 Install once with root `npm ci`. `npm run verify` here is the full offline gate:
-schema/migration/type/lint/size/test checks and a Worker deployment dry-run.
-Until relocated generated types are committed, `verify:worktree` skips only the
-commit-presence guard. It is not a production deployment gate.
+schema/migration/type/lint/size/test checks, a production build and a Worker
+deployment dry-run.
 
 Root `npm run dev` starts all servers; `dev:api` starts only this Worker at
-127.0.0.1:8787. The dev launcher sets `LOCAL_API_ORIGIN` because Wrangler rewrites
-custom-domain request URLs. Never deploy any `LOCAL_` binding. The supported
-local ports are fixed. Shared lint is in the root
-Vite config; Vite+ runs the pinned Vitest tests and Wrangler runs the Worker.
+127.0.0.1:8787. The `development` mode of `cloudflare.config.ts` sets
+`LOCAL_API_ORIGIN` for the custom-domain request URLs. Never deploy any `LOCAL_`
+binding. The supported local ports are fixed. Shared lint is in the root Vite
+config; Vite+ runs the pinned Vitest tests and, with
+`@cloudflare/vite-plugin`, the local Worker.
 
-The launcher generates an ignored local-only config/auth secret, applies local
+The launcher generates an ignored local-only auth secret, applies local
 migrations and captures all email at `http://127.0.0.1:8790`. It does not load
 existing `.dev.vars`/`.env` or process secrets as Worker bindings; those files
 are untouched. Development uses official Turnstile test keys and calls
 Siteverify. Dummy hostname/action handling is allowed only with the explicit
 local runtime and the exact test secret; production checks are unchanged.
 Queue consumers run locally; cron recovery is on demand through
-`/__scheduled?cron=*/5+*+*+*+*`, not automatic wall-clock scheduling.
+`/cdn-cgi/local/scheduled?cron=*/5+*+*+*+*`, not automatic wall-clock scheduling.
 Use root `npm run verify:local` with all dev servers running for live local
 feature checks; offline tests cover provider failures, retry/dead-letter
 handling and validation.
@@ -42,7 +42,8 @@ handling and validation.
 See the root [local development and snapshot guide](../README.md#local-development).
 Root `npm run db:pull -- --replace` exports production read-only, validates it,
 backs up existing local D1 and imports a migrated copy. Separate `db:snapshot`
-and `db:restore` commands are also available. From this package, `db:backup`,
+and `db:restore` commands are also available. Exports need a
+[Cloudflare API token](../infra/README.md#api-token). From this package, `db:backup`,
 `db:pull`, `db:restore` and `db:check-backup -- <backup-path>` use the same safe
 workflow. Stop dev first; production data remains private under ignored
 `backups/snapshots/`. Sessions, OAuth state and encrypted signing keys are
@@ -55,12 +56,12 @@ migration `0008_form_requests.sql`.
 Read **`../infra/README.md`**. Root deployment verifies all apps, builds,
 deploys `ama-api` first, checks secrets and smoke-tests it, then uploads the
 two script-free static Workers. All package `deploy` commands delegate to that
-root workflow. Wrangler Custom Domains manage DNS and certificates; no CNAMEs
+root workflow. Cloudflare Custom Domains manage DNS and certificates; no CNAMEs
 or Pages are created.
 
 `infra:apply` creates or reuses only the single `ama` D1, the two queues and
-the managed Turnstile widget. The resolved real D1 ID is written only into
-ignored `api/.wrangler/production/wrangler.json`. `infra:migrate` applies the
+the managed Turnstile widget. The real D1 ID is resolved at deploy time and
+never written into source. `infra:migrate` applies the
 bookmarked append-only migrations; normal releases never migrate remote D1
 implicitly. Never replace the database, restore a local backup over production
 or clear production signing keys.

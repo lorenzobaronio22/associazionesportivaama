@@ -3,6 +3,7 @@ dist
 # Verification evidence (screenshots, logs, run notes): never committed.
 .verification
 .wrangler
+.cloudflare
 .dev.vars
 .env
 .env.*

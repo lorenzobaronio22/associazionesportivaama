@@ -1,13 +1,13 @@
 # Project client (Workers Static Assets)
 
 Astro sources are flat under this folder. Static assets deploy as `ama-projects`
-on `projects.associazionesportivaama.org`, using a Wrangler Custom Domain and
+on `projects.associazionesportivaama.org`, using a Cloudflare Custom Domain and
 `404-page` fallback. There is no Worker application script, server binding,
 Pages Function or runtime secret in this client. Its form API, D1 and email
 queue live in `../api/forms/`; read `../api/AGENTS.md` for backend changes.
 
 Install once with root `npm ci`. `npm run verify` here runs Astro typecheck,
-static build and Wrangler asset deployment dry-run. Root `npm run dev` starts
+static build and `cf` asset deployment dry-run. Root `npm run dev` starts
 all servers through Vite+. Keep Astro/astro check, the root lockfile and the
 dev/preview foreground opt-outs; do not substitute bare Vite commands.
 

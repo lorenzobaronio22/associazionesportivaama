@@ -13,7 +13,7 @@ const HEADERS = ["content-type", "authorization", "mcp-protocol-version", "mcp-s
 export default {
   async fetch(request: Request, env: ApiEnv, ctx: ExecutionContext) {
     let url = new URL(request.url);
-    // Wrangler can rewrite local requests to the production custom domain.
+    // The local runtime can rewrite requests to the production custom domain.
     // Only the dev command supplies this binding; headers cannot enable it.
     if (env.LOCAL_API_ORIGIN && isLocalOrigin(env.LOCAL_API_ORIGIN)) {
       url = new URL(`${url.pathname}${url.search}`, env.LOCAL_API_ORIGIN);

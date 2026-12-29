@@ -125,10 +125,9 @@ export function provisionPlan(infra, state) {
   const { model } = infra;
   const plan = [];
   if (!state.databases.some((db) => db.name === model.api.database.name))
-    plan.push({ directory: "api", args: ["d1", "create", model.api.database.name] });
+    plan.push({ database: model.api.database.name });
   for (const queue of model.api.queues)
-    if (!state.queues.some((entry) => entry.queue_name === queue))
-      plan.push({ directory: "api", args: ["queues", "create", queue] });
+    if (!state.queues.some((entry) => entry.queue_name === queue)) plan.push({ queue });
   if (!state.widgets.some((widget) => widget.name === model.turnstile.name))
     plan.push({ widget: model.turnstile });
   return plan;

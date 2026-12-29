@@ -2,7 +2,7 @@
 
 The flat Astro client is served by Workers Static Assets at
 `https://projects.associazionesportivaama.org`, Worker `ama-projects`. Its
-Wrangler config declares a Custom Domain, `dist/` assets and `404-page` fallback;
+`cloudflare.config.ts` declares a Custom Domain, `dist/` assets and `404-page` fallback;
 there is **no backend script, server binding or runtime secret**. Registration,
 the single `ama` database and the email queue live in `../api/forms/` at the
 shared API origin.
@@ -41,7 +41,7 @@ for real Turnstile/email prerequisites and production-data reproduction.
 
 `npm run deploy` here delegates to the root verified Vite+ release. It uses the
 provisioned production widget's public site key and the exact API origin. All
-three Workers use Wrangler-managed Custom Domains, **no CNAMEs or Pages setup**.
+three Workers use Cloudflare-managed Custom Domains, **no CNAMEs or Pages setup**.
 The backend is the `ama-api` Worker using the single `ama` database; its secrets
 are installed separately and never copied from another Worker.
 
