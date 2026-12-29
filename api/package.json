@@ -31,10 +31,10 @@
     "db:check-backup": "node ../scripts/local-data.mjs check"
   },
   "dependencies": {
-    "@better-auth/cimd": "1.7.28",
-    "@better-auth/mcp": "1.7.28",
+    "@better-auth/cimd": "1.7.31",
+    "@better-auth/mcp": "1.7.31",
     "@modelcontextprotocol/server": "2.4.0",
-    "better-auth": "1.7.28",
+    "better-auth": "1.7.31",
     "drizzle-orm": "^0.45.4",
     "hono": "5.0.3",
     "zod": "^4.6.7"
