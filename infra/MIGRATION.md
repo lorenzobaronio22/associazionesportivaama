@@ -105,8 +105,8 @@ Worker secret values if you will reuse them. Cloudflare cannot show them again.
    ```
    `infra:migrate` prints the Time Travel bookmark before it applies the
    schema. Save that bookmark. If the import fails, use:
-   `npx wrangler d1 time-travel restore ama --bookmark=<BOOKMARK>`.
-   That restores `ama` only and does not restore old databases. Fix the cause
+   `npx wrangler d1 time-travel restore ama --bookmark=<BOOKMARK> --config ./.wrangler/production/wrangler.json`
+   from `api/`. That restores `ama` only and does not restore old databases. Fix the cause
    before you retry the import. Run `npm run infra:inspect` before retry.
    `infra:import-data` refuses if a legacy Worker or route is active. Then it
    compares
@@ -121,11 +121,17 @@ Worker secret values if you will reuse them. Cloudflare cannot show them again.
    `openssl rand -base64 32`. After `infra:import-data` and before step 6, clear
    the old auth material in `ama` (never delete `user` or `account`):
    ```bash
-   (cd api && npx wrangler d1 execute ama --remote --command "DELETE FROM jwks;")
-   (cd api && npx wrangler d1 execute ama --remote --command "DELETE FROM session;")
-   (cd api && npx wrangler d1 execute ama --remote --command "DELETE FROM oauth_refresh_token;")
-   (cd api && npx wrangler d1 execute ama --remote --command "DELETE FROM oauth_access_token;")
+   (cd api && npx wrangler d1 execute ama --remote --yes --command "DELETE FROM jwks;" --config ./.wrangler/production/wrangler.json)
+   (cd api && npx wrangler d1 execute ama --remote --yes --command "DELETE FROM session;" --config ./.wrangler/production/wrangler.json)
+   (cd api && npx wrangler d1 execute ama --remote --yes --command "DELETE FROM oauth_refresh_token;" --config ./.wrangler/production/wrangler.json)
+   (cd api && npx wrangler d1 execute ama --remote --yes --command "DELETE FROM oauth_access_token;" --config ./.wrangler/production/wrangler.json)
    ```
+   Keep `api/wrangler.jsonc` unchanged with
+   `"database_id": "REPLACE_WITH_AMA_DATABASE_ID"`. The scripts write the real
+   ID into ignored `api/.wrangler/production/wrangler.json`. Every direct
+   Wrangler command for `ama` must use
+   `--config ./.wrangler/production/wrangler.json` from `api/`; do not put the
+   real ID into `api/wrangler.jsonc`.
    Better Auth makes a new key pair on demand. Existing passwords keep working.
    Users sign in again and MCP clients reconnect. Never delete `user` or
    `account`.

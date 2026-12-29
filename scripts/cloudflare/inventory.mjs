@@ -115,9 +115,11 @@ export function validateInventory(infra, state, { permitLegacy = false } = {}) {
   for (const [queue, consumers] of Object.entries(state.consumers)) {
     if (
       consumers.length > 1 ||
-      consumers.some(
-        (consumer) => consumer.type !== "worker" || consumer.script_name !== model.api.name,
-      )
+      consumers.some((consumer) => {
+        if (consumer.type !== "worker") return true;
+        const name = consumer.script ?? consumer.script_name ?? consumer.service;
+        return name !== model.api.name;
+      })
     )
       throw new Error(
         `${queue}: refusing to replace an existing queue consumer; drain/review it separately`,

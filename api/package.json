@@ -31,9 +31,9 @@
     "db:generate": "drizzle-kit generate",
     "db:seal": "node scripts/check-migrations-immutable.mjs --seal",
     "db:migrate:local": "wrangler d1 migrations apply ama --local",
-    "db:migrate:remote": "npm run db:bookmark && wrangler d1 migrations apply ama --remote",
-    "db:bookmark": "wrangler d1 time-travel info ama",
-    "db:backup": "mkdir -p backups && wrangler d1 export ama --remote --output=backups/ama-$(date +%F).sql",
+    "db:migrate:remote": "npm run db:bookmark && wrangler d1 migrations apply ama --remote --config ./.wrangler/production/wrangler.json",
+    "db:bookmark": "wrangler d1 time-travel info ama --config ./.wrangler/production/wrangler.json",
+    "db:backup": "mkdir -p backups && wrangler d1 export ama --remote --config ./.wrangler/production/wrangler.json --output=backups/ama-$(date +%F).sql",
     "db:check-backup": "node scripts/restore-backup-local.mjs"
   },
   "dependencies": {

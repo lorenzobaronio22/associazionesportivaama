@@ -236,6 +236,20 @@ for (const [name, change, message] of [
   });
 }
 
+test("preflight accepts the API Worker's own existing queue consumer", () => {
+  for (const consumer of [
+    { type: "worker", script: "ama-api" },
+    { type: "worker", script_name: "ama-api" },
+  ]) {
+    const current = state(true);
+    current.consumers["ama-form-email"] = [consumer];
+    assert.doesNotThrow(() => validateInventory(infra, current));
+  }
+  const current = state(true);
+  current.consumers["ama-form-email"] = [{ type: "worker", script: "ama-api" }, { type: "worker", script: "ama-api" }];
+  assert.throws(() => validateInventory(infra, current), /queue consumer/);
+});
+
 test("legacy owners are accepted only when explicitly permitted for preparation", () => {
   const current = state(true, true);
   assert.throws(() => validateInventory(infra, current), /Worker owner/);

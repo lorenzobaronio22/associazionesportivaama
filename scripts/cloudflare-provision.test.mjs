@@ -327,7 +327,12 @@ test("production release verifies first, uploads the API before clients and pres
   const source = readFileSync(`${ROOT}/scripts/deploy.mjs`, "utf8");
   assert.ok(source.indexOf('runVP(["run", "verify"])') < source.indexOf("await prepare(cf"));
   assert.ok(source.indexOf('"deploy:upload"') < source.indexOf("await installSecrets"));
-  assert.ok(source.indexOf("await installSecrets") < source.indexOf('--filter", "gest"'));
+  const clientsAt = source.indexOf("for (const client of infra.model.clients)");
+  assert.ok(source.indexOf("await installSecrets") < clientsAt);
+  assert.match(
+    source.slice(clientsAt),
+    /runVP\(\["run", "--filter", client\.directory, "deploy:upload"\], env\)/,
+  );
   const upload = readFileSync(`${ROOT}/scripts/upload.mjs`, "utf8");
   assert.ok(upload.includes('"deploy", "--keep-vars", "--config"'));
   assert.ok(upload.includes("await inventory(cf, infra)"));

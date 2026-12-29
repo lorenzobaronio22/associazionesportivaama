@@ -118,10 +118,8 @@ export async function main(flags = process.argv.slice(2)) {
       await waitForSmoke(() => smokeAPI(infra));
       ticket.allowed = infra.model.clients.map((client) => client.directory);
       store(ticketPath, ticket);
-      runVP(
-        ["run", "--filter", "gest", "--filter", "project", "deploy:upload"],
-        env,
-      );
+      for (const client of infra.model.clients)
+        runVP(["run", "--filter", client.directory, "deploy:upload"], env);
       unchanged();
       await waitForSmoke(() => smokeClients(infra));
       validateInventory(infra, await inventory(cf, infra));
