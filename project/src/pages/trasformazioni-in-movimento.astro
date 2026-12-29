@@ -2108,12 +2108,14 @@ const faq = [
 
     .fa-col {
       flex-basis: 100%;
-      gap: 20px;
+      gap: 24px;
     }
 
     .fa-item {
       justify-content: flex-start;
       text-align: left;
+      width: 100%;
+      gap: 16px;
     }
 
     .fa-l {
@@ -2132,7 +2134,10 @@ const faq = [
       padding: 22px 18px 42px;
     }
 
-    .fa,
+    .fa {
+      padding: 54px 18px 58px;
+    }
+
     .cosa,
     .mente,
     .playlist,
@@ -2146,14 +2151,74 @@ const faq = [
       padding-right: 18px;
     }
 
+    .fa-wrap {
+      gap: 28px;
+    }
+
+    .fa-title {
+      font-size: 48px;
+    }
+
+    .fa-row {
+      gap: 28px;
+    }
+
+    .fa-phone .phone-frame-sm {
+      width: 200px;
+      height: 260px;
+      border-radius: 36px 36px 0 0;
+      padding: 10px;
+      overflow: hidden;
+      -webkit-mask-image: linear-gradient(
+        180deg,
+        #000 0%,
+        #000 58%,
+        rgba(0, 0, 0, 0.7) 72%,
+        rgba(0, 0, 0, 0.2) 86%,
+        transparent 100%
+      );
+      mask-image: linear-gradient(
+        180deg,
+        #000 0%,
+        #000 58%,
+        rgba(0, 0, 0, 0.7) 72%,
+        rgba(0, 0, 0, 0.2) 86%,
+        transparent 100%
+      );
+    }
+
+    .fa-phone .phone-frame-sm img {
+      height: 240px;
+      border-radius: 28px 28px 0 0;
+      object-fit: cover;
+      object-position: top;
+    }
+
+    .fa-col {
+      gap: 24px;
+    }
+
     .fa-badge {
-      width: 60px;
-      height: 60px;
+      width: 80px;
+      height: 80px;
     }
 
     .fa-badge svg {
-      width: 28px;
-      height: 28px;
+      width: 34px;
+      height: 34px;
+    }
+
+    .fa-item {
+      gap: 16px;
+      min-height: 80px;
+    }
+
+    .fa-text,
+    .fa-l .fa-text,
+    .fa-r .fa-text {
+      max-width: 230px;
+      font-size: 22px;
+      line-height: 1.08;
     }
 
     .feature {
