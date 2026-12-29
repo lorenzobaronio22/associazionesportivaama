@@ -56,6 +56,14 @@ values on first deploy and are never logged or stored. The sender stays
 `Associazione Sportiva AMA <no-reply@mail.associazionesportivaama.org>`; email, consent, idempotency
 and indefinite registration storage are unchanged.
 
+The HTML form confirmation email loads its logos from
+`https://projects.associazionesportivaama.org/assets/email-logo-trasformazioni.png`,
+`email-logo-ama-bianco.png` and `email-logo-csen.png`. The project site must be
+deployed with these files before the API email HTML goes live, otherwise
+recipients see broken logos. Root `npm run deploy` uploads `ama-api` before
+`ama-projects`, so on the release that adds or changes these PNGs, make sure the
+project site is live with them before the new email HTML sends.
+
 Production CORS permits credentialed management calls only from the exact Gest
 origin, and project form calls only from the exact projects origin. Cookies
 stay host-only to the API (Secure/HttpOnly). CORS is not authentication; Better

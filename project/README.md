@@ -36,3 +36,9 @@ The form, thank-you, privacy and 404 pages keep their existing behavior.
 `npm run assets:dev` previews built static routing on 127.0.0.1:8789; it is not an
 authenticated local integration environment. No legacy API redirects or client
 backend code are included.
+
+The form confirmation email built by the API uses
+`public/assets/email-logo-trasformazioni.png`, `email-logo-ama-bianco.png` and
+`email-logo-csen.png` as absolute URLs on the production project origin. The
+project site must be deployed with these files before the API email HTML goes
+live, otherwise recipients see broken logos.

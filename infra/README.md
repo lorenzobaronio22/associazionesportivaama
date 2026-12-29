@@ -62,6 +62,13 @@ domains, uploads `ama-api`, installs any missing secrets, checks secrets and the
 clients and checks the final inventory. Normal releases never migrate remote
 D1; run `npm run infra:migrate` separately when a migration is due.
 
+The API form confirmation email uses logo images from the project site
+(`/assets/email-logo-trasformazioni.png`, `email-logo-ama-bianco.png` and
+`email-logo-csen.png`). The project site must be deployed with these files
+before the API email HTML goes live, otherwise recipients see broken logos.
+`npm run deploy` uploads `ama-api` before `ama-projects`, so plan the release
+that adds or changes these PNGs so the project site is live first.
+
 ## Secrets
 
 `ama-api` needs `BETTER_AUTH_SECRET`, `RESEND_API_KEY`, `TURNSTILE_SECRET_KEY`

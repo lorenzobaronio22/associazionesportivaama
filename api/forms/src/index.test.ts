@@ -144,7 +144,7 @@ describe("queued delivery", () => {
       to: ["giulia@example.com"],
       cc: ["amministrazione.ama.asd@gmail.com"],
       reply_to: "amministrazione.ama.asd@gmail.com",
-      subject: "Completa il tesseramento · Trasformazioni in Movimento",
+      subject: "Trasformazioni in Movimento: completa la tua iscrizione",
     });
     const text = providerCalls[0].body.text;
     expect(text).toContain("Ciao Giulia Bianchi,\ngrazie per aver scelto Trasformazioni in Movimento.");
@@ -155,6 +155,31 @@ describe("queued delivery", () => {
     expect(providerCalls[0].headers.get("Idempotency-Key")).toBe(`project-form/${rows[0].id}`);
     await consume();
     expect(providerCalls).toHaveLength(1);
+  });
+  it("sends an HTML email with the design layout, absolute logos and the shared footer", async () => {
+    await postForm({ ...VALID, nome: "Giulia Bianchi" });
+    await consume();
+    const html = String(providerCalls[0].body.html);
+    expect(providerCalls[0].body.html).toEqual(expect.any(String));
+    expect(html).toContain("Ciao Giulia Bianchi,");
+    expect(html).toContain("Ci siamo quasi.");
+    expect(html).toContain("Manca solo la tua tessera.");
+    expect(html).toContain("25 €");
+    expect(html).toContain('href="https://forms.gle/PD3XP2pLDn9Mpw418"');
+    expect(html).toContain('src="https://projects.associazionesportivaama.org/assets/email-logo-trasformazioni.png"');
+    expect(html).toContain('src="https://projects.associazionesportivaama.org/assets/email-logo-ama-bianco.png"');
+    expect(html).toContain('src="https://projects.associazionesportivaama.org/assets/email-logo-csen.png"');
+    expect(html).toContain("Trasformazioni in Movimento è un format di<br>ASD Acqua in Movimento Academy APS");
+    expect(html).toContain("https://instagram.com/associazionesportivaama");
+    expect(html).toContain("mailto:associazionesportivaama.asd@gmail.com");
+    expect(html).toContain('href="https://projects.associazionesportivaama.org/trasformazioni-in-movimento/privacy/"');
+  });
+  it("escapes the name in the HTML email", async () => {
+    await postForm({ ...VALID, nome: "Giulia <b>& \"Rossi\"" });
+    await consume();
+    const html = String(providerCalls[0].body.html);
+    expect(html).toContain("Ciao Giulia &lt;b&gt;&amp; &quot;Rossi&quot;,");
+    expect(html).not.toContain("Giulia <b>");
   });
   it("does not send without this Worker's Resend API key", async () => {
     env.RESEND_API_KEY = undefined;
