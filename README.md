@@ -181,10 +181,33 @@ Task caching is disabled throughout: checks that read Git/D1, dev servers,
 deployments and repairs must really run. API-first root build ordering records
 Gest's existing pure-rule imports without turning the Worker into a browser
 library. Existing app dependency versions are preserved; Vite now resolves to
-the Vite+ core version. Better Auth overrides keep its shared core/plugins at
-the existing version, and a scoped Astro override keeps its required tsconfig
-parser separate from Drizzle's older parser. Update the Vite core alias and
-Vitest pin together with Vite+; the layout gate checks they match its bundle.
+the Vite+ core version. Better Auth packages use exact versions and no
+overrides, so they can be updated together, and a scoped Astro override keeps
+its required tsconfig parser separate from Drizzle's older parser. Update the
+Vite core alias and Vitest pin together with Vite+; the layout gate checks they
+match its bundle.
+
+## Dependency updates and security
+
+CI (`.github/workflows/ci.yml`) runs the root gate on pull requests and `main`,
+and rejects pull requests that add high-severity vulnerable dependencies. It
+never deploys and needs no secrets. In a fresh clone, run
+`npm --workspace ama-api run types` once before `npm run verify`.
+
+Dependabot (`.github/dependabot.yml`) opens npm pull requests on Mondays and
+GitHub Actions pull requests monthly. Version updates wait 7 days after a
+release (14 for majors); security updates do not wait. Review in this order:
+
+1. Security updates, and the `auth` group (all Better Auth packages).
+2. `backend-runtime`: production request and data handling.
+3. `tooling` and `vite-plus`: build, test and deploy tools.
+4. `frontend` and `other`: check the UI before merging.
+
+A `vite-plus` pull request fails until you set the `vite` alias (root override
+and `gest/package.json`) and the `vitest` override to its bundled versions.
+Merging does not deploy: run `npm run deploy` when you are ready.
+
+Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 ## Deployment
 
