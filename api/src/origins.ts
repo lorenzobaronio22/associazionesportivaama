@@ -1,7 +1,7 @@
 export const API_ORIGIN = "https://api.associazionesportivaama.org";
 export const GEST_ORIGIN = "https://gest.associazionesportivaama.org";
 export const PROJECTS_ORIGIN = "https://projects.associazionesportivaama.org";
-export const EMAIL_FROM = "IAM <no-reply@mail.associazionesportivaama.org>";
+export const EMAIL_FROM = "Associazione Sportiva AMA <no-reply@mail.associazionesportivaama.org>";
 
 export function isLocalOrigin(origin: string): boolean {
   const url = new URL(origin);

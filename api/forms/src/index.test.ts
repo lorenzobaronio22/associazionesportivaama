@@ -140,7 +140,7 @@ describe("queued delivery", () => {
     expect(rows[0]).toMatchObject({ status: "sent", provider_id: "resend-id" });
     expect(providerCalls).toHaveLength(1);
     expect(providerCalls[0].body).toMatchObject({
-      from: "IAM <no-reply@mail.associazionesportivaama.org>",
+      from: "Associazione Sportiva AMA <no-reply@mail.associazionesportivaama.org>",
       to: ["giulia@example.com"],
       cc: ["amministrazione.ama.asd@gmail.com"],
       reply_to: "amministrazione.ama.asd@gmail.com",

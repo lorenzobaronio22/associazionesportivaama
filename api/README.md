@@ -53,7 +53,7 @@ A new `ama-api` Worker needs `BETTER_AUTH_SECRET`, `RESEND_API_KEY`,
 `TURNSTILE_SECRET_KEY` and `ALLOWED_EMAILS`. IaC installs the matching Turnstile
 secret from the managed widget in memory. The other three come from environment
 values on first deploy and are never logged or stored. The sender stays
-`IAM <no-reply@mail.associazionesportivaama.org>`; email, consent, idempotency
+`Associazione Sportiva AMA <no-reply@mail.associazionesportivaama.org>`; email, consent, idempotency
 and indefinite registration storage are unchanged.
 
 Production CORS permits credentialed management calls only from the exact Gest
