@@ -13,13 +13,8 @@ import {
   type EditionLinkInput,
 } from "./edition-link-rules";
 import { orNotFound } from "./errors";
-import {
-  diffRecorder,
-  formatChanges,
-  hasField,
-  isoDateTime,
-  type FieldChange,
-} from "./member-rules";
+import { diffRecorder, formatChanges, isoDateTime, type FieldChange } from "./member-rules";
+import { fieldPatcher, plainText } from "./patch";
 import type { EditionLink } from "./wire";
 
 export const EDITION_LINK_NOT_FOUND = "Link non trovato.";
@@ -123,24 +118,11 @@ export function editionLinkStore(db: AppDb) {
       const patch: Partial<typeof editionLinks.$inferInsert> = {};
       const changes: FieldChange[] = [];
       const diff = diffRecorder(changes);
+      const apply = fieldPatcher(existing, input, patch, diff);
 
-      if (hasField(input, "name")) {
-        const name = normalizeLinkName(input.name);
-        diff("Nome", existing.name, name);
-        patch.name = name;
-      }
-
-      if (hasField(input, "description")) {
-        const description = normalizeLinkDescription(input.description);
-        diff("Descrizione", existing.description, description);
-        patch.description = description;
-      }
-
-      if (hasField(input, "url")) {
-        const url = normalizeLinkUrl(input.url);
-        diff("URL", existing.url, url);
-        patch.url = url;
-      }
+      apply("name", "Nome", normalizeLinkName, plainText);
+      apply("description", "Descrizione", normalizeLinkDescription, plainText);
+      apply("url", "URL", normalizeLinkUrl, plainText);
 
       if (changes.length === 0) return existing;
 

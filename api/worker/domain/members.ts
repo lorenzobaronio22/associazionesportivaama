@@ -32,14 +32,12 @@ import {
   type FieldChange,
   type MemberInput,
 } from "./member-rules";
+import { fieldPatcher, plainText } from "./patch";
 
 // The request shapes the transports send, re-exported from the modules that own
 // them, so a route imports them next to the store it calls.
 export type { MemberInput } from "./member-rules";
 export type { CardInput } from "./member-cards";
-
-/** The optional text attributes `update` accepts; the audit label is per field. */
-type TextKey = Exclude<keyof MemberInput, "name" | "ruolo" | "status" | "whatsappGroup">;
 
 async function assertFiscalCodeFree(db: AppDb, codiceFiscale: string, ignoreId?: string) {
   const [row] = await db
@@ -137,6 +135,7 @@ function memberRecordStore(db: AppDb) {
       const patch: Partial<typeof members.$inferInsert> = {};
       const changes: FieldChange[] = [];
       const diff = diffRecorder(changes);
+      const apply = fieldPatcher(existing, input, patch, diff);
 
       if (hasField(input, "name")) {
         if (typeof input.name !== "string") throw new MemberError("Il nome non può essere vuoto.");
@@ -145,31 +144,21 @@ function memberRecordStore(db: AppDb) {
         patch.name = name;
       }
 
-      /** Normalizes one optional field, diffs it against the record, keeps it. */
-      const patchText = (
-        key: TextKey,
-        label: string,
-        normalize: (value: string | null | undefined) => string | null,
-      ) => {
-        if (!hasField(input, key)) return;
-        const value = normalize(input[key]);
-        diff(label, existing[key], value);
-        patch[key] = value;
-      };
-
-      patchText("birthDate", "Data di nascita", (value) => normalizeDate(value, "Data di nascita"));
-      patchText("birthPlace", "Luogo di nascita", (value) =>
+      apply("birthDate", "Data di nascita", (value) => normalizeDate(value, "Data di nascita"), plainText);
+      apply("birthPlace", "Luogo di nascita", (value) =>
         normalizeText(value, PLACE_MAX, "Luogo di nascita"),
+        plainText,
       );
-      patchText("birthProvince", "Provincia di nascita", normalizeProvince);
-      patchText("birthCountry", "Paese di nascita", (value) =>
+      apply("birthProvince", "Provincia di nascita", normalizeProvince, plainText);
+      apply("birthCountry", "Paese di nascita", (value) =>
         normalizeText(value, COUNTRY_MAX, "Paese di nascita"),
+        plainText,
       );
-      patchText("email", "Email", normalizeEmail);
-      patchText("phone", "Telefono", normalizePhone);
+      apply("email", "Email", normalizeEmail, plainText);
+      apply("phone", "Telefono", normalizePhone, plainText);
 
       // The fiscal code also has to be free: that check needs the database, so
-      // this one field keeps its own branch next to the text-field helper above.
+      // this one field keeps its own branch next to the patcher above.
       if (hasField(input, "codiceFiscale")) {
         const codiceFiscale = normalizeCodiceFiscale(input.codiceFiscale);
         if (codiceFiscale && codiceFiscale !== existing.codiceFiscale) {
@@ -179,29 +168,19 @@ function memberRecordStore(db: AppDb) {
         patch.codiceFiscale = codiceFiscale;
       }
 
-      if (hasField(input, "ruolo")) {
-        const ruolo = normalizeRuolo(input.ruolo, existing.ruolo);
-        diff("Ruolo", RUOLO_LABELS[existing.ruolo], RUOLO_LABELS[ruolo]);
-        patch.ruolo = ruolo;
-      }
-
-      if (hasField(input, "status")) {
-        const status = normalizeStatus(input.status, existing.status);
-        diff("Stato", STATUS_LABELS[existing.status], STATUS_LABELS[status]);
-        patch.status = status;
-      }
-
-      if (hasField(input, "whatsappGroup")) {
-        const whatsappGroup = normalizeBoolean(input.whatsappGroup);
-        diff("Gruppo WhatsApp", existing.whatsappGroup ? "Sì" : "No", whatsappGroup ? "Sì" : "No");
-        patch.whatsappGroup = whatsappGroup;
-      }
-
-      patchText("welcomeEmailSentAt", "Email di benvenuto", (value) =>
-        normalizeDate(value, "Email di benvenuto"),
+      apply("ruolo", "Ruolo", (value) => normalizeRuolo(value, existing.ruolo), (value) =>
+        value ? RUOLO_LABELS[value] : null,
       );
-      patchText("joinedAt", "Iscritto il", (value) => normalizeDate(value, "Data di iscrizione"));
-      patchText("notes", "Note", normalizeNotes);
+      apply("status", "Stato", (value) => normalizeStatus(value, existing.status), (value) =>
+        value ? STATUS_LABELS[value] : null,
+      );
+      apply("whatsappGroup", "Gruppo WhatsApp", normalizeBoolean, (value) => (value ? "Sì" : "No"));
+      apply("welcomeEmailSentAt", "Email di benvenuto", (value) =>
+        normalizeDate(value, "Email di benvenuto"),
+        plainText,
+      );
+      apply("joinedAt", "Iscritto il", (value) => normalizeDate(value, "Data di iscrizione"), plainText);
+      apply("notes", "Note", normalizeNotes, plainText);
 
       if (changes.length === 0) return existing;
 

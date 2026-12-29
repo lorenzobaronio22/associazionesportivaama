@@ -21,7 +21,8 @@ import {
   type ServiceInput,
 } from "./catalog-rules";
 import { editionStore } from "./editions";
-import { diffRecorder, formatChanges, hasField, normalizeNotes, type FieldChange } from "./member-rules";
+import { diffRecorder, formatChanges, normalizeNotes, type FieldChange } from "./member-rules";
+import { fieldPatcher, plainText } from "./patch";
 
 /**
  * The write path for catalogue services. A service is archived, never removed,
@@ -62,28 +63,13 @@ export function serviceStore(db: AppDb) {
       const patch: Partial<typeof services.$inferInsert> = {};
       const changes: FieldChange[] = [];
       const diff = diffRecorder(changes);
+      const apply = fieldPatcher(existing, input, patch, diff);
 
-      if (hasField(input, "name")) {
-        const name = normalizeServiceName(input.name);
-        diff("Nome", existing.name, name);
-        patch.name = name;
-      }
-
-      if (hasField(input, "category")) {
-        const category = normalizeServiceCategory(input.category);
-        diff(
-          "Categoria",
-          SERVICE_CATEGORY_LABELS[existing.category],
-          SERVICE_CATEGORY_LABELS[category],
-        );
-        patch.category = category;
-      }
-
-      if (hasField(input, "description")) {
-        const description = normalizeNotes(input.description);
-        diff("Descrizione", existing.description, description);
-        patch.description = description;
-      }
+      apply("name", "Nome", normalizeServiceName, plainText);
+      apply("category", "Categoria", normalizeServiceCategory, (value) =>
+        value ? SERVICE_CATEGORY_LABELS[value] : null,
+      );
+      apply("description", "Descrizione", normalizeNotes, plainText);
 
       if (changes.length === 0) return existing;
 

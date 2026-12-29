@@ -38,6 +38,7 @@ import {
   todayIso,
   type FieldChange,
 } from "./member-rules";
+import { fieldPatcher, plainText } from "./patch";
 
 /**
  * The write path for dated editions. An edition only exists inside a service;
@@ -119,6 +120,7 @@ export function editionStore(db: AppDb) {
       const patch: Partial<typeof editions.$inferInsert> = {};
       const changes: FieldChange[] = [];
       const diff = diffRecorder(changes);
+      const apply = fieldPatcher(existing, input, patch, diff);
 
       if (hasField(input, "serviceId")) {
         const serviceId = input.serviceId?.trim();
@@ -133,11 +135,7 @@ export function editionStore(db: AppDb) {
         }
       }
 
-      if (hasField(input, "title")) {
-        const title = normalizeEditionTitle(input.title);
-        diff("Titolo", existing.title, title);
-        patch.title = title;
-      }
+      apply("title", "Titolo", normalizeEditionTitle, plainText);
 
       const startsOn = hasField(input, "startsOn")
         ? normalizeEditionStart(input.startsOn)
@@ -153,33 +151,10 @@ export function editionStore(db: AppDb) {
       patch.startsOn = startsOn;
       patch.endsOn = endsOn;
 
-      if (hasField(input, "location")) {
-        const location = normalizeEditionLocation(input.location);
-        diff("Luogo", existing.location, location);
-        patch.location = location;
-      }
-
-      if (hasField(input, "issuer")) {
-        const issuer = normalizeIssuer(input.issuer);
-        diff(
-          "Ente",
-          existing.issuer ? ISSUER_LABELS[existing.issuer] : null,
-          issuer ? ISSUER_LABELS[issuer] : null,
-        );
-        patch.issuer = issuer;
-      }
-
-      if (hasField(input, "priceCents")) {
-        const priceCents = normalizeEditionPrice(input.priceCents);
-        diff("Prezzo", formatEuro(existing.priceCents), formatEuro(priceCents));
-        patch.priceCents = priceCents;
-      }
-
-      if (hasField(input, "notes")) {
-        const notes = normalizeNotes(input.notes);
-        diff("Note", existing.notes, notes);
-        patch.notes = notes;
-      }
+      apply("location", "Luogo", normalizeEditionLocation, plainText);
+      apply("issuer", "Ente", normalizeIssuer, (value) => (value ? ISSUER_LABELS[value] : null));
+      apply("priceCents", "Prezzo", normalizeEditionPrice, (value) => formatEuro(value ?? null));
+      apply("notes", "Note", normalizeNotes, plainText);
 
       if (changes.length === 0) return existing;
 
