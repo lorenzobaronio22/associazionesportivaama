@@ -15,7 +15,7 @@ Production API is `api.associazionesportivaama.org`. Local site/API use
 127.0.0.1:4321 and 127.0.0.1:8787. Keep form fields, normal site redirects and
 email/privacy copy unchanged unless asked. Do not add legacy API redirects.
 All deploy scripts delegate to the root verified Vite+ release. Read
-`../infra/README.md` before the explicitly confirmed first migration. Never add
+`../infra/README.md` for infrastructure and deployment details. Never add
 CNAMEs, Pages setup or client backend code. `assets:dev` tests built routing;
 do not relax API CORS to make a production build work in a local preview.
 

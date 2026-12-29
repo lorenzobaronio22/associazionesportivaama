@@ -29,10 +29,8 @@ Use 127.0.0.1 consistently and never commit these private configuration files.
 `npm run deploy` here delegates to the root verified Vite+ release. It uses the
 provisioned production widget's public site key and the exact API origin. All
 three Workers use Wrangler-managed Custom Domains, **no CNAMEs or Pages setup**.
-The old stack is removed following `../infra/MIGRATION.md`; the legacy project
-domains/routes are detached when old Workers are retired. The backend is the new
-`ama-api` Worker using the single `ama` database; its secrets are installed
-separately and never copied from another Worker.
+The backend is the `ama-api` Worker using the single `ama` database; its secrets
+are installed separately and never copied from another Worker.
 
 The form, thank-you, privacy and 404 pages keep their existing behavior.
 `npm run assets:dev` previews built static routing on 127.0.0.1:8789; it is not an

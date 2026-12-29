@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// One backend Worker, two asset-only Workers, no retired deploy entry points.
+// One backend Worker, two asset-only Workers and one workspace toolchain.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -53,25 +53,6 @@ for (const [folder, expectedName] of packages) {
   for (const command of ["dev", "build", "verify", "deploy"]) {
     if (!manifest.scripts[command]) throw new Error(`${folder}: missing ${command} script`);
   }
-}
-for (const path of [
-  "iam-app",
-  "projects",
-  "project/site",
-  "gest/worker",
-  "gest/drizzle",
-  "gest/functions",
-  "project/functions",
-  "gest/scripts/prepare-pages.mjs",
-  "gest/public/_redirects",
-  "project/public/_redirects",
-  "scripts/cloudflare/routing.mjs",
-  "api/forms/migrations",
-  "api/forms/migrations.checksums.json",
-  "api/scripts/check-form-migrations.mjs",
-]) {
-  if (existsSync(resolve(root, path)))
-    throw new Error(`Retired server/deploy entry point still exists: ${path}`);
 }
 const config = readFileSync(resolve(root, "api/wrangler.jsonc"), "utf8");
 if (!config.includes('"api.associazionesportivaama.org"') || config.includes('"assets"')) {

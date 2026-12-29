@@ -36,11 +36,11 @@ migration `0008_form_requests.sql`.
 
 ## Deployment
 
-Read **`../infra/README.md`** and **`../infra/MIGRATION.md`**. Root Vite+
-deployment verifies all apps, deploys `ama-api` first, smoke-tests it, then
-uploads the two script-free static Workers. All package `deploy` commands
-delegate to that root workflow. Wrangler Custom Domains manage DNS and
-certificates; no CNAMEs or Pages are created.
+Read **`../infra/README.md`**. Root deployment verifies all apps, builds,
+deploys `ama-api` first, checks secrets and smoke-tests it, then uploads the
+two script-free static Workers. All package `deploy` commands delegate to that
+root workflow. Wrangler Custom Domains manage DNS and certificates; no CNAMEs
+or Pages are created.
 
 `infra:apply` creates or reuses only the single `ama` D1, the two queues and
 the managed Turnstile widget. The resolved real D1 ID is written only into

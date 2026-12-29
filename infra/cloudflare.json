@@ -1,14 +1,17 @@
 {
-  "version": 2,
+  "version": 3,
   "zone": "associazionesportivaama.org",
   "api": {
-    "directory": "api",
     "name": "ama-api",
-    "package": "ama-api",
     "hostname": "api.associazionesportivaama.org",
     "database": { "name": "ama" },
     "queues": ["ama-form-email-dead", "ama-form-email"],
-    "required_secrets": ["BETTER_AUTH_SECRET", "RESEND_API_KEY", "TURNSTILE_SECRET_KEY", "ALLOWED_EMAILS"]
+    "required_secrets": [
+      "BETTER_AUTH_SECRET",
+      "RESEND_API_KEY",
+      "TURNSTILE_SECRET_KEY",
+      "ALLOWED_EMAILS"
+    ]
   },
   "clients": [
     { "directory": "gest", "name": "ama-gest", "hostname": "gest.associazionesportivaama.org" },
@@ -22,11 +25,5 @@
     "name": "ama-projects-registration",
     "mode": "managed",
     "domains": ["projects.associazionesportivaama.org"]
-  },
-  "legacy": {
-    "workers": ["iam-app", "projects-site", "projects-api"],
-    "databases": ["iam-app", "projects-form-requests"],
-    "queues": ["projects-form-email", "projects-form-email-dead"],
-    "turnstile": "ama-projects-registration"
   }
 }

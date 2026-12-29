@@ -12,9 +12,6 @@ workspaces with one root lockfile and separate deployment contracts:
 
 There is one D1 database named `ama`; project registrations live in the
 `form_requests` table of that database. One API Worker, two asset-only Workers.
-The old stack (`iam-app`, `projects-site`, `projects-api` Workers, `iam-app` and
-`projects-form-requests` databases) is migrated only through the confirmed
-plan in `infra/MIGRATION.md`.
 
 Install once with `npm ci` at the repository root. `npm run dev` starts all
 three loopback servers; Ctrl+C stops them. `dev:api`, `dev:gest` and
@@ -32,11 +29,8 @@ Deployment: read `infra/AGENTS.md` and `infra/README.md`. All three Workers use
 Wrangler Custom Domains, never CNAMEs. Only the API has backend code/bindings;
 clients have assets-only configs. Root `deploy` runs the strict Vite+ gate,
 deploys `ama-api`, installs missing secrets from environment/widget in memory,
-smoke-tests it, then switches both static Workers. Legacy cleanup is separate:
-retiring old Workers frees domains but keeps old databases/queues; deleting old
-data requires a verified data migration receipt from the new `ama` database.
-Never lose database rows: take fresh snapshots before migration and verify all
-counts. Do not add Pages setup, legacy redirects or rollback compatibility code.
+smoke-tests it, then switches both static Workers. Do not add Pages setup,
+legacy redirects or rollback compatibility code.
 
 General rules for the whole repository:
 

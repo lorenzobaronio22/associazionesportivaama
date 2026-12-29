@@ -1,4 +1,4 @@
-export function routeMatchesHost(pattern, hostname) {
+function routeMatchesHost(pattern, hostname) {
   const host = pattern.replace(/^https?:\/\//, "").split("/")[0];
   const expression = host
     .split("*")
@@ -67,9 +67,8 @@ export async function inventory(cf, infra) {
   };
 }
 
-export function validateInventory(infra, state, { permitLegacy = false } = {}) {
+export function validateInventory(infra, state) {
   const { model } = infra;
-  const legacyNames = model.legacy.workers;
   const databases = state.databases.filter((db) => db.name === model.api.database.name);
   if (databases.length > 1) throw new Error("Ambiguous ama D1 database");
   if (state.conflicts.length)
@@ -79,16 +78,9 @@ export function validateInventory(infra, state, { permitLegacy = false } = {}) {
   const targetHosts = [model.api.hostname, ...model.clients.map((client) => client.hostname)];
   for (const worker of [model.api, ...model.clients]) {
     const matches = state.domains.filter((domain) => domain.hostname === worker.hostname);
-    if (
-      matches.length > 1 ||
-      matches.some(
-        (domain) =>
-          domain.service !== worker.name &&
-          !(permitLegacy && legacyNames.includes(domain.service)),
-      )
-    )
+    if (matches.length > 1 || matches.some((domain) => domain.service !== worker.name))
       throw new Error(
-        `Unexpected Worker owner for ${worker.hostname}; remove legacy routing before deploying`,
+        `Unexpected Worker owner for ${worker.hostname}; no domain overwrite is allowed.`,
       );
   }
   if (
@@ -96,10 +88,11 @@ export function validateInventory(infra, state, { permitLegacy = false } = {}) {
       (domain) => domain.service === model.api.name && !targetHosts.includes(domain.hostname),
     )
   )
-    throw new Error("Unexpected Custom Domain on the API Worker; no connection may be removed implicitly.");
+    throw new Error(
+      "Unexpected Custom Domain on the API Worker; no connection may be removed implicitly.",
+    );
   for (const route of state.routes) {
     if (!targetHosts.some((host) => routeMatchesHost(route.pattern, host))) continue;
-    if (permitLegacy && legacyNames.includes(route.script)) continue;
     throw new Error(`Overlapping Worker route requires review: ${route.pattern}`);
   }
   const widgets = state.widgets.filter((widget) => widget.name === model.turnstile.name);

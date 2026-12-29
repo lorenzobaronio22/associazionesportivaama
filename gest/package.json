@@ -12,8 +12,7 @@
     "verify:assets": "node ../scripts/check-static-worker.mjs gest",
     "preview": "vp preview --host 127.0.0.1",
     "assets:dev": "vp exec wrangler dev --local --ip 127.0.0.1 --port 8788 --inspector-port 9231",
-    "deploy": "vp -C .. run deploy",
-    "deploy:upload": "node ../scripts/upload.mjs gest"
+    "deploy": "vp -C .. run deploy"
   },
   "dependencies": {
     "@better-auth/oauth-provider": "1.7.28",

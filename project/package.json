@@ -11,8 +11,7 @@
     "verify": "npm run typecheck && npm run build && npm run verify:assets",
     "verify:assets": "node ../scripts/check-static-worker.mjs project",
     "assets:dev": "vp exec wrangler dev --local --ip 127.0.0.1 --port 8789 --inspector-port 9232",
-    "deploy": "vp -C .. run deploy",
-    "deploy:upload": "node ../scripts/upload.mjs project"
+    "deploy": "vp -C .. run deploy"
   },
   "dependencies": {
     "astro": "^7.5.3"

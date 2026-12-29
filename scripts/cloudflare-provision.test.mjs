@@ -17,7 +17,6 @@ const ACCOUNT = "a".repeat(32);
 const OTHER = "b".repeat(32);
 const ZONE = "c".repeat(32);
 const AMA = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
-const LEGACY_IAM = "cccccccc-cccc-cccc-cccc-cccccccccccc";
 const token = "fake-oauth-not-for-output";
 const json = (result) => Response.json({ success: true, result });
 
@@ -92,11 +91,7 @@ test("account discovery refuses missing/ambiguous active zones and unsupported g
         cli: async (args) =>
           args[0] === "auth" ? { type: "oauth", token } : { loggedIn: true, accounts },
         fetch: async () =>
-          json(
-            accounts.length === 2
-              ? [{ name: infra.model.zone, status: "active" }]
-              : [],
-          ),
+          json(accounts.length === 2 ? [{ name: infra.model.zone, status: "active" }] : []),
       }),
       /account|uniquely/,
     );
@@ -113,20 +108,13 @@ class Fake {
     this.calls = [];
     this.commands = [];
     this.conflicts = [];
-    this.databases = [{ name: "iam-app", uuid: LEGACY_IAM }];
-    this.queues = [
-      { queue_name: "projects-form-email", queue_id: "old-queue" },
-      { queue_name: "projects-form-email-dead", queue_id: "old-queue-dead" },
-    ];
+    this.databases = [];
+    this.queues = [];
     this.widgets = [];
     this.names = [];
     this.bindings = [];
-    this.domains = [
-      { id: "old-api", hostname: infra.model.api.hostname, service: "iam-app" },
-      { id: "old-gest", hostname: infra.model.clients[0].hostname, service: "iam-app" },
-      { id: "old-project", hostname: infra.model.clients[1].hostname, service: "projects-site" },
-    ];
-    this.workers = ["iam-app", "projects-site", "projects-api"].map((id) => ({ id }));
+    this.domains = [];
+    this.workers = [];
   }
   accountPath(p) {
     return `/accounts/${this.account}${p}`;
@@ -148,8 +136,7 @@ class Fake {
   }
   async get(path) {
     this.calls.push({ method: "GET", path });
-    if (path.endsWith("/secrets"))
-      return this.names.map((name) => ({ name, type: "secret_text" }));
+    if (path.endsWith("/secrets")) return this.names.map((name) => ({ name, type: "secret_text" }));
     if (path.endsWith("/settings")) return { bindings: this.bindings };
     if (path.includes("/challenges/widgets/"))
       return { ...this.widgets[0], secret: "private-widget-secret-not-for-output" };
@@ -168,10 +155,7 @@ class Fake {
       this.names.push(body.name);
       return { name: body.name, type: body.type };
     }
-    if (path.endsWith("/query")) {
-      const result = await this.query(body);
-      return result;
-    }
+    if (path.endsWith("/query")) return await this.query(body);
     throw new Error(`Unexpected mutate ${method} ${path}`);
   }
   query(body) {
@@ -211,17 +195,13 @@ test("IaC creates only the missing ama D1, new queues and Turnstile, then writes
   assert.equal(writes.length, 1);
   assert.equal(writes[0].path, `/accounts/${ACCOUNT}/challenges/widgets`);
   assert.ok(!JSON.stringify(result).includes("secret"));
-  assert.deepEqual(
-    cf.databases.find((db) => db.name === "iam-app"),
-    { name: "iam-app", uuid: LEGACY_IAM },
-  );
   const commands = cf.commands.length;
   await provision(cf, infra, cf.run, (_infra, id) => written.push(id));
   assert.equal(cf.commands.length, commands);
   assert.equal(cf.widgets.length, 1);
 });
 
-test("provisioning reuses existing ama D1/queues/widget and never recreates legacy resources", async () => {
+test("provisioning reuses existing ama D1, queues and widget", async () => {
   const cf = new Fake();
   cf.databases.push({ name: "ama", uuid: AMA });
   cf.queues.push({ queue_name: "ama-form-email", queue_id: "new-q" });
@@ -246,10 +226,12 @@ test("installSecrets installs only missing secrets from env and the widget, neve
   const original = { ...env };
   await installSecrets(cf, infra, cf.widgets[0], env);
   const writes = cf.calls.filter((c) => c.method === "PUT" && c.path.endsWith("/secrets"));
-  assert.deepEqual(
-    writes.map((c) => c.body.name).sort(),
-    ["ALLOWED_EMAILS", "BETTER_AUTH_SECRET", "RESEND_API_KEY", "TURNSTILE_SECRET_KEY"],
-  );
+  assert.deepEqual(writes.map((c) => c.body.name).sort(), [
+    "ALLOWED_EMAILS",
+    "BETTER_AUTH_SECRET",
+    "RESEND_API_KEY",
+    "TURNSTILE_SECRET_KEY",
+  ]);
   assert.equal(
     writes.find((c) => c.body.name === "TURNSTILE_SECRET_KEY").body.text,
     "private-widget-secret-not-for-output",
@@ -257,7 +239,10 @@ test("installSecrets installs only missing secrets from env and the widget, neve
   assert.deepEqual(env, original);
   const count = writes.length;
   await installSecrets(cf, infra, cf.widgets[0], env);
-  assert.equal(cf.calls.filter((c) => c.method === "PUT" && c.path.endsWith("/secrets")).length, count);
+  assert.equal(
+    cf.calls.filter((c) => c.method === "PUT" && c.path.endsWith("/secrets")).length,
+    count,
+  );
 });
 
 test("missing or mismatched secret inputs stop before any secret mutation", async () => {
@@ -293,12 +278,8 @@ test("database migration bookmarks the single ama D1 and never clears auth table
   const cf = new Fake();
   cf.databases.push({ name: "ama", uuid: AMA });
   const written = [];
-  await migrateDatabases(
-    cf,
-    infra,
-    { name: "ama", uuid: AMA },
-    cf.run,
-    (_infra, id) => written.push(id),
+  await migrateDatabases(cf, infra, { name: "ama", uuid: AMA }, cf.run, (_infra, id) =>
+    written.push(id),
   );
   assert.deepEqual(cf.commands.length, 2);
   assert.deepEqual(cf.commands[0].slice(0, 3), ["d1", "time-travel", "info"]);
@@ -323,20 +304,22 @@ test("inventory strips widget secrets and computes DNS conflicts with Workers AP
   );
 });
 
-test("production release verifies first, uploads the API before clients and preserves secrets on deploy", () => {
+test("production release verifies first, builds, uploads the API before clients and checks secrets", () => {
   const source = readFileSync(`${ROOT}/scripts/deploy.mjs`, "utf8");
   assert.ok(source.indexOf('runVP(["run", "verify"])') < source.indexOf("await prepare(cf"));
-  assert.ok(source.indexOf('"deploy:upload"') < source.indexOf("await installSecrets"));
-  const clientsAt = source.indexOf("for (const client of infra.model.clients)");
-  assert.ok(source.indexOf("await installSecrets") < clientsAt);
-  assert.match(
-    source.slice(clientsAt),
-    /runVP\(\["run", "--filter", client\.directory, "deploy:upload"\], env\)/,
+  assert.ok(
+    source.indexOf('runVP(["run", "verify"])') <
+      source.indexOf('runVP(["run", "build"], buildEnv)'),
   );
-  const upload = readFileSync(`${ROOT}/scripts/upload.mjs`, "utf8");
-  assert.ok(upload.includes('"deploy", "--keep-vars", "--config"'));
-  assert.ok(upload.includes("await inventory(cf, infra)"));
+  const apiAt = source.indexOf('directory: "api"');
+  assert.ok(apiAt > source.indexOf('runVP(["run", "build"], buildEnv)'));
+  assert.ok(source.indexOf("await installSecrets") > apiAt);
+  const clientsAt = source.indexOf("for (const client of infra.model.clients)");
+  assert.ok(clientsAt > source.indexOf("await installSecrets"));
+  assert.match(source.slice(clientsAt), /runWrangler\(/);
+  assert.ok(source.includes('"--keep-vars"'));
+  assert.ok(source.includes('"--config", PRODUCTION_CONFIG'));
+  assert.ok(source.includes("validateInventory(infra, await inventory(cf, infra))"));
   assert.equal(infra.model.api.name, "ama-api");
-  assert.equal(infra.model.api.package, "ama-api");
   assert.equal(infra.model.api.database.name, "ama");
 });

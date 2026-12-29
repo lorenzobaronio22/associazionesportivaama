@@ -14,8 +14,8 @@ Root `npm run verify` checks shared-rule/API changes too. Keep the root lockfile
 only and preserve root `vite.config.ts` import/React Hooks rules and exemptions.
 
 All `deploy` scripts delegate to the root verified Vite+ workflow. Read
-`../infra/README.md` and `../infra/MIGRATION.md` for old-stack retirement and
-data migration. Never add CNAMEs, Pages commands, backend entry points or legacy
+`../infra/README.md` for infrastructure and deployment details. Never add
+CNAMEs, Pages commands, backend entry points or legacy
 API redirects. Static preview `assets:dev` is for routing checks, not
 authenticated production tests; do not widen API CORS for it. Production API
 calls use the API origin with credentials; OAuth login/consent pages stay on

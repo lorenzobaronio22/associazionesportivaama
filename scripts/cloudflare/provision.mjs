@@ -1,10 +1,9 @@
-// Explicit IaC stages for the single-database architecture.
 import { inventory, provisionPlan, validateInventory } from "./inventory.mjs";
-import { checkMigrations, checkSecrets } from "./release.mjs";
+import { checkMigrations } from "./release.mjs";
 import { writeProductionConfig } from "./config.mjs";
 
 export async function provision(cf, infra, runWrangler, writeConfig = writeProductionConfig) {
-  let state = validateInventory(infra, await inventory(cf, infra), { permitLegacy: true });
+  let state = validateInventory(infra, await inventory(cf, infra));
   for (const step of provisionPlan(infra, state)) {
     if (step.widget) {
       // The returned secret is not logged, serialized or stored on disk.
@@ -15,7 +14,7 @@ export async function provision(cf, infra, runWrangler, writeConfig = writeProdu
       });
     } else runWrangler(step, cf.deploymentEnv());
   }
-  state = validateInventory(infra, await inventory(cf, infra), { permitLegacy: true });
+  state = validateInventory(infra, await inventory(cf, infra));
   if (provisionPlan(infra, state).length)
     throw new Error(
       "Provisioning is incomplete; inspect partial resource creation before retrying.",
@@ -27,14 +26,11 @@ export async function provision(cf, infra, runWrangler, writeConfig = writeProdu
 }
 
 async function currentSecretNames(cf, infra) {
-  const secrets = await cf.get(
-    cf.accountPath(`/workers/scripts/${infra.model.api.name}/secrets`),
-    { allow404: true },
-  );
+  const secrets = await cf.get(cf.accountPath(`/workers/scripts/${infra.model.api.name}/secrets`), {
+    allow404: true,
+  });
   return new Set(
-    (secrets ?? [])
-      .filter((secret) => secret.type === "secret_text")
-      .map((secret) => secret.name),
+    (secrets ?? []).filter((secret) => secret.type === "secret_text").map((secret) => secret.name),
   );
 }
 

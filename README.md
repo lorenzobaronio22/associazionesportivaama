@@ -89,9 +89,9 @@ secrets. Gest uses the SPA fallback; the project site uses its static `404.html`
 The single D1 database is `ama`; `form_requests` is a table inside it.
 
 `npm run deploy` from the root or either client delegates to the same verified
-Vite+ release: strict checks and all three dry-runs, API upload/smoke, then static
-Worker uploads/smoke. New Worker secrets are installed from environment values
-for `BETTER_AUTH_SECRET`, `RESEND_API_KEY` and `ALLOWED_EMAILS`, plus the managed
+Vite+ release: strict checks, build, API upload/smoke, then static Worker
+uploads/smoke. New Worker secrets are installed from environment values for
+`BETTER_AUTH_SECRET`, `RESEND_API_KEY` and `ALLOWED_EMAILS`, plus the managed
 Turnstile secret from Cloudflare; values are never logged or stored. Normal
 deployment never implicitly migrates remote D1.
 
@@ -100,16 +100,12 @@ npm run cloudflare:login   # Wrangler OAuth; no manual API token/account ID
 npm run deploy:plan        # Offline plan; no Cloudflare changes
 npm run infra:inspect      # Read-only resource/ownership checks
 npm run infra:apply        # Create missing ama DB, queues, Turnstile
-npm run infra:prepare-data -- --iam <iam-app.sql> --forms <forms.sql>
-npm run infra:import-data  # Apply migrations, import, verify counts
+npm run infra:migrate      # Apply committed D1 migrations and verify names
 npm run deploy             # Build and deploy all three Workers
-npm run deploy:smoke       # Read-only production checks
+npm run deploy:smoke       # Read-only production checks; no login needed
 ```
 
-The old stack (`iam-app`, `projects-site`, `projects-api` Workers and the
-`iam-app` / `projects-form-requests` databases) is migrated following
-**`infra/MIGRATION.md`**. Old Workers can be retired first to free the domains;
-old databases are deleted only after the verified data migration receipt and the
-new release smoke checks. The single `ama` database and its queues are never
-deleted by legacy cleanup. Nothing deploys, migrates remote D1 or retires
-resources during installation, development or verification.
+`infra:apply` creates only missing resources and preserves existing ones.
+`infra:migrate` applies committed `api/drizzle/migrations` to remote `ama`.
+Nothing deploys or migrates remote D1 during installation, development or
+verification.

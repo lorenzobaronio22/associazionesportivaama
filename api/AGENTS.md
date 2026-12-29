@@ -18,9 +18,9 @@ The single D1 resource is named `ama`; never bind a second database or put
 project registrations in a separate database.
 
 Deployment is the root verified Vite+ workflow. The clients are asset-only
-Workers, not part of this API bundle. Read `../infra/README.md` and
-`../infra/MIGRATION.md`; never create CNAMEs, copy secrets or clear production
-auth keys. Do not commit `.dev.vars` or other secrets. Do not edit
+Workers, not part of this API bundle. Read `../infra/README.md`; never create
+CNAMEs, copy secrets or clear production auth keys. Do not commit `.dev.vars`
+or other secrets. Do not edit
 `wrangler.jsonc` vars or secrets. Do not add a dependency without giving a
 reason. Do not commit, push or deploy unless asked.
 

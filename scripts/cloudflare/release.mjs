@@ -29,17 +29,9 @@ export function validateBuild(infra, env = process.env) {
   )
     throw new Error("The project form must post to the production API");
   for (const client of infra.model.clients)
-    for (const path of [
-      "_worker.js",
-      "functions",
-      "dist/_worker.js",
-      "dist/_routes.json",
-      "dist/_redirects",
-    ])
+    for (const path of ["_worker.js", "functions", "dist/_worker.js", "dist/_routes.json"])
       if (existsSync(resolve(infra.root, client.directory, path)))
-        throw new Error(
-          `${client.directory}: remove backend bundles and retired static deployment artifacts`,
-        );
+        throw new Error(`${client.directory}: remove static Worker backend artifacts`);
 }
 
 export async function checkSecrets(cf, infra, databaseId) {
@@ -79,7 +71,7 @@ export async function checkMigrations(cf, infra, databaseId) {
   const actual = result?.[0]?.results?.map((row) => row.name).sort();
   if (result?.[0]?.success !== true || JSON.stringify(actual) !== JSON.stringify(expected))
     throw new Error(
-      `${directory}: production migrations do not match; run the explicit infra:migrate stage first`,
+      `${directory}: production migrations do not match; run npm run infra:migrate first`,
     );
 }
 

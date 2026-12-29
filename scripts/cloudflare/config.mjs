@@ -1,15 +1,11 @@
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse, printParseErrorCode } from "jsonc-parser";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-export const STATE = resolve(ROOT, ".verification/deployment");
 export const PRODUCTION_CONFIG = resolve(ROOT, "api/.wrangler/production/wrangler.json");
-export const DATA_MIGRATION = resolve(STATE, "data-migration");
-export const DATA_RECEIPT = resolve(STATE, "data-migration.json");
-export const DATABASE_ID_PLACEHOLDER = "REPLACE_WITH_AMA_DATABASE_ID";
+const DATABASE_ID_PLACEHOLDER = "REPLACE_WITH_AMA_DATABASE_ID";
 
 export function readConfig(path) {
   const errors = [];
@@ -26,17 +22,15 @@ export function loadInfrastructure(root = ROOT) {
   const api = readConfig(resolve(root, "api/wrangler.jsonc"));
   if (
     Object.keys(model).some(
-      (key) => !["version", "zone", "api", "clients", "turnstile", "legacy"].includes(key),
+      (key) => !["version", "zone", "api", "clients", "turnstile"].includes(key),
     )
   )
     throw new Error("Unrecognized infrastructure configuration");
-  if (model.version !== 2 || model.zone !== "associazionesportivaama.org")
+  if (model.version !== 3 || model.zone !== "associazionesportivaama.org")
     throw new Error("Unrecognized production infrastructure contract");
   if (
     model.api.name !== "ama-api" ||
-    model.api.package !== "ama-api" ||
     model.api.hostname !== `api.${model.zone}` ||
-    model.api.directory !== "api" ||
     model.api.database?.name !== "ama"
   )
     throw new Error("Expected the single ama-api Worker and the single ama database");
@@ -101,16 +95,7 @@ export function loadInfrastructure(root = ROOT) {
       throw new Error(
         `${directory}: static Workers must not contain application code, bindings, vars or secrets`,
       );
-    if (existsSync(resolve(root, directory, "public/_redirects")))
-      throw new Error(
-        `${directory}: remove legacy API redirects; clients use the API origin directly`,
-      );
   }
-  for (const directory of ["api", "gest", "project"])
-    if (existsSync(resolve(root, directory, ".wrangler/deploy/config.json")))
-      throw new Error(
-        `${directory}: inspect/remove the stale generated deployment marker, not the local database state`,
-      );
   if (
     JSON.stringify(model.turnstile) !==
     JSON.stringify({
@@ -132,24 +117,13 @@ export function loadInfrastructure(root = ROOT) {
     ])
   )
     throw new Error("Required production secret names must not be weakened");
-  if (
-    JSON.stringify(model.legacy?.workers) !==
-      JSON.stringify(["iam-app", "projects-site", "projects-api"]) ||
-    JSON.stringify(model.legacy?.databases) !==
-      JSON.stringify(["iam-app", "projects-form-requests"]) ||
-    JSON.stringify(model.legacy?.queues) !==
-      JSON.stringify(["projects-form-email", "projects-form-email-dead"]) ||
-    model.legacy.turnstile !== model.turnstile.name
-  )
-    throw new Error("Unexpected legacy retirement contract");
   if (Object.hasOwn(api.vars ?? {}, "LOCAL_API_ORIGIN"))
     throw new Error("LOCAL_API_ORIGIN must never be deployed");
   return { model, api, root };
 }
 
 export function resolvedConfig(infra, databaseId, configPath = PRODUCTION_CONFIG) {
-  if (!uuidPattern.test(databaseId))
-    throw new Error("A real ama D1 database ID is required");
+  if (!uuidPattern.test(databaseId)) throw new Error("A real ama D1 database ID is required");
   const config = structuredClone(infra.api);
   delete config.$schema;
   config.main = resolve(infra.root, "api", config.main);
@@ -168,79 +142,4 @@ export function writeProductionConfig(infra, databaseId) {
   mkdirSync(dirname(PRODUCTION_CONFIG), { recursive: true });
   writeFileSync(PRODUCTION_CONFIG, `${JSON.stringify(config, null, 2)}\n`);
   return PRODUCTION_CONFIG;
-}
-
-function hashDirectories(root, directories, hash, validate) {
-  const visit = (path) => {
-    for (const entry of readdirSync(resolve(root, path), { withFileTypes: true }).sort((a, b) =>
-      a.name.localeCompare(b.name),
-    )) {
-      const name = `${path}/${entry.name}`;
-      if (entry.isSymbolicLink()) throw new Error(`Unexpected symlink: ${name}`);
-      validate?.(name, entry);
-      if (entry.isDirectory()) visit(name);
-      else {
-        hash.update(name);
-        hash.update(readFileSync(resolve(root, name)));
-      }
-    }
-  };
-  for (const directory of directories) if (existsSync(resolve(root, directory))) visit(directory);
-}
-
-export function sourceFingerprint(root = ROOT) {
-  const hash = createHash("sha256");
-  hashDirectories(
-    root,
-    [
-      "scripts",
-      "infra",
-      "api/scripts",
-      "api/src",
-      "api/worker",
-      "api/forms/src",
-      "api/drizzle",
-      "gest/src",
-      "gest/public",
-      "project/src",
-      "project/public",
-    ],
-    hash,
-  );
-  for (const path of [
-    "package.json",
-    "package-lock.json",
-    "vite.config.ts",
-    "api/package.json",
-    "api/wrangler.jsonc",
-    "api/worker-configuration.d.ts",
-    "api/vitest.config.ts",
-    "api/drizzle.config.ts",
-    "api/tsconfig.worker.json",
-    "api/tsconfig.test.json",
-    "gest/package.json",
-    "gest/wrangler.jsonc",
-    "gest/vite.config.ts",
-    "gest/index.html",
-    "gest/tsconfig.app.json",
-    "project/package.json",
-    "project/wrangler.jsonc",
-    "project/astro.config.mjs",
-    "project/tsconfig.json",
-  ]) {
-    hash.update(path);
-    hash.update(readFileSync(resolve(root, path)));
-  }
-  return hash.digest("hex");
-}
-
-export function artifactFingerprint(root = ROOT) {
-  const hash = createHash("sha256");
-  for (const path of ["gest/dist", "project/dist"])
-    if (!existsSync(resolve(root, path))) throw new Error(`Missing static build: ${path}`);
-  hashDirectories(root, ["gest/dist", "project/dist"], hash, (name, entry) => {
-    if (/^(?:\.env|\.dev\.vars|_worker\.js|_routes\.json|_redirects)/.test(entry.name))
-      throw new Error(`Unsafe or retired static build output: ${name}`);
-  });
-  return hash.digest("hex");
 }
