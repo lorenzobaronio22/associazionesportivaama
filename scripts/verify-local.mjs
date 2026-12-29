@@ -48,6 +48,19 @@ const signedQuery = url => {
 async function verify() {
   assert.deepEqual(await json("/api/health"), { ok: true });
   assert.equal((await json("/api/config")).appUrl, API, "Refusing to test an API not configured as local.");
+  const preflight = await fetch(`${API}/api/auth/sign-in/email`, {
+    method: "OPTIONS",
+    headers: { origin: GEST, "access-control-request-method": "POST", "access-control-request-headers": "content-type" },
+  });
+  assert.equal(preflight.status, 204, "Local login preflight");
+  assert.equal(preflight.headers.get("access-control-allow-origin"), GEST, "Local login preflight origin");
+  assert.equal(preflight.headers.get("access-control-allow-credentials"), "true", "Local login preflight credentials");
+  const rejected = await fetch(`${API}/api/auth/sign-in/email`, {
+    method: "OPTIONS",
+    headers: { origin: "http://attacker.example", "access-control-request-method": "POST" },
+  });
+  assert.equal(rejected.status, 403, "Local login must reject untrusted origins");
+  assert.equal(rejected.headers.get("access-control-allow-origin"), null);
   for (const origin of [GEST, PROJECT, INBOX]) {
     assert.equal((await fetch(origin)).status, 200, `${origin} must be running`);
   }

@@ -25,7 +25,8 @@ Root `npm run dev` starts all servers; `dev:api` starts only this Worker at
 `LOCAL_API_ORIGIN` for the custom-domain request URLs. Never deploy any `LOCAL_`
 binding. The supported local ports are fixed. Shared lint is in the root Vite
 config; Vite+ runs the pinned Vitest tests and, with
-`@cloudflare/vite-plugin`, the local Worker.
+`@cloudflare/vite-plugin`, the local Worker. The local Worker handles CORS
+preflights itself so credentialed browser login uses the same origin checks.
 
 The launcher generates an ignored local-only auth secret, applies local
 migrations and captures all email at `http://127.0.0.1:8790`. It does not load
