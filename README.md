@@ -85,30 +85,34 @@ uses its static `404.html`.
 
 `npm run deploy` from the root or either client delegates to the same verified
 Vite+ release: strict checks and all three dry-runs, API upload/smoke, then static
-Worker uploads/smoke. Subsequent releases keep the domains in place.
-Provisioning and remote database migrations are separate explicit commands.
+Worker uploads/smoke. The backend updates the existing `iam-app` Worker in place,
+preserving its auth/Resend secrets and signup binding. Subsequent releases keep
+the domains in place. The confirmed first migration automatically provisions
+missing resources, installs the matching Turnstile secret and applies bookmarked
+migrations. Normal deployment never implicitly migrates remote D1.
 
 ```bash
+npm run cloudflare:login   # Wrangler OAuth; no manual API token/account ID
 npm run deploy:plan        # Offline plan; no Cloudflare changes
-npm run infra:inspect      # Read-only account/resource/ownership inspection
-npm run infra:apply        # Create missing form D1, queues and production Turnstile
-npm run infra:migrate      # Strict API gate, bookmarks and remote migrations
-# Stage the API's secrets manually, reusing the existing auth secret exactly.
-npm run deploy:migrate -- --confirm=maintenance-window  # First production migration
+npm run infra:inspect      # Read-only resource/ownership checks; discovers account
+npm run deploy:migrate -- --confirm=maintenance-window  # Provision + migrate + switch
 npm run deploy            # Later releases
 npm run deploy:smoke       # Read-only production checks
 ```
 
-The first migration accepts a short maintenance window. It removes only the
-known previous client domains and project API route, immediately before each
-new static Worker upload. There is no legacy API proxy, redirect or long-term
+The first migration accepts a short maintenance window. After strict checks,
+resource preparation and production builds, it frees old Gest's domain before
+the in-place API upload, then deploys Gest. The project domain/API route are
+removed only immediately before that client's upload. There is no legacy API proxy, redirect or long-term
 rollback compatibility layer. Users reload/sign in again; MCP clients reconnect
 to `https://api.associazionesportivaama.org/mcp`. After verifying real user
-flows, separately confirm `infra:retire` to remove unused old Workers.
+flows, separately confirm `infra:retire` to remove only `projects-site` and
+`projects-api`. The active `iam-app` Worker is never retired.
 
 The management D1 remains named `iam-app` with its existing ID and migration
 history. Static Worker names are `ama-gest` and `ama-projects`; production
-client domains are unchanged. The API remains `ama-api` on its new API domain.
+client domains are unchanged. The API Worker keeps the internal name `iam-app`
+on its new API domain; its npm package remains `ama-api`.
 See **`infra/README.md`** for credentials, safe migration, retirement and partial
 failure recovery. Nothing deploys, migrates remote D1 or retires Workers during
 installation, development or verification.

@@ -30,7 +30,9 @@ provisioned production widget's public site key and the exact API origin. All
 three Workers use Wrangler-managed Custom Domains, **no CNAMEs or Pages setup**.
 The first migration removes only the known old site domain/API route just before
 uploading this static Worker. See `../infra/README.md` for maintenance confirmation,
-secrets, database/queue provisioning and explicit old Worker retirement.
+automatic database/queue/widget provisioning and secret installation, and explicit
+old project Worker retirement. The backend updates existing `iam-app` in place
+with its original auth/email secrets; no manual token/account setup is needed.
 
 The form, thank-you, privacy and 404 pages keep their existing behavior.
 `npm run assets:dev` previews built static routing on 127.0.0.1:8789; it is not an

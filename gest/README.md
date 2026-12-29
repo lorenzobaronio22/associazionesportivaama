@@ -25,7 +25,9 @@ API allowlist; do not trust arbitrary previews or mix localhost/127.0.0.1.
 `npm run deploy` here delegates to the **root verified Vite+ release**, deploying
 API first and then both static Workers. First migration from the previous
 mixed management Worker requires the root maintenance command documented in
-`../infra/README.md`. Wrangler manages DNS/certificates; no CNAMEs, Pages setup,
+`../infra/README.md`: it automatically prepares missing resources, frees Gest's
+domain, updates existing `iam-app` in place with preserved auth credentials,
+then uploads this client. Wrangler login replaces manual token/account setup. Wrangler manages DNS/certificates; no CNAMEs, Pages setup,
 legacy API redirects or old-architecture rollback layer are used.
 
 `npm run assets:dev` serves a built static preview on 127.0.0.1:8788, for routing

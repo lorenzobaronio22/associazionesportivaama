@@ -1,209 +1,184 @@
-# Worker deployment and first migration
+# Automated migration and deployment
 
-Three independent Workers, one backend:
+Three Workers, one backend. The source folders do not change:
 
-| Package    | Worker         | Custom Domain                          | Runtime                                  |
-| ---------- | -------------- | -------------------------------------- | ---------------------------------------- |
-| `api/`     | `ama-api`      | `api.associazionesportivaama.org`      | Hono, auth/MCP, D1, form/email queue     |
-| `gest/`    | `ama-gest`     | `gest.associazionesportivaama.org`     | Static React assets, SPA fallback        |
-| `project/` | `ama-projects` | `projects.associazionesportivaama.org` | Static Astro assets, `404.html` fallback |
+| Source                         | Cloudflare Worker                        | Production domain                      |
+| ------------------------------ | ---------------------------------------- | -------------------------------------- |
+| `api/` (npm package `ama-api`) | **Existing `iam-app`, updated in place** | `api.associazionesportivaama.org`      |
+| `gest/`                        | `ama-gest`, static React/SPA assets      | `gest.associazionesportivaama.org`     |
+| `project/`                     | `ama-projects`, static Astro assets/404  | `projects.associazionesportivaama.org` |
 
-Each package has a `wrangler.jsonc`. The client configs have `assets.directory`
-and a Custom Domain, **no `main`, backend bindings or secrets**. Wrangler manages
-DNS records and certificates; no CNAMEs or manual DNS creation are used. There
-are no Pages projects, Functions, old API redirects or rollback compatibility
-layers in this architecture.
+Keeping the backend's internal name preserves its existing secrets. It does
+not keep the old mixed frontend/backend architecture. Client Workers have no
+application script, backend bindings or secrets. Wrangler Custom Domains manage
+DNS/certificates; there is no Pages setup, CNAME creation or legacy API proxy.
 
-`infra/cloudflare.json` declares current resource identities. The small
-Cloudflare API layer handles read-only inspection, production Turnstile and
-explicit one-time removal of previous routing. All uploads run through Vite+ and
-Wrangler. `jsonc-parser` safely reads the Wrangler configs; no additional IaC
-service/provider is required.
+## First migration: commands you run
 
-## Credentials and prerequisites
-
-- Inject `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` into the shell from
-  your password manager or CI secrets. Do not put the token in arguments,
-  source, snapshots or shell-history assignments. The same explicit account
-  and token are used by Wrangler and the API layer; scripts never read/copy
-  Wrangler's OAuth credential files.
-- Grant scoped account access to Workers Scripts, D1, Queues and Turnstile
-  (Edit), and zone access to Zone/DNS (Read) and Workers Routes (Edit). No Pages
-  permission or manual DNS write permission is needed. Retirement also needs
-  enough read access to inspect references across account zones/Workers/queues;
-  missing access stops it rather than guessing.
-- Run root `npm ci`. Commit the relocated generated Worker types and the
-  intended source changes before a real release. The strict generated-types
-  commit guard remains enabled; `verify:worktree` is not a deployment shortcut.
-- Review `npm run deploy:plan` / `npm run infra:plan` first. Both are offline.
-  `npm run infra:inspect` reads Cloudflare metadata and rejects unrecognized
-  owners, CNAMEs, overlapping routes and resource identity drift.
-
-The management database stays **`iam-app`, ID
-`a3ee1931-5d86-43ca-a129-2689e6e94303`**. It is never recreated, copied, renamed
-or deleted. The form database `projects-form-requests` is reused by name if it
-exists; otherwise it is created. Its actual ID is resolved into the ignored
-`api/.wrangler/production/wrangler.json`, with absolute source/migration paths
-and a config-relative tsconfig (as Wrangler requires). Wrangler is run from that generated config's directory so its tsconfig/bundler
-resolution agrees, while the CLI is resolved from the API workspace. Source
-vars/secrets and local database state are not modified. A real ID
-already in source must agree with the named resource.
-
-Existing CNAMEs at any target hostname block Worker Custom Domains. Inspect and
-remove an obsolete external/Pages DNS setup manually if one exists; these
-scripts will not overwrite an unrelated origin or create a CNAME to work around
-it. The migration below targets the previous Worker architecture in Git.
-
-## Provision and migrate databases
-
-From the repository root:
+From the repository root, after committing the intended changes and relocated
+regenerated Worker types:
 
 ```bash
+npm ci
+npm run cloudflare:login
+npm run deploy:plan
 npm run infra:inspect
-npm run infra:apply
-npm run infra:migrate
-```
-
-Provisioning creates only missing form D1, the two email queues (dead-letter
-first), and a managed Turnstile widget `ama-projects-registration` restricted
-to `projects.associazionesportivaama.org`. Static Workers are created by their
-first deployment. Only the widget's **public site key** is printed; retrieve its
-secret manually in Cloudflare. No secrets are installed or persisted by the
-provisioner.
-
-Database migration runs the strict API gate, takes a Time Travel bookmark before
-each database, applies only committed append-only migrations, then checks the
-remote migration names. It never clears signing keys, copies a local backup
-into production, or runs as an implicit part of deployment. Existing accounts,
-members, cards and accepted form registrations remain in their databases.
-
-An existing queue consumer owned by another Worker is refused. If production
-has older queue infrastructure beyond the Git baseline, review/drain/migrate
-it separately; do not silently take it over or purge queued messages.
-
-## Stage API secrets manually
-
-Use interactive prompts, not secret values in arguments:
-
-```bash
-npm exec --workspace ama-api -- wrangler secret put BETTER_AUTH_SECRET
-npm exec --workspace ama-api -- wrangler secret put ALLOWED_EMAILS
-npm exec --workspace ama-api -- wrangler secret put RESEND_API_KEY
-npm exec --workspace ama-api -- wrangler secret put TURNSTILE_SECRET_KEY
-```
-
-Wrangler may offer to create the first named Worker: confirm **`ama-api` only**.
-The new Worker does not automatically inherit old Worker secrets.
-
-**Reuse the previous management Worker's `BETTER_AUTH_SECRET` exactly.** It
-protects existing signing keys in the preserved database. Do not generate a
-replacement or clear production JWKS. Enter the existing management allowlist,
-reuse the sending key for the verified association mail domain, and use the
-secret for the new production widget. Never deploy `LOCAL_API_ORIGIN`.
-
-Preflight checks secret names, not their values. The operator must ensure the
-correct old auth secret and matching provider/widget credentials were entered.
-Nothing copies values from old Workers or stores them in source/state files.
-
-## First production migration
-
-The previous deployment used `iam-app` on the Gest domain, `projects-site` on
-the project domain, and the `projects-api` route
-`projects.associazionesportivaama.org/api/*`.
-
-A **brief maintenance window is accepted**. After provisioning, migrations and
-secrets are ready:
-
-```bash
+# Schedule a brief maintenance window, then:
 npm run deploy:migrate -- --confirm=maintenance-window
 npm run deploy:smoke
 ```
 
-The release first verifies all apps through Vite+, including API and both static
-Worker deployment dry-runs. It builds the clients with the exact API origin and
-the provisioned widget's public site key; explicit conflicting build overrides
-are rejected. It checks production migration/secret metadata and static outputs.
+Login opens Cloudflare's normal OAuth consent flow. No manual account-ID or
+API-token setup is required. The scripts use supported `wrangler auth token
+--json` / `whoami --json` commands privately, never read credential files, and
+never log/store their output. They discover the account by the exact existing
+management D1 name/ID and pin the same credentials/account for every child CLI.
+Multiple or missing matches stop the operation. An explicitly injected account
+ID/API token remains optional for CI, not a requirement for local deployment.
 
-Then it deploys and smoke-tests the API **before disturbing either old client**.
-For each client in turn, it rechecks ownership, removes only that site's known
-previous API route/domain, uploads the new asset-only Worker with Wrangler, and
-checks the real Custom Domain. The project API stays in place until its own
-site is switched. Wrangler handles the new DNS/certificate directly; there is no
-CNAME or API proxy. Unknown owners/routes stop the operation, never a forced
-reassignment.
+Use a Cloudflare user with access to Workers, routes, D1, queues and Turnstile.
+If login is old or permissions are insufficient, reauthenticate/review access;
+the scripts never silently grant permissions or fall back to a different account.
+Do not paste secrets into chat or use command-line secret values. Existing
+`CLOUDFLARE_API_TOKEN` environment values take precedence over Wrangler login.
 
-The operation records brief progress metadata in
-`.verification/deployment/migration.json`; it is an inspection log, not a
-legacy restoration system. If an upload or certificate check fails after the
-old domain is detached, that site may be unavailable until you repair/redeploy.
-Inspect the log and live routing, then rerun the confirmed migration. Already
-switched sites are accepted and old missing routes are skipped. Mutations are
-never blindly retried and there is no automatic rollback.
+`deploy:plan` is offline. `infra:inspect` only reads metadata and computes a
+Workers domain changeset; the changeset POST does not change DNS. It rejects
+unknown owners, overlapping routes and conflicting DNS origins, including
+CNAMEs, without requiring separate direct DNS API access. These checks remain
+necessary: unattended Wrangler can otherwise overwrite domain conflicts.
 
-Users reload and sign in again. MCP clients reconnect to
-`https://api.associazionesportivaama.org/mcp`. Verify real sign-in/reset/consent,
-MCP and a permitted form submission with Turnstile and asynchronous email.
-There are no redirects that let cached old clients bypass the new validation.
-The sender, CC/Reply-To, duplicate protection and indefinite request storage
-remain unchanged.
+## What the confirmed migration does
 
-## Later releases
+1. **Strict Vite+ verification first.** Runs tests, lint, types, migration checks,
+   both static builds and all Worker dry-runs before any remote mutation.
+2. **Provision missing resources automatically.** Reuses the existing management
+   Worker/D1, creates only missing form D1 and email queues (dead-letter first),
+   and creates or reuses the managed production Turnstile widget.
+3. **Install the matching Turnstile secret automatically.** Reads the managed
+   widget's details and puts only `TURNSTILE_SECRET_KEY` on `iam-app`. The value
+   stays in memory; no secret file, argument, log or deployment state contains it.
+4. **Bookmark and migrate D1.** Takes Time Travel bookmarks and applies only the
+   sealed append-only migrations. No database replacement, auth-key deletion or
+   local backup restoration occurs.
+5. **Build production clients.** Uses the provisioned public site key and exact
+   API origin, checks the outputs and rechecks resource/hostname ownership.
+6. **Begin the client maintenance switch.** Detaches only old Gest's Custom
+   Domain, updates the existing `iam-app` Worker with API-only code and
+   `--keep-vars`, then checks the API. Deploys Gest on its freed domain. Finally,
+   removes only the old project site domain/API route, deploys its static Worker,
+   and checks both sites. The project site stays on its old Worker until its
+   own switch. Short Gest downtime starts before the in-place API upload.
+7. **Record the release.** Checks the final domain/resource state and records
+   all three active deployment IDs and source/build fingerprints, never secrets.
+
+No dashboard resource creation, copying of old auth/email secrets or manual
+Turnstile-key entry is required on the normal path. Missing resources are
+created once and then reused by identity/name; conflicts stop rather than being
+replaced. A repeated provisioning run may create another Worker version with
+the same widget secret; it never rotates the widget key or recreates the widget.
+
+## Resources and preserved authentication
+
+`infra/cloudflare.json` is the reviewed resource contract. Package Wrangler
+configs describe the Worker domains and client assets; the small Cloudflare API
+layer coordinates inspection/provisioning and the one-time routing changes.
+No extra IaC provider/service is needed. `jsonc-parser` reads the JSONC safely.
+
+- **Management D1:** `iam-app`, ID
+  `a3ee1931-5d86-43ca-a129-2689e6e94303`. Never recreate, rename, copy or delete it.
+- **Form D1:** `projects-form-requests`, separate from management data.
+- **Queues:** `projects-form-email-dead`, then `projects-form-email`.
+- **Turnstile:** `ama-projects-registration`, managed, production hostname
+  `projects.associazionesportivaama.org` only, world region/no pre-clearance when
+  created. Development uses a separate widget, not extra production hostnames.
+- **Existing backend secrets:** `BETTER_AUTH_SECRET` and `RESEND_API_KEY` must
+  already exist on `iam-app`. Preflight checks names only; it never retrieves,
+  copies or regenerates either value. Missing values stop before provisioning.
+- **Signup policy:** preserve `ALLOWED_EMAILS`, whether currently a secret or
+  plaintext variable. It is an authentication allowlist, not a Resend recipient
+  restriction. `--keep-vars` preserves existing plaintext bindings; Wrangler
+  preserves secrets automatically. Production must not contain `LOCAL_API_ORIGIN`.
+
+The actual form D1 ID is resolved into ignored
+`api/.wrangler/production/wrangler.json`; source vars/secrets and local data are
+not edited. Main/migration paths are absolute, tsconfig is config-relative,
+and Wrangler runs from the generated config directory using the API workspace
+CLI. A real form ID already configured in source must agree with the resource.
+
+Users keep their existing account IDs and password hashes. They sign in again
+because cookies move to the API host; MCP clients reconnect to
+`https://api.associazionesportivaama.org/mcp`. Existing JWKS/encrypted keys and
+other authentication data stay intact under the original secret. The local
+backup helper's key reset is **not** used for this production migration.
+
+A foreign queue consumer is refused, never overwritten or purged. If production
+has unexpected infrastructure beyond this contract, resolve ownership safely;
+"automatic missing-resource creation" is not permission to replace resources.
+
+## Optional individual stages
+
+The first migration already runs these stages; they are available for a reviewed
+preparation session, not required manual dashboard steps:
 
 ```bash
-npm run deploy
-# Equivalent entry from any package: npm run deploy
-# With a global Vite+ CLI: vp run deploy
+npm run infra:apply    # missing resources + matching Turnstile secret; no app upload
+npm run infra:migrate  # strict API gate, bookmarks + append-only remote migrations
 ```
 
-The same strict Vite+ gate runs, then API upload/smoke, then static Worker
-uploads/smoke. Normal deploy refuses old client domain/route owners: first
-migration requires its explicit confirmation. All three package deploy scripts
-delegate to the root release, so there is no partial unchecked client deploy.
-Internal `deploy:upload` phases require a live root session and matching
-source/build fingerprints.
+Neither runs in verification. Normal later deployment does not implicitly apply
+remote database migrations or rewrite secrets.
 
-Smoke checks cover API health/origin/public keys/MCP discovery/CORS, Gest deep
-links, the project routes and its 404. GET/OPTIONS checks may wait for deployment,
-DNS and TLS propagation, but uploads/routing mutations are not retried. A release
-receipt records the current source/build, public site key, account/zone and all
-three active Worker deployment IDs, never credentials or database contents.
+## Validate and retire
 
-## Retire the old Workers
+After the automatic smoke checks, verify real sign-in/password reset, OAuth
+consent, MCP and one permitted Turnstile form submission through asynchronous
+email delivery. Sender/CC/Reply-To, duplicate prevention and request retention
+remain unchanged. Existing users do not need new passwords.
 
-After verifying real users on the new release:
+Only after those checks:
 
 ```bash
 npm run infra:retire -- --confirm=retire-legacy-workers
 ```
 
-This separate, irreversible cleanup removes only unused Worker scripts
-`iam-app`, `projects-site` and `projects-api` (including their old Worker secrets
-and deployment assets). It requires a matching verified release and checks
-Custom Domain, account-zone route, queue-consumer and service-binding references.
-If any old Worker is still used or cannot be inspected, it stops.
+This irreversible operation removes only unused **`projects-site` and
+`projects-api` Worker scripts**, including their old assets/secrets. It requires
+an exact verified release and checks domain, account-zone route, queue and
+service-binding references. It **never deletes the active `iam-app` Worker**,
+management/form D1, queues, messages or records. The one-time legacy identities
+are isolated in `scripts/cloudflare/migration.mjs`, not application runtime code.
 
-**It never deletes the `iam-app` D1 database**, form D1, queues, messages or
-records, and never touches the three new Workers. Keep the old auth secret in
-your secure store before retirement. The one-time operational identities are
-isolated in `scripts/cloudflare/migration.mjs`, not browser/backend runtime code.
+## Later releases
 
-## Failure recovery and local checks
+```bash
+npm run deploy
+# Same root verified Vite+ release from any package: npm run deploy
+```
 
-Remote mutations are serialized by `.verification/deployment/operation.json`.
-A clean exit releases the lock. After interruption, inspect its PID and remote
-state before removing a stale lock and retrying; never remove a live lock.
-Earlier uploads may have succeeded. Do not fix a deployment by replacing a
-production database, regenerating auth keys, forcing an unknown domain owner,
-purging queues or weakening verification. Code/version rollback is a separate
-Cloudflare operation; this workflow does not rebuild the old mixed API/UI stack.
+Runs strict verification and production builds, then in-place API upload/smoke,
+then static Worker uploads/smoke. All package deploy commands delegate to the
+root, and each internal upload rechecks source/build, the authenticated account
+and live resource/domain conflicts. There is no unchecked partial upload command.
 
-`npm run verify:worktree` checks the local code, infrastructure regression tests,
-all three types/builds and Worker dry-runs, without remote resource changes.
-`npm --workspace gest run assets:dev` and the corresponding project command
-serve built static routing locally on 8788/8789. These production builds target
-the real API and are not authenticated local integration tests; do not widen
-CORS for them. Use root `npm run dev` on 5173/4321/8787 for normal local testing.
+## Failures and local verification
 
-References: [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/),
-[Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/),
-[SPA routing](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/).
+An interrupted operation may have created resources, installed the widget secret
+or uploaded a Worker already. Inspect before retrying; mutations are not blindly
+retried. If an upload fails after old Gest is detached, Gest remains unavailable
+until repaired/redeployed. There is no automatic old-architecture rollback.
+
+Progress is in `.verification/deployment/migration.json`. Remote mutations are
+serialized by `operation.json`; inspect the recorded PID and remote state before
+removing a stale lock. Never remove a live lock, replace a database, purge queues,
+reset auth keys or weaken checks to get a deployment through.
+
+`npm run verify:worktree` runs local checks without remote mutations and skips
+only generated-types commit presence. It is not a release shortcut. Client
+`assets:dev` previews on 8788/8789 test built routing only; keep API CORS strict
+and use normal root dev servers for local authentication.
+
+References: [Wrangler auth token](https://developers.cloudflare.com/changelog/post/2025-12-18-wrangler-auth-token/),
+[Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/),
+[Turnstile widget API](https://developers.cloudflare.com/api/turnstile/widgets/methods/get/),
+[Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/).

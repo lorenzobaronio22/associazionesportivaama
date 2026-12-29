@@ -1,5 +1,57 @@
 // No credential files, OAuth tokens, response bodies or secret values are logged.
+import { wranglerJSON } from "./auth.mjs";
+
 export class Cloudflare {
+  static async connect(
+    infra,
+    { env = process.env, cli = wranglerJSON, fetch = globalThis.fetch } = {},
+  ) {
+    let token = env.CLOUDFLARE_API_TOKEN;
+    if (!token) {
+      const auth = await cli(["auth", "token"], env);
+      if (
+        !["oauth", "api_token"].includes(auth?.type) ||
+        typeof auth.token !== "string" ||
+        !auth.token
+      )
+        throw new Error("Use Wrangler login or an API token; Global API keys are not supported.");
+      token = auth.token;
+    }
+    if (env.CLOUDFLARE_ACCOUNT_ID)
+      return new Cloudflare({
+        env: { CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN: token },
+        fetch,
+      });
+    const user = await cli(["whoami"], env);
+    if (user.loggedIn !== true || !Array.isArray(user.accounts) || !user.accounts.length)
+      throw new Error("Wrangler has no accessible account; run npm run cloudflare:login.");
+    const matches = [];
+    for (const entry of user.accounts) {
+      const candidate = new Cloudflare({
+        env: { CLOUDFLARE_ACCOUNT_ID: entry.id, CLOUDFLARE_API_TOKEN: token },
+        fetch,
+      });
+      const databases = await candidate.list(candidate.accountPath("/d1/database"));
+      if (
+        databases.some(
+          (db) =>
+            db.name === infra.model.api.management_database.name &&
+            db.uuid === infra.model.api.management_database.id,
+        )
+      )
+        matches.push(candidate);
+    }
+    if (matches.length !== 1)
+      throw new Error(
+        "Cannot uniquely identify the account containing the preserved management D1; no resources were changed.",
+      );
+    return matches[0];
+  }
+  deploymentEnv(env = process.env) {
+    // Pin the exact credential/account for every child CLI, including profiles.
+    // This is process memory, never a shell assignment, argument or state file.
+    return { ...env, CLOUDFLARE_ACCOUNT_ID: this.account, CLOUDFLARE_API_TOKEN: this.token };
+  }
   constructor({ env = process.env, fetch = globalThis.fetch } = {}) {
     if (!/^[a-f\d]{32}$/i.test(env.CLOUDFLARE_ACCOUNT_ID ?? ""))
       throw new Error("Set the exact CLOUDFLARE_ACCOUNT_ID for this deployment");

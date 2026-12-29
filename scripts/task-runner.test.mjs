@@ -93,7 +93,7 @@ test("deployment planning retains the existing Cloudflare resource names without
   assert.equal(result.status, 0, result.stderr);
   assert.match(
     result.stdout,
-    /Shared API: Vite\+ \(cd api\/\.wrangler\/production && wrangler deploy --config/,
+    /Shared API: Vite\+ \(cd api\/\.wrangler\/production && wrangler deploy --keep-vars --config/,
   );
   assert.match(result.stdout, /Gest assets: Vite\+ \(cd gest && wrangler deploy\).*ama-gest/);
   assert.match(
@@ -101,6 +101,9 @@ test("deployment planning retains the existing Cloudflare resource names without
     /Project assets: Vite\+ \(cd project && wrangler deploy\).*ama-projects/,
   );
   assert.match(result.stdout, /No CNAME creation/);
+  assert.match(result.stdout, /discovered from Wrangler login/);
+  assert.match(result.stdout, /automatic missing-resource provisioning/);
+  assert.match(result.stdout, /Never deletes active iam-app/);
   assert.doesNotMatch(result.stdout, /wrangler pages|pages\.dev|rollback/);
   for (const directory of ["api", "gest", "project"]) {
     const manifest = JSON.parse(readFileSync(resolve(root, directory, "package.json"), "utf8"));

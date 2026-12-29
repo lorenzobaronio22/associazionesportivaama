@@ -1,24 +1,29 @@
 # Cloudflare infrastructure
 
-`cloudflare.json` declares the current API, asset-only clients and production
-resources. Wrangler configs own Worker Custom Domains and asset fallbacks.
-Never create CNAMEs or reintroduce Pages deployment/legacy proxy/rollback code.
-Only the API has application backend code, D1/queue bindings and secrets.
-Never rename, recreate, copy or delete the existing management D1.
+`cloudflare.json` declares the existing API Worker `iam-app`, asset-only clients
+and production resources. The API npm package remains `ama-api`. Never recreate,
+rename or delete active `iam-app` or its management D1. Update the backend in
+place, preserve auth/Resend secrets and `ALLOWED_EMAILS` via `--keep-vars`, and
+never clear production signing keys or restore a local backup over production.
 
-The root Vite+ release runs strict verification, deploys API first and checks it,
-then uploads the static Workers. First migration is an explicitly confirmed
-maintenance operation: detach only the exact previous client domains/project
-API route immediately before each new client upload. Operational migration
-identities live only in `scripts/cloudflare/migration.mjs`, not runtime clients.
+Use supported Wrangler login/auth metadata commands, capturing their output
+privately in process memory. Never read credential files, print/save tokens or
+secret values, or assume the first account. Discover by the preserved D1 identity
+and pin one authenticated account for all CLIs. Explicit CI credentials remain
+optional. Use Workers domain changesets to reject DNS/ownership conflicts;
+never force reassignment or remove these guards for unattended deployment.
 
-Provisioning, remote D1 migrations and old Worker retirement are separate,
-explicit commands. Keep all tasks uncached and remote mutations serialized.
-Retirement requires confirmation, a matching verified release and checks for
-remaining domain, route, queue and service references. Never delete D1, queues,
-messages or records. Never copy Worker secrets or put credentials in state
-files. Preserve the original auth secret for existing signing keys.
+Root Vite+ first migration requires maintenance confirmation. Strict verification
+must pass before remote mutation. IaC creates/reuses form D1, queues and managed
+Turnstile, and installs only that widget's matching secret directly, never via
+secret files/arguments/logs. Existing auth/email secrets are never retrieved or
+copied. Apply bookmarked append-only migrations, build production clients,
+free only old Gest's domain before the in-place API upload, check API, then
+upload Gest and switch the project site. Normal releases never implicitly
+migrate databases. Do not add Pages, CNAMEs, legacy redirects or rollback layers.
 
-No remote operation runs without the user's confirmation. Inspect partial
-failures and interrupted locks before retrying; never blindly retry mutations
-or silently force reassignment of an unexpected hostname owner.
+Remote mutations stay serialized and uncached. Inspect partial failures/locks
+before retrying; no blind mutation retries. Old Worker retirement is separately
+confirmed and reference/receipt checked: only projects-site/projects-api,
+never active iam-app, D1, queues, messages or data. No remote operation, commit,
+push or deployment without the user's authorization.

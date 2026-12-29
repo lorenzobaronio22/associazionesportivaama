@@ -22,6 +22,8 @@ import {
 } from "./cloudflare/config.mjs";
 import { acquireLock } from "./cloudflare/lock.mjs";
 import { wranglerCommand } from "./cloudflare/commands.mjs";
+import { provision, migrateDatabases } from "./cloudflare/provision.mjs";
+import { inventory } from "./cloudflare/inventory.mjs";
 import { provisionPlan, validateInventory } from "./cloudflare/inventory.mjs";
 import {
   activeRelease,
@@ -63,21 +65,7 @@ function state(ready = false, legacy = false) {
       service: legacy && worker.directory !== "api" ? layout.owners[worker.hostname] : worker.name,
     })),
     routes: legacy ? [{ id: "old-route", ...layout.routes[0] }] : [],
-    dns: Object.fromEntries(
-      workers.map((worker) => [
-        worker.hostname,
-        [
-          {
-            id: `${worker.name}-dns`,
-            name: worker.hostname,
-            type: "AAAA",
-            content: "100::",
-            proxied: true,
-            ttl: 1,
-          },
-        ],
-      ]),
-    ),
+    conflicts: [],
   };
 }
 function client(fetch) {
@@ -176,9 +164,9 @@ for (const [name, change, message] of [
   [
     "API DNS hijacking",
     (s) => {
-      s.domains = s.domains.slice(1);
+      s.conflicts.push({ hostname: infra.model.api.hostname });
     },
-    /Unrecognized DNS/,
+    /Conflicting existing DNS/,
   ],
   [
     "client Worker ownership",
@@ -190,9 +178,9 @@ for (const [name, change, message] of [
   [
     "CNAME at a Worker hostname",
     (s) => {
-      s.dns[infra.model.clients[0].hostname][0].type = "CNAME";
+      s.conflicts.push({ hostname: infra.model.clients[0].hostname });
     },
-    /CNAME blocks/,
+    /including CNAME/,
   ],
   [
     "broad wildcard Worker route",
@@ -356,7 +344,7 @@ test("invalid accounts, missing tokens, redirects and invalid API paths fail clo
 
 test("missing Worker secrets produce names and instructions only", async () => {
   const cf = { accountPath: (p) => p, get: async () => [] };
-  await assert.rejects(checkSecrets(cf, infra), /BETTER_AUTH_SECRET.*ALLOWED_EMAILS/);
+  await assert.rejects(checkSecrets(cf, infra), /BETTER_AUTH_SECRET.*RESEND_API_KEY/);
 });
 
 test("production schema preflight reads migration names only, not registration/member data", async () => {
@@ -386,7 +374,7 @@ test("production schema preflight reads migration names only, not registration/m
 test("retirement receipts require the current account, source, widget and all three Worker versions", () => {
   const current = state(true);
   const deployments = {
-    "ama-api": "api-version",
+    "iam-app": "api-version",
     "ama-gest": "gest-version",
     "ama-projects": "project-version",
   };
@@ -421,7 +409,7 @@ test("active release metadata uses Worker deployments for all three applications
     },
   };
   assert.deepEqual(await activeRelease(cf, infra), {
-    "ama-api": "ama-api",
+    "iam-app": "iam-app",
     "ama-gest": "ama-gest",
     "ama-projects": "ama-projects",
   });
@@ -505,7 +493,7 @@ test("one-time migration detaches only each client's own old routes/domains and 
   await detachForMigration(cf, infra, ZONE, infra.model.clients[1]);
   assert.equal(cf.current.routes.length, 0);
   assert.equal(cf.current.domains.length, 1, "The new API domain is untouched");
-  assert.equal(cf.current.domains[0].service, "ama-api");
+  assert.equal(cf.current.domains[0].service, "iam-app");
   assert.deepEqual(cf.current.databases, current.databases);
   const writes = cf.mutations.length;
   for (const app of infra.model.clients) await detachForMigration(cf, infra, ZONE, app);
@@ -544,7 +532,7 @@ test("retirement removes only old Worker scripts, never databases, queues or new
   const plan = await retirementPlan(cf, infra, current);
   assert.deepEqual(
     plan.map((step) => step.args),
-    ["iam-app", "projects-site", "projects-api"].map((name) => ["delete", name]),
+    ["projects-site", "projects-api"].map((name) => ["delete", name]),
   );
   assert.equal(cf.mutations.length, 0, "Planning does not delete anything");
 });
@@ -552,7 +540,7 @@ test("retirement removes only old Worker scripts, never databases, queues or new
 test("retirement blocks any remaining domain, zone route, queue or service reference", async () => {
   const current = state(true);
   const domain = new RoutingCloudflare(current);
-  domain.current.domains.push({ hostname: "other.example", service: "iam-app" });
+  domain.current.domains.push({ hostname: "other.example", service: "projects-site" });
   await assert.rejects(retirementPlan(domain, infra, domain.current), /Custom Domain/);
   const route = new RoutingCloudflare(current);
   route.current.routes.push({ pattern: "other.example/*", script: "projects-api" });
@@ -563,7 +551,7 @@ test("retirement blocks any remaining domain, zone route, queue or service refer
     path.endsWith("/consumers") ? [{ script_name: "projects-api" }] : list(path);
   await assert.rejects(retirementPlan(queue, infra, queue.current), /queue consumer/);
   const binding = new RoutingCloudflare(current);
-  binding.get = async () => ({ bindings: [{ type: "service", service: "iam-app" }] });
+  binding.get = async () => ({ bindings: [{ type: "service", service: "projects-api" }] });
   await assert.rejects(retirementPlan(binding, infra, binding.current), /service binding/);
 });
 

@@ -20,6 +20,10 @@ Deployment is the root verified Vite+ workflow. The clients are asset-only
 Workers, not part of this API bundle. Read `../infra/README.md`; never bind static
 assets here, create CNAMEs, copy secrets or clear production auth keys. The
 management D1 ID and old auth secret must be preserved through first migration.
+The Cloudflare Worker remains `iam-app` (npm package `ama-api`); update it in
+place with `--keep-vars`, never recreate it. Confirmed first migration includes
+automatic missing-resource provisioning and matching Turnstile secret installation.
+Only old project Workers may be retired; no manual auth secret transfer or key reset.
 
 After editing Worker bindings, run `npm run types` and commit the generated
 `worker-configuration.d.ts` alongside the config change. Do not edit generated

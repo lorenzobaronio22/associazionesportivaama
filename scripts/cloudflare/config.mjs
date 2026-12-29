@@ -27,7 +27,8 @@ export function loadInfrastructure(root = ROOT) {
   if (model.version !== 1 || model.zone !== "associazionesportivaama.org")
     throw new Error("Unrecognized production infrastructure contract");
   if (
-    model.api.name !== "ama-api" ||
+    model.api.name !== "iam-app" ||
+    model.api.package !== "ama-api" ||
     model.api.hostname !== `api.${model.zone}` ||
     model.api.directory !== "api"
   )
@@ -122,14 +123,11 @@ export function loadInfrastructure(root = ROOT) {
     );
   if (
     JSON.stringify(model.api.required_secrets) !==
-    JSON.stringify([
-      "BETTER_AUTH_SECRET",
-      "ALLOWED_EMAILS",
-      "RESEND_API_KEY",
-      "TURNSTILE_SECRET_KEY",
-    ])
+    JSON.stringify(["BETTER_AUTH_SECRET", "RESEND_API_KEY", "TURNSTILE_SECRET_KEY"])
   )
     throw new Error("Required production secret names must not be weakened");
+  if (JSON.stringify(model.api.preserved_variables) !== JSON.stringify(["ALLOWED_EMAILS"]))
+    throw new Error("Preserve the existing management signup policy");
   if (Object.hasOwn(api.vars ?? {}, "LOCAL_API_ORIGIN"))
     throw new Error("LOCAL_API_ORIGIN must never be deployed");
   return { model, api, root };

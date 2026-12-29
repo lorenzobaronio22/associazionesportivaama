@@ -21,6 +21,7 @@
     "lint": "vp run --filter ama-api --filter gest lint",
     "format": "vp fmt",
     "format:check": "vp fmt --check",
+    "cloudflare:login": "vp exec wrangler login",
     "deploy": "node scripts/deploy.mjs",
     "deploy:plan": "node scripts/deploy.mjs --plan",
     "deploy:migrate": "node scripts/deploy.mjs --migrate",

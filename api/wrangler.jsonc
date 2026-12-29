@@ -1,12 +1,12 @@
-// One API Worker for IAM, MCP and the public project forms.
-// APP_URL and EMAIL_FROM are set to the API origin and existing Resend sender
-// in src/index.ts. Copy the existing IAM allowlist into this Worker's
-// ALLOWED_EMAILS secret; no allowlist fails closed. Put BETTER_AUTH_SECRET,
-// RESEND_API_KEY and TURNSTILE_SECRET_KEY into this Worker's secrets.
+// Update the existing iam-app Worker in place; the source package stays api/.
+// Root deployment preserves existing secrets and vars with --keep-vars.
+// Never recreate BETTER_AUTH_SECRET or clear production signing keys.
+// IaC creates/reuses Turnstile and installs its matching secret automatically.
+// APP_URL and EMAIL_FROM are overridden by src/index.ts for the API origin.
 // Never commit credentials or a .dev.vars file.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "ama-api",
+  "name": "iam-app",
   "main": "./src/index.ts",
   "compatibility_date": "2026-11-28",
   "compatibility_flags": ["nodejs_compat"],

@@ -4,9 +4,9 @@ import { routeMatchesHost } from "./inventory.mjs";
 export function legacyLayout(infra) {
   const [gest, project] = infra.model.clients;
   return {
-    owners: { [gest.hostname]: "iam-app", [project.hostname]: "projects-site" },
+    owners: { [gest.hostname]: infra.model.api.name, [project.hostname]: "projects-site" },
     routes: [{ pattern: `${project.hostname}/api/*`, script: "projects-api" }],
-    names: ["iam-app", "projects-site", "projects-api"],
+    names: ["projects-site", "projects-api"],
   };
 }
 export async function detachForMigration(cf, infra, zone, client) {

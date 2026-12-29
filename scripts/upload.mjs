@@ -13,6 +13,10 @@ import {
   sourceFingerprint,
 } from "./cloudflare/config.mjs";
 import { wranglerCommand } from "./cloudflare/commands.mjs";
+import { Cloudflare } from "./cloudflare/client.mjs";
+import { inventory, validateInventory } from "./cloudflare/inventory.mjs";
+import { legacyLayout } from "./cloudflare/migration.mjs";
+import { checkSecrets } from "./cloudflare/release.mjs";
 
 const directory = process.argv[2];
 try {
@@ -31,14 +35,30 @@ try {
   )
     throw new Error("The verified upload session is stale or does not authorize this phase");
   process.kill(ticket.parent, 0);
+  if (!process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_ACCOUNT_ID !== ticket.account)
+    throw new Error("The upload must use the root release's verified Wrangler account/session");
   const infra = loadInfrastructure();
+  const cf = await Cloudflare.connect(infra);
+  const state = validateInventory(
+    infra,
+    await inventory(cf, infra),
+    ticket.migrate ? legacyLayout(infra) : undefined,
+  );
+  if (
+    state.databases.find((db) => db.name === infra.model.api.requests_database)?.uuid !==
+      ticket.database ||
+    state.widgets.find((widget) => widget.name === infra.model.turnstile.name)?.sitekey !==
+      ticket.sitekey
+  )
+    throw new Error("Resource identity changed before upload; no domain overwrite is allowed");
+  await checkSecrets(cf, infra);
   const cwd = resolve(ROOT, directory);
   let args;
   if (directory === "api") {
     const config = JSON.parse(readFileSync(PRODUCTION_CONFIG, "utf8"));
     if (JSON.stringify(config) !== JSON.stringify(resolvedConfig(infra, ticket.database)))
       throw new Error("The resolved production Worker configuration changed after verification");
-    args = ["deploy", "--config", PRODUCTION_CONFIG];
+    args = ["deploy", "--keep-vars", "--config", PRODUCTION_CONFIG];
   } else {
     if (!infra.model.clients.some((client) => client.directory === directory))
       throw new Error("Unknown static Worker upload target");

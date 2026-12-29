@@ -38,22 +38,27 @@ Domains manage DNS/certificates; no CNAMEs are created.
 The management D1 remains named `iam-app` with its existing ID. Form D1 is
 created/reused separately; its real ID is resolved into an ignored production
 Wrangler config, without changing source vars/secrets or local state.
-Provisioning and remote migrations are separate explicit root stages, with
-Time Travel bookmarks and append-only migrations. Never replace the management
+The confirmed first migration automatically provisions missing resources and
+applies bookmarked append-only migrations; optional separate preparation commands
+remain available. Normal releases do not implicitly migrate remote D1. Never replace the management
 database, restore a local backup over production or clear production signing keys.
 
-The new Worker `ama-api` must receive its own secrets. **Reuse the former
-management Worker's `BETTER_AUTH_SECRET` exactly**, and manually stage the
-existing allowlist, verified sending credential and production widget secret.
-Missing/incorrect allowlists must not silently open signup. The sender stays
+The API updates the **existing `iam-app` Worker**; the npm package is still
+`ama-api`. Wrangler login/account discovery replace manual token setup. Existing
+auth/Resend secrets remain on that Worker, and `--keep-vars` preserves the signup
+binding. IaC creates/reuses Turnstile and installs its matching secret without
+printing/saving it. Missing auth/email/signup bindings stop the operation. The sender stays
 `IAM <no-reply@mail.associazionesportivaama.org>`; email/consent/idempotency and
-indefinite registration storage are unchanged. No secrets are copied by IaC.
+indefinite registration storage are unchanged. No existing auth/email secret is
+retrieved or copied, and no production JWKS is cleared.
 
 First migration uses the confirmed maintenance command. It detaches only the
-known old client domains/project API route before each static Worker upload.
+known old Gest domain before the in-place API upload, then deploys Gest; the
+project domain/API route are removed only before that site's upload.
 Users reload/sign in again and MCP clients reconnect to the new API `/mcp`.
-Unused old Worker scripts can then be retired through a separately confirmed
-reference-checked operation; D1, queues and all data remain intact.
+Only the unused `projects-site`/`projects-api` scripts can then be retired through
+a separately confirmed reference-checked operation. Active `iam-app`, D1,
+queues, account credentials and all data remain intact.
 
 Production CORS permits credentialed management calls only from the exact Gest
 origin, and project form calls only from the exact projects origin. Cookies

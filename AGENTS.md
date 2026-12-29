@@ -25,9 +25,13 @@ package-local lockfiles or replace Astro/Wrangler with bare Vite commands.
 Deployment: read `infra/AGENTS.md` and `infra/README.md`. All three Workers use
 Wrangler Custom Domains, never CNAMEs. Only the API has backend code/bindings;
 clients have assets-only configs. Root `deploy` runs the strict Vite+ gate and
-uploads API first. First migration requires `deploy:migrate` and the maintenance
-confirmation. Remote provisioning, database migrations and legacy retirement
-are separate explicit operations, never verification side effects. Do not add
+updates existing `iam-app` in place and preserves its auth/email/signup bindings.
+Wrangler login supplies credentials and account discovery. First migration
+requires `deploy:migrate` and maintenance confirmation: after strict verification
+it provisions missing resources, installs only the managed Turnstile secret,
+applies bookmarked migrations, frees old Gest before API upload, then switches
+both static clients. These are never verification side effects. Retirement is
+separate and deletes only unused project Workers, never active `iam-app`. Do not add
 Pages setup, legacy redirects or rollback compatibility code.
 
 General rules for the whole repository:
@@ -35,4 +39,4 @@ General rules for the whole repository:
 - Do not edit `wrangler.jsonc` vars or secrets; never commit `.dev.vars` or
   `.env`.
 - Do not add a dependency without saying why in the change description.
-- Do not commit, push or deploy unless the person asked for it.
+- Do not deploy unless the person asked for it.

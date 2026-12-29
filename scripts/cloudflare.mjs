@@ -12,17 +12,12 @@ import {
   writeProductionConfig,
 } from "./cloudflare/config.mjs";
 import { inventory, provisionPlan, validateInventory } from "./cloudflare/inventory.mjs";
-import {
-  activeRelease,
-  checkMigrations,
-  smokeAPI,
-  smokeClients,
-  validateReceipt,
-} from "./cloudflare/release.mjs";
+import { activeRelease, smokeAPI, smokeClients, validateReceipt } from "./cloudflare/release.mjs";
 import { legacyLayout, retirementPlan } from "./cloudflare/migration.mjs";
 import { acquireLock } from "./cloudflare/lock.mjs";
 import { wranglerCommand } from "./cloudflare/commands.mjs";
 import { resolveLocalBin } from "./local-bin.mjs";
+import { provision, migrateDatabases } from "./cloudflare/provision.mjs";
 
 export const RECEIPT = resolve(STATE, "release.json");
 export function store(path, value) {
@@ -58,7 +53,9 @@ export function runWrangler(step, env = process.env) {
 }
 export function printPlan(infra) {
   const { model } = infra;
-  console.log(`Account: explicit CLOUDFLARE_ACCOUNT_ID; zone: ${model.zone}`);
+  console.log(
+    `Account: discovered from Wrangler login and preserved management D1; zone: ${model.zone}`,
+  );
   console.log(
     `PRESERVE management D1 ${model.api.management_database.name} (${model.api.management_database.id}); never recreate/copy it.`,
   );
@@ -72,10 +69,10 @@ export function printPlan(infra) {
     "infra:migrate: strict API checks, Time Travel bookmarks, append-only remote D1 migrations; never part of deploy/verify.",
   );
   console.log(
-    `Manually stage ${model.api.required_secrets.join(", ")} on ${model.api.name}; reuse the previous auth secret exactly.`,
+    `Update existing ${model.api.name} in place with --keep-vars; preserve auth/Resend secrets and ALLOWED_EMAILS. IaC installs the managed Turnstile secret without logging it.`,
   );
   console.log(
-    `Shared API: Vite+ (cd api/.wrangler/production && wrangler deploy --config wrangler.json) -> ${model.api.hostname}`,
+    `Shared API: Vite+ (cd api/.wrangler/production && wrangler deploy --keep-vars --config wrangler.json) -> ${model.api.hostname}`,
   );
   for (const client of model.clients)
     console.log(
@@ -86,10 +83,10 @@ export function printPlan(infra) {
   );
   console.log("deploy: strict Vite+ verify -> API upload/smoke -> static Worker uploads/smoke.");
   console.log(
-    "deploy:migrate: additionally detach only the known previous routes/domains, immediately before each client upload. Requires an explicitly confirmed maintenance window.",
+    "deploy:migrate: strict verify, automatic missing-resource provisioning and bookmarked migrations; detach old Gest before the in-place API upload, then switch both static clients. Requires a confirmed maintenance window.",
   );
   console.log(
-    "infra:retire: separately confirmed removal of the three unused old Worker scripts after reference checks. Never deletes D1, queues or messages.",
+    "infra:retire: separately confirmed removal of projects-site/projects-api after reference checks. Never deletes active iam-app, D1, queues or messages.",
   );
 }
 export async function prepare(cf, infra, { permitLegacy = false } = {}) {
@@ -127,7 +124,9 @@ export async function main(argv = process.argv.slice(2)) {
     throw new Error(
       "Worker retirement requires --confirm=retire-legacy-workers after verifying the new release and reviewing all legacy references",
     );
-  const cf = new Cloudflare();
+  if (["provision", "migrate"].includes(command))
+    runVP(["run", "--filter", infra.model.api.package, "verify"]);
+  const cf = await Cloudflare.connect(infra);
   const unlock = ["provision", "migrate", "retire"].includes(command)
     ? acquireLock(command)
     : () => {};
@@ -155,7 +154,7 @@ export async function main(argv = process.argv.slice(2)) {
       const widget = state.widgets.find((widget) => widget.name === infra.model.turnstile.name);
       if (widget)
         console.log(
-          `Production Turnstile public site key: ${widget.sitekey}; retrieve its secret manually in Cloudflare.`,
+          `Production Turnstile public site key: ${widget.sitekey}; IaC installs the matching secret.`,
         );
       for (const worker of [infra.model.api, ...infra.model.clients])
         console.log(
@@ -164,37 +163,16 @@ export async function main(argv = process.argv.slice(2)) {
       return;
     }
     if (command === "provision") {
-      for (const step of provisionPlan(infra, state)) {
-        if (step.widget) {
-          const widget = await cf.mutate(
-            "POST",
-            cf.accountPath("/challenges/widgets"),
-            step.widget,
-          );
-          console.log(
-            `Created Turnstile; public site key: ${widget.sitekey}. Retrieve and stage its secret manually; it was not saved or logged.`,
-          );
-        } else runWrangler(step);
-      }
-      await prepare(cf, infra, { permitLegacy: true });
+      await provision(cf, infra, runWrangler);
       console.log(
-        "Infrastructure ready. No remote migrations, Worker secrets, deployments or routing were changed.",
+        "Missing infrastructure ready; matching Turnstile secret installed. Existing auth/Resend secrets, databases and domains preserved; no app upload or D1 migration.",
       );
       return;
     }
     if (command === "migrate") {
       const { database } = await prepare(cf, infra, { permitLegacy: true });
-      runVP(["run", "--filter", infra.model.api.name, "verify"]);
-      const config = ["--config", "./.wrangler/production/wrangler.json"];
-      for (const name of [infra.model.api.management_database.name, database.name]) {
-        runWrangler({ directory: "api", args: ["d1", "time-travel", "info", name, ...config] });
-        runWrangler({
-          directory: "api",
-          args: ["d1", "migrations", "apply", name, "--remote", "--force", ...config],
-        });
-      }
-      await checkMigrations(cf, infra, database.uuid);
-      console.log("Remote migrations verified; no deployment or routing changes.");
+      await migrateDatabases(cf, infra, database, runWrangler);
+      console.log("Remote migrations verified; no app upload or routing changes.");
       return;
     }
     if (command === "smoke") {
@@ -207,7 +185,7 @@ export async function main(argv = process.argv.slice(2)) {
     await smokeAPI(infra);
     await smokeClients(infra);
     const plan = await retirementPlan(cf, infra, state);
-    for (const step of plan) runWrangler(step);
+    for (const step of plan) runWrangler(step, cf.deploymentEnv());
     console.log(
       "Unused old Workers retired. Management/form databases, queues and messages were retained.",
     );

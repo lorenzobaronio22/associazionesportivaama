@@ -3,7 +3,8 @@
   "zone": "associazionesportivaama.org",
   "api": {
     "directory": "api",
-    "name": "ama-api",
+    "name": "iam-app",
+    "package": "ama-api",
     "hostname": "api.associazionesportivaama.org",
     "management_database": {
       "name": "iam-app",
@@ -11,12 +12,8 @@
     },
     "requests_database": "projects-form-requests",
     "queues": ["projects-form-email-dead", "projects-form-email"],
-    "required_secrets": [
-      "BETTER_AUTH_SECRET",
-      "ALLOWED_EMAILS",
-      "RESEND_API_KEY",
-      "TURNSTILE_SECRET_KEY"
-    ]
+    "preserved_variables": ["ALLOWED_EMAILS"],
+    "required_secrets": ["BETTER_AUTH_SECRET", "RESEND_API_KEY", "TURNSTILE_SECRET_KEY"]
   },
   "clients": [
     { "directory": "gest", "name": "ama-gest", "hostname": "gest.associazionesportivaama.org" },

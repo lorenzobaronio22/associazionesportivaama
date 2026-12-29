@@ -41,19 +41,41 @@ export function validateBuild(infra, env = process.env) {
           `${client.directory}: remove backend bundles and retired static deployment artifacts`,
         );
 }
-export async function checkSecrets(cf, infra) {
+export async function checkSecrets(cf, infra, { requireTurnstile = true } = {}) {
   const secrets = await cf.get(cf.accountPath(`/workers/scripts/${infra.model.api.name}/secrets`), {
     allow404: true,
   });
-  const names = new Set((secrets ?? []).map((secret) => secret.name));
-  const missing = infra.model.api.required_secrets.filter((name) => !names.has(name));
+  const names = new Set(
+    (secrets ?? []).filter((secret) => secret.type === "secret_text").map((secret) => secret.name),
+  );
+  const missing = infra.model.api.required_secrets.filter(
+    (name) => (requireTurnstile || name !== "TURNSTILE_SECRET_KEY") && !names.has(name),
+  );
   if (missing.length)
     throw new Error(
-      `Set these secrets on ${infra.model.api.name} before deploying: ${missing.join(", ")}. The existing BETTER_AUTH_SECRET must be reused, never regenerated.`,
+      `Missing preserved Worker secrets: ${missing.join(", ")}. Stop: never recreate BETTER_AUTH_SECRET or invent a Resend credential; IaC installs Turnstile.`,
     );
   const settings = await cf.get(
     cf.accountPath(`/workers/scripts/${infra.model.api.name}/settings`),
   );
+  const db = (settings.bindings ?? []).find(
+    (binding) => binding.name === "DB" && binding.type === "d1",
+  );
+  if (db?.id !== infra.model.api.management_database.id)
+    throw new Error(
+      "The existing Worker's management D1 binding does not match; never replace user credentials with another database.",
+    );
+  for (const name of infra.model.api.preserved_variables) {
+    if (
+      !names.has(name) &&
+      !(settings.bindings ?? []).some(
+        (binding) => binding.name === name && binding.type === "plain_text",
+      )
+    )
+      throw new Error(
+        `The existing ${name} signup binding is missing; do not change authentication policy automatically.`,
+      );
+  }
   if ((settings.bindings ?? []).some((binding) => binding.name === "LOCAL_API_ORIGIN"))
     throw new Error("Remove the development-only LOCAL_API_ORIGIN binding from production");
 }
