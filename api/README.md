@@ -52,6 +52,16 @@ cleared only in the local copy, never production. SQL and SQLite backups work.
 Migrations live in `drizzle/migrations` and are append-only; `form_requests` is
 migration `0008_form_requests.sql`.
 
+## Observability
+
+Production uses built-in Workers Logs and Traces on the free plan, configured in
+`cloudflare.config.ts` with full sampling and query-string redaction. Every
+request is a span in `src/index.ts`; form, Turnstile, D1 and queue work add
+custom spans. W3C `traceparent` travels in queue message bodies and outbound
+requests, and structured JSON logs carry `trace_id`, `span_id` and
+`parent_span_id` so one request can be followed across the queue. See
+`docs/observability.md` for the span map, privacy rules and investigation steps.
+
 ## Deployment
 
 Read **`../infra/README.md`**. Root deployment verifies all apps, builds,

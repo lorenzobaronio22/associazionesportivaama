@@ -5,6 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { getAuth, mcpResource } from "./auth";
 import { createDb } from "./db";
 import { DomainError } from "./domain/errors";
+import { activeTrace, errorName, log, optionalTracing } from "../src/observability";
 import { buildServer } from "./mcp/server";
 import { auditRoutes } from "./routes/audit";
 import { catalogRoutes } from "./routes/catalog";
@@ -62,9 +63,21 @@ function httpExceptionMessage(error: HTTPException): string {
   return STATUS_MESSAGES[error.status] ?? (error.status >= 500 ? INTERNAL_ERROR_MESSAGE : "Richiesta non riuscita.");
 }
 
+function requestTracing(c: Context<AppContext>): Tracing | undefined {
+  return optionalTracing(() => (c.executionCtx as unknown as { tracing?: Tracing }).tracing);
+}
+
 /** Every failure answers JSON `{ message }`, so no `/api` client falls back to text. */
 export const onError: ErrorHandler<AppContext> = (error, c) => {
+  const tracing = requestTracing(c);
   if (error instanceof HTTPException) {
+    if (error.status >= 500) {
+      log("error", "http.request.error", {
+        ...activeTrace(tracing),
+        http_status: error.status,
+        error_name: errorName(error),
+      });
+    }
     // A handler may have built its own body; `getResponse()` would render a
     // bare exception as plain text, so only the no-`res` case is rebuilt.
     if (error.res) return error.getResponse();
@@ -77,6 +90,11 @@ export const onError: ErrorHandler<AppContext> = (error, c) => {
     return c.json({ message: error.message }, domainStatus(error));
   }
 
+  log("error", "http.request.error", {
+    ...activeTrace(tracing),
+    http_status: 500,
+    error_name: errorName(error),
+  });
   // Never echo the thrown text: it can carry SQL, table names or user data.
   return c.json({ message: INTERNAL_ERROR_MESSAGE }, 500);
 };
@@ -147,7 +165,7 @@ app.onError(onError);
 
 app.use("/api/*", async (c, next) => {
   c.set("db", createDb(c.env));
-  c.set("auth", getAuth(c.env, c.req.raw, backgroundTasks(c)));
+  c.set("auth", getAuth(c.env, c.req.raw, backgroundTasks(c), requestTracing(c)));
   await next();
 });
 
@@ -187,7 +205,7 @@ app.all("/api/*", notFound);
  * there.
  */
 app.get("/.well-known/*", async (c) => {
-  const auth = getAuth(c.env, c.req.raw);
+  const auth = getAuth(c.env, c.req.raw, undefined, requestTracing(c));
   const direct = await auth.handler(c.req.raw);
   if (direct.status !== 404) return direct;
 
@@ -197,7 +215,7 @@ app.get("/.well-known/*", async (c) => {
 });
 
 async function handleMcpPost(c: Context<AppContext>) {
-  const auth = getAuth(c.env, c.req.raw);
+  const auth = getAuth(c.env, c.req.raw, undefined, requestTracing(c));
 
   const handle = requireMcpAuth(
     auth,
