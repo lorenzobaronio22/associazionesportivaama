@@ -28,7 +28,7 @@ export function mcpResource(env: Env): string {
 /** Hands a task to the runtime so it can finish after the response is sent. */
 export type BackgroundTask = (task: Promise<unknown>) => void;
 
-export function createAuth(env: Env, background?: BackgroundTask) {
+export function createAuth(env: Env, background?: BackgroundTask, tracing?: Tracing) {
   const db = createDb(env);
 
   return betterAuth({
@@ -52,7 +52,7 @@ export function createAuth(env: Env, background?: BackgroundTask) {
       sendResetPassword: async ({ user, url }) => {
         // The reply must look identical whether or not the address exists, and
         // waiting for the mail would make the two cases take different times.
-        const task = sendEmail(env, { to: user.email, ...resetPasswordEmail(url) });
+        const task = sendEmail(env, { to: user.email, ...resetPasswordEmail(url) }, tracing);
         if (background) background(task);
         else await task;
       },
@@ -115,11 +115,11 @@ export type Auth = ReturnType<typeof createAuth>;
  */
 const perRequest = new WeakMap<Request, Auth>();
 
-export function getAuth(env: Env, request: Request, background?: BackgroundTask): Auth {
+export function getAuth(env: Env, request: Request, background?: BackgroundTask, tracing?: Tracing): Auth {
   const existing = perRequest.get(request);
   if (existing) return existing;
 
-  const auth = createAuth(env, background);
+  const auth = createAuth(env, background, tracing);
   perRequest.set(request, auth);
   return auth;
 }

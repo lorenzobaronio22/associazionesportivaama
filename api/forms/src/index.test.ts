@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import worker from "./index";
 import { TURNSTILE_TEST_SECRET } from "../../src/local";
+import { parseTraceparent } from "../../src/observability";
 
 const SITE = "https://projects.associazionesportivaama.org";
 const FORM = "https://api.associazionesportivaama.org/api/forms/trasformazioni-in-movimento";
@@ -9,7 +10,7 @@ const VALID = { nome: "Giulia", email: "Giulia@Example.com", citta: "Modena", pr
 
 type Row = { id: string; project: string; email: string; name: string; city: string | null; news_opt_in: number; status: string; accepted_at: string; last_enqueued_at: string | null; provider_id?: string };
 let rows: Row[];
-let queue: { id: string }[];
+let queue: { id: string; traceparent?: string }[];
 let enqueueFails: boolean;
 let rateAllowed: boolean;
 let providerCalls: Array<{ headers: Headers; body: Record<string, unknown> }>;
@@ -266,6 +267,92 @@ describe("queued delivery", () => {
     await postForm();
     await consume("ama-form-email-dead");
     expect(rows[0].status).toBe("needs_review");
+  });
+});
+
+function fakeTracing() {
+  const spans: Array<{
+    name: string;
+    context: { traceId: string; spanId: string; traceFlags: number };
+    links: Array<{ context: { traceId: string; spanId: string; traceFlags: number } }>;
+  }> = [];
+  let active: object | undefined;
+  let sequence = 10;
+  const makeSpan = (name: string) => {
+    const context = { traceId: "a".repeat(32), spanId: sequence.toString(16).padStart(16, "0"), traceFlags: 1 };
+    sequence += 1;
+    const record = { name, context, links: [] as Array<{ context: typeof context }> };
+    spans.push(record);
+    const span = {
+      spanContext: () => context,
+      setAttribute: () => span,
+      setAttributes: () => span,
+      recordException: () => {},
+      setStatus: () => span,
+      updateName: () => span,
+      addLink: (link: { context: typeof context }) => {
+        record.links.push(link);
+        return span;
+      },
+      addLinks: () => span,
+      end: () => {},
+      isTraced: true,
+    };
+    return { span, record };
+  };
+  const tracing = {
+    enterSpan: async (name: string, callback: (...args: unknown[]) => unknown, ...args: unknown[]) => {
+      const { span } = makeSpan(name);
+      const previous = active;
+      active = span;
+      try {
+        return await callback(span, ...args);
+      } finally {
+        active = previous;
+      }
+    },
+    startSpan: (name: string) => makeSpan(name).span,
+    getActiveSpan: () => active,
+    withActiveSpan: (_span: object, callback: (...args: unknown[]) => unknown, ...args: unknown[]) => callback(...args),
+  };
+  return { tracing: tracing as unknown as Tracing, spans };
+}
+
+describe("distributed tracing", () => {
+  it("propagates one trace through the queue message, consumer link and provider request", async () => {
+    const { tracing, spans } = fakeTracing();
+    const ctx = { tracing } as unknown as ExecutionContext;
+    const headers = {
+      "content-type": "application/x-www-form-urlencoded",
+      "cf-connecting-ip": "192.0.2.1",
+      origin: SITE,
+    };
+    const res = await worker.fetch(
+      new Request(FORM, { method: "POST", headers, body: new URLSearchParams(VALID) }),
+      env,
+      ctx,
+    );
+    expect(res.status).toBe(303);
+    expect(queue).toHaveLength(1);
+    const parent = parseTraceparent(queue[0].traceparent);
+    expect(parent).not.toBeNull();
+    const publish = spans.find((span) => span.name === "queue.publish");
+    expect(publish?.context.spanId).toBe(parent?.spanId);
+
+    const ack = vi.fn();
+    const retry = vi.fn();
+    const msg = { body: { id: queue[0].id, traceparent: queue[0].traceparent }, ack, retry };
+    await worker.queue(
+      { queue: "ama-form-email", messages: [msg] } as unknown as MessageBatch<{ id: string; traceparent?: string }>,
+      env,
+      ctx,
+    );
+    expect(ack).toHaveBeenCalledOnce();
+    const consume = spans.find((span) => span.name === "queue.consume");
+    expect(consume?.links).toEqual([{ context: parent }]);
+    const provider = spans.find((span) => span.name === "email.provider.send");
+    expect(provider).toBeDefined();
+    expect(providerCalls[0].headers.get("traceparent")).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
   });
 });
 

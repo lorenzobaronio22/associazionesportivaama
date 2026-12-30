@@ -46,7 +46,14 @@ export default defineConfig(({ mode }) => {
       compatibilityFlags: ["nodejs_compat"],
       workersDev: false,
       domains: ["api.associazionesportivaama.org"],
-      observability: { enabled: true },
+      // Built-in Workers Logs and Traces (free plan, no external exporter).
+      // Low traffic: keep full sampling so every request can be traced.
+      observability: {
+        enabled: true,
+        redactQueryString: true,
+        logs: { enabled: true, headSamplingRate: 1, invocationLogs: true, persist: true },
+        traces: { enabled: true, headSamplingRate: 1, persist: true },
+      },
       env: {
         ...(local ? localVars() : dashboardVars()),
         DB: bindings.d1({
